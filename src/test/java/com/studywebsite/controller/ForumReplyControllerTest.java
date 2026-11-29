@@ -30,6 +30,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = ForumReplyController.class)
 @WithMockUser
 class ForumReplyControllerTest {
+    @MockitoBean private com.studywebsite.service.ForumPostService forumPostService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpPublicationAndPrincipal() {
+        authenticate(2L);
+        ForumPost post = new ForumPost();
+        post.setId(1L);
+        post.setModerationStatus(com.studywebsite.model.ModerationStatus.APPROVED);
+        when(forumPostService.getPublishedById(1L)).thenReturn(post);
+    }
+
+    private void authenticate(long userId) {
+        var principal = new com.studywebsite.security.AuthenticatedUserPrincipal(1L, userId, "student", "student@example.com", java.util.Set.of("USER"));
+        org.springframework.security.test.context.TestSecurityContextHolder.setAuthentication(
+                org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal, null,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))));
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -125,6 +142,7 @@ class ForumReplyControllerTest {
 
     @Test
     void deleteByIdReturnsNoContent() throws Exception {
+        authenticate(5L);
         User author = new User();
         author.setId(5L);
 

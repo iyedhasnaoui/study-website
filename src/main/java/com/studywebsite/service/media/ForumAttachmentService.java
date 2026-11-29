@@ -3,6 +3,7 @@ package com.studywebsite.service.media;
 import com.studywebsite.model.ForumAttachment;
 import com.studywebsite.model.ForumPost;
 import com.studywebsite.model.ForumReply;
+import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.repository.ForumAttachmentRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.core.io.Resource;
@@ -20,6 +21,8 @@ public class ForumAttachmentService {
 
     private final ForumAttachmentRepository attachmentRepository;
     private final ForumAttachmentStorageService storageService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private UploadQuotaService uploadQuotaService;
 
     public ForumAttachmentService(
             ForumAttachmentRepository attachmentRepository,
@@ -33,6 +36,8 @@ public class ForumAttachmentService {
     public List<ForumAttachment> attachToPost(ForumPost post, List<MultipartFile> files) {
         validateFileCount(files);
         if (files == null || files.isEmpty()) return List.of();
+
+        uploadQuotaService.reserve(post.getAuthor().getId(), files.stream().mapToLong(MultipartFile::getSize).sum());
 
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
         try {
@@ -60,6 +65,7 @@ public class ForumAttachmentService {
     public List<ForumAttachment> attachToReply(ForumReply reply, List<MultipartFile> files) {
         validateFileCount(files);
         if (files == null || files.isEmpty()) return List.of();
+        uploadQuotaService.reserve(reply.getAuthor().getId(), files.stream().mapToLong(MultipartFile::getSize).sum());
 
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
         try {
@@ -87,6 +93,18 @@ public class ForumAttachmentService {
     public AttachmentDownload loadForDownload(Long attachmentId) {
         ForumAttachment attachment = attachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new EntityNotFoundException("Forum attachment not found"));
+        // A valid attachment belongs to exactly one contribution. Fail closed for
+        // orphaned/ambiguous records instead of choosing a potentially public parent.
+        if ((attachment.getPost() == null) == (attachment.getReply() == null)) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        ForumPost post = attachment.getPost() != null
+                ? attachment.getPost()
+                : attachment.getReply().getPost();
+        if (post == null || (post.getModerationStatus() != null
+                && post.getModerationStatus() != ModerationStatus.APPROVED)) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
         return new AttachmentDownload(attachment, storageService.load(attachment.getStoredFilename()));
     }
 

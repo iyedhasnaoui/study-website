@@ -20,6 +20,7 @@ public class ForumPostUpdateDto {
     @Size(max = 10000)
     private String content;
 
-    private List<String> tags;
+    @Size(max = 64)
+    private List<@Size(max = 120) String> tags;
 }
 

@@ -37,18 +37,20 @@ public class ZitounaController {
     public List<ZitounaDtos.FeedItemResponse> feed(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Set<String> areas,
-            @RequestParam(required = false) Set<Long> tagIds
+            @RequestParam(required = false) Set<Long> tagIds,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size
     ) {
-        return zitounaService.feed(q, areas, tagIds);
+        return zitounaService.feed(q, areas, tagIds, page, size);
     }
 
     @GetMapping("/api/learning-materials")
     public List<ZitounaDtos.LearningMaterialResponse> materials(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
-            @RequestParam(defaultValue = "false") boolean includeMine
+            @RequestParam(defaultValue = "false") boolean includeMine,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size
     ) {
         return zitounaService.listMaterials(includeMine && principal != null,
-                principal == null ? null : principal.userId());
+                principal == null ? null : principal.userId(), page, size);
     }
 
     @PostMapping(value = "/api/learning-materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -81,8 +83,8 @@ public class ZitounaController {
     }
 
     @GetMapping("/api/faq")
-    public List<ZitounaDtos.FaqResponse> faq() {
-        return zitounaService.listFaq();
+    public List<ZitounaDtos.FaqResponse> faq(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return zitounaService.listFaq(page, size);
     }
 
     @PostMapping("/api/admin/faq")

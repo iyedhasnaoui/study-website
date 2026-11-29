@@ -7,17 +7,13 @@ import com.studywebsite.dto.auth.RegisterRequest;
 import com.studywebsite.dto.auth.RegisterResponse;
 import com.studywebsite.model.User;
 import com.studywebsite.model.UserRole;
-import com.studywebsite.model.UserRoleId;
 import com.studywebsite.repository.UserRepository;
-import com.studywebsite.repository.UserRoleRepository;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,24 +21,23 @@ import java.util.stream.Collectors;
 @Service
 public class AuthService {
 
-    private static final String DEFAULT_ROLE = "USER";
-
     private final UserRepository userRepository;
-    private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthTokenService authTokenService;
     private final String dummyPasswordHash;
+    private final EmailVerificationService emailVerificationService;
+    private final com.studywebsite.security.RequestLimits limits = new com.studywebsite.security.RequestLimits();
 
     public AuthService(
             UserRepository userRepository,
-            UserRoleRepository userRoleRepository,
             PasswordEncoder passwordEncoder,
-            AuthTokenService authTokenService
+            AuthTokenService authTokenService,
+            EmailVerificationService emailVerificationService
     ) {
         this.userRepository = userRepository;
-        this.userRoleRepository = userRoleRepository;
         this.passwordEncoder = passwordEncoder;
         this.authTokenService = authTokenService;
+        this.emailVerificationService = emailVerificationService;
         this.dummyPasswordHash = passwordEncoder.encode("not-a-real-user-password");
     }
 
@@ -51,41 +46,23 @@ public class AuthService {
         String username = normalizeUsername(request.username());
         String email = normalizeEmail(request.email());
 
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new DuplicateEmailException();
-        }
-        if (userRepository.existsByUsernameIgnoreCase(username)) {
-            throw new DuplicateUsernameException();
-        }
+        limits.check("register:" + email, 5, java.time.Duration.ofHours(1));
+        validatePasswordBytes(request.password());
 
-        User user = new User();
-        user.setUsername(username);
-        user.setEmail(email);
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setNumberContributions(0);
-        user.setTrustScore(0.0);
-        user.setJoinedAt(LocalDateTime.now());
-        user.setBanned(false);
-
-        try {
-            userRepository.saveAndFlush(user);
-        } catch (DataIntegrityViolationException exception) {
-            throw new DuplicateAccountException();
-        }
-
-        UserRole userRole = UserRole.builder()
-                .id(new UserRoleId(user.getId(), DEFAULT_ROLE))
-                .user(user)
-                .role(DEFAULT_ROLE)
-                .build();
-        userRoleRepository.save(userRole);
-
-        return new RegisterResponse(toResponse(user, Set.of(DEFAULT_ROLE)));
+        return emailVerificationService.requestRegistration(new RegisterRequest(username, email, request.password()));
     }
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
+        return login(request, "internal");
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request, String sourceAddress) {
         String email = normalizeEmail(request.email());
+        // Keep account attempts isolated by trusted transport source, never forwarded headers.
+        limits.check("login:" + sourceAddress + ":" + email, 10, java.time.Duration.ofMinutes(15));
+        validatePasswordBytes(request.password());
         User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 
         if (user == null) {
@@ -121,6 +98,12 @@ public class AuthService {
 
     private String normalizeEmail(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private void validatePasswordBytes(String password) {
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must contain at most 72 UTF-8 bytes");
+        }
     }
 
     private String normalizeUsername(String username) {

@@ -40,9 +40,10 @@ public class RoadmapController {
     @GetMapping
     public ResponseEntity<List<RoadmapResponseDto>> getAll(
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) Long authorId) {
+            @RequestParam(required = false) Long authorId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
 
-        List<Roadmap> roadmaps = roadmapService.getAll().stream()
+        List<Roadmap> roadmaps = roadmapService.getPublicPage(q, authorId, page, size).stream()
                 .filter(roadmap -> roadmap.getModerationStatus() == null
                         || roadmap.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED)
                 .toList();

@@ -9,6 +9,7 @@ import com.studywebsite.security.AuthenticatedUserPrincipal;
 import com.studywebsite.service.RoadmapNodeService;
 import com.studywebsite.service.RoadmapService;
 import jakarta.validation.Valid;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
@@ -31,7 +32,7 @@ public class RoadmapNodeController {
 
     @GetMapping
     public ResponseEntity<List<RoadmapNodeResponseDto>> getAll(@PathVariable Long roadmapId) {
-        roadmapService.getById(roadmapId); // validate roadmap exists
+        roadmapService.getPublishedById(roadmapId);
         List<RoadmapNode> nodes = roadmapNodeService.findByRoadmapId(roadmapId);
         return ResponseEntity.ok(nodes.stream().map(this::toDto).toList());
     }
@@ -41,7 +42,7 @@ public class RoadmapNodeController {
             @PathVariable Long roadmapId,
             @PathVariable Long nodeId) {
 
-        roadmapService.getById(roadmapId);
+        roadmapService.getPublishedById(roadmapId);
         RoadmapNode node = roadmapNodeService.getById(nodeId);
 
         if (node.getRoadmap() == null || !roadmapId.equals(node.getRoadmap().getId())) {
@@ -52,6 +53,7 @@ public class RoadmapNodeController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<RoadmapNodeResponseDto> create(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long roadmapId,
@@ -80,6 +82,7 @@ public class RoadmapNodeController {
     }
 
     @PutMapping("/{nodeId}")
+    @Transactional
     public ResponseEntity<RoadmapNodeResponseDto> update(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long roadmapId,
@@ -116,6 +119,7 @@ public class RoadmapNodeController {
     }
 
     @DeleteMapping("/{nodeId}")
+    @Transactional
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long roadmapId,

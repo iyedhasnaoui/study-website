@@ -8,5 +8,6 @@ public interface ForumReplyRepository extends JpaRepository<ForumReply, Long> {
     List<ForumReply> findByAuthor_Id(Long authorId);
     List<ForumReply> findByContentContainingIgnoreCase(String contentPart);
     List<ForumReply> findByPost_Id(Long postId);
+    List<ForumReply> findByPost_Id(Long postId, org.springframework.data.domain.Pageable pageable);
 }
 

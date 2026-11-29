@@ -36,6 +36,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser // creates a fake authentification token, without this annotation these tests will fail ( Spring Security will reject all HTTP requests )
 class ForumPostControllerTest {
 
+    @org.junit.jupiter.api.BeforeEach
+    void authenticateRealPrincipal() {
+        var principal = new com.studywebsite.security.AuthenticatedUserPrincipal(1L, 2L, "student", "student@example.com", java.util.Set.of("USER"));
+        org.springframework.security.test.context.TestSecurityContextHolder.setAuthentication(
+                org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal, null,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))));
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -165,6 +173,7 @@ class ForumPostControllerTest {
                 .build();
 
         when(forumPostService.getById(7L)).thenReturn(post);
+        post.setModerationStatus(com.studywebsite.model.ModerationStatus.APPROVED);
 
         mockMvc.perform(get("/api/forum/posts/7").with(csrf()))
                 .andExpect(status().isOk())
@@ -175,6 +184,9 @@ class ForumPostControllerTest {
 
     @Test
     void deleteByIdReturnsNoContent() throws Exception {
+        User author = new User();
+        author.setId(2L);
+        when(forumPostService.getById(99L)).thenReturn(ForumPost.builder().id(99L).author(author).build());
         doNothing().when(forumPostService).delete(99L);
 
         mockMvc.perform(delete("/api/forum/posts/99").with(csrf()))

@@ -40,67 +40,49 @@ class AuthServiceTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private UserRoleRepository userRoleRepository;
-    @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
     private AuthTokenService authTokenService;
+    @Mock private com.studywebsite.service.auth.EmailVerificationService emailVerificationService;
 
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
         when(passwordEncoder.encode("not-a-real-user-password")).thenReturn("dummy-hash");
-        authService = new AuthService(userRepository, userRoleRepository, passwordEncoder, authTokenService);
+        authService = new AuthService(userRepository, passwordEncoder, authTokenService, emailVerificationService);
     }
 
     @Test
-    void registerNormalizesEmailHashesPasswordAndAssignsUserRole() {
-        when(userRepository.existsByEmailIgnoreCase("student@example.com")).thenReturn(false);
-        when(userRepository.existsByUsernameIgnoreCase("Student.example")).thenReturn(false);
-        when(passwordEncoder.encode("correct-horse")).thenReturn("stored-hash");
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
-            User user = invocation.getArgument(0);
-            user.setId(10L);
-            return user;
-        });
+    void registerNormalizesDetailsAndRequestsVerificationWithoutCreatingAnAccount() {
+        when(emailVerificationService.requestRegistration(any())).thenReturn(new RegisterResponse("Check your inbox"));
 
         RegisterResponse response = authService.register(
                 new RegisterRequest(" Student.example ", " Student@Example.COM ", "correct-horse")
         );
 
-        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).saveAndFlush(userCaptor.capture());
-        User savedUser = userCaptor.getValue();
-        assertThat(savedUser.getUsername()).isEqualTo("Student.example");
-        assertThat(savedUser.getEmail()).isEqualTo("student@example.com");
-        assertThat(savedUser.getPasswordHash()).isEqualTo("stored-hash");
-        assertThat(response.user().roles()).containsExactly("USER");
-        assertThat(response.user().username()).isEqualTo("Student.example");
-
-        ArgumentCaptor<UserRole> roleCaptor = ArgumentCaptor.forClass(UserRole.class);
-        verify(userRoleRepository).save(roleCaptor.capture());
-        assertThat(roleCaptor.getValue().getId()).isEqualTo(new UserRoleId(10L, "USER"));
+        verify(emailVerificationService).requestRegistration(new RegisterRequest("Student.example", "student@example.com", "correct-horse"));
+        assertThat(response.message()).isEqualTo("Check your inbox");
+        org.mockito.Mockito.verifyNoInteractions(userRepository, authTokenService);
     }
 
     @Test
-    void registerRejectsDuplicateEmail() {
-        when(userRepository.existsByEmailIgnoreCase("student@example.com")).thenReturn(true);
-
+    void registerRejectsPasswordsExceedingBcryptByteLimit() {
         assertThatThrownBy(() -> authService.register(
-                new RegisterRequest("student", "student@example.com", "correct-horse")
-        )).isInstanceOf(DuplicateEmailException.class);
+                new RegisterRequest("student", "student@example.com", "é".repeat(40))
+        )).isInstanceOf(IllegalArgumentException.class);
 
         verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    void registerRejectsDuplicateUsernameIgnoringCase() {
-        when(userRepository.existsByUsernameIgnoreCase("Student")).thenReturn(true);
-
+    void registerLimitsRepeatedRequestsForTheSameEmail() {
+        when(emailVerificationService.requestRegistration(any())).thenReturn(new RegisterResponse("Check your inbox"));
+        for (int i = 0; i < 5; i++) authService.register(new RegisterRequest("Student", "new@example.com", "correct-horse"));
         assertThatThrownBy(() -> authService.register(
                 new RegisterRequest("Student", "new@example.com", "correct-horse")
-        )).isInstanceOf(DuplicateUsernameException.class);
+        )).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        verify(emailVerificationService, org.mockito.Mockito.times(5)).requestRegistration(any());
     }
 
     @Test

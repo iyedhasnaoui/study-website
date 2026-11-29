@@ -56,7 +56,13 @@ public class TagController {
             @RequestParam(required = false) TagField field,
             @RequestParam(required = false) String q
     ) {
-        return tagService.listTags(status, field, q);
+        if (status != null && status != TagStatus.APPROVED) {
+            return List.of();
+        }
+        return tagService.listTags(TagStatus.APPROVED, field, q).stream()
+                .map(tag -> new ZitounaDtos.TagResponse(tag.id(), tag.name(), tag.field(), tag.type(),
+                        tag.parentId(), tag.parentName(), tag.status(), tag.aliases(), null))
+                .toList();
     }
 
     @PostMapping("/api/tags/proposals")
@@ -65,7 +71,8 @@ public class TagController {
             @Valid @RequestBody ZitounaDtos.TagProposalRequest request
     ) {
         ZitounaDtos.TagResponse tag = tagService.propose(request, principal.userId());
-        return ResponseEntity.created(URI.create("/api/tags/" + tag.id())).body(tag);
+        return ResponseEntity.created(URI.create("/api/tags/" + tag.id())).body(new ZitounaDtos.TagResponse(
+                tag.id(), tag.name(), tag.field(), tag.type(), tag.parentId(), tag.parentName(), tag.status(), tag.aliases(), null));
     }
 
     @GetMapping("/api/admin/tags/proposals")

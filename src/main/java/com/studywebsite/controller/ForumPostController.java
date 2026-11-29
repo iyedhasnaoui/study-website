@@ -34,11 +34,13 @@ public class ForumPostController {
 
     private final ForumPostService forumPostService;
     private final ForumAttachmentService forumAttachmentService;
+    private final com.studywebsite.security.RequestLimits writeLimits = new com.studywebsite.security.RequestLimits();
 
     @Autowired(required = false)
     private TagService tagService;
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ForumPostResponseDto> createPost(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @Valid @RequestBody ForumPostCreateDto dto) {
@@ -48,6 +50,7 @@ public class ForumPostController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ForumPostResponseDto> createPostWithMedia(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @Valid @RequestPart("payload") ForumPostCreateDto dto,
@@ -58,9 +61,10 @@ public class ForumPostController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ForumPostResponseDto>> getAll(@RequestParam(required = false) String tag) {
+    public ResponseEntity<List<ForumPostResponseDto>> getAll(@RequestParam(required = false) String tag,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
         // Tag filtering isn't currently supported at the entity level; return all posts and ignore tag if provided
-        List<ForumPost> posts = forumPostService.getAll().stream()
+        List<ForumPost> posts = forumPostService.getPublicPage(page, size).stream()
                 .filter(post -> post.getModerationStatus() == null
                         || post.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED)
                 .toList();
@@ -152,6 +156,7 @@ public class ForumPostController {
             Long userId,
             List<MultipartFile> files
     ) {
+        writeLimits.check("post:" + userId, 100, java.time.Duration.ofHours(1));
         ForumPost toSave = new ForumPost();
         toSave.setTitle(dto.getTitle().strip());
         toSave.setContent(dto.getContent() == null ? "" : dto.getContent().strip());

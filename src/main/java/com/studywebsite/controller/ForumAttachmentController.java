@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 
 @RestController
 @RequestMapping("/api/forum/attachments")
@@ -41,7 +40,7 @@ public class ForumAttachmentController {
         return ResponseEntity.ok()
                 .contentType(contentType)
                 .contentLength(download.metadata().getSizeBytes())
-                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+                .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(download.resource());
     }

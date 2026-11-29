@@ -37,6 +37,8 @@ public class LearningMaterialStorageService {
         if (requestedType != detected) {
             throw new IllegalArgumentException("The selected material type does not match the uploaded file");
         }
+        contentType = com.studywebsite.service.media.MediaFileInspector.inspect(file,
+                requestedType.name().toLowerCase(Locale.ROOT));
 
         try {
             Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
@@ -45,7 +47,16 @@ public class LearningMaterialStorageService {
             String extension = extension(originalName);
             Path target = root.resolve(UUID.randomUUID() + extension).normalize();
             if (!target.startsWith(root)) throw new IllegalArgumentException("Invalid material filename");
-            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+            try (java.io.InputStream in = file.getInputStream()) {
+                if (Files.getFileStore(root).getUsableSpace() - file.getSize() < 256L * 1024 * 1024) {
+                    throw new IllegalArgumentException("Insufficient media storage space");
+                }
+                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException exception) {
+                com.studywebsite.service.media.FileRollback.delete(target);
+                throw exception;
+            }
+            com.studywebsite.service.media.FileRollback.register(target);
             return new StoredMaterial(target.toString(), originalName, contentType, file.getSize());
         } catch (IOException exception) {
             throw new IllegalStateException("The material could not be stored", exception);
@@ -59,6 +70,12 @@ public class LearningMaterialStorageService {
             throw new IllegalArgumentException("Material file not found");
         }
         return new FileSystemResource(path);
+    }
+
+    public void delete(String storedPath) {
+        Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
+        Path path = Path.of(storedPath).toAbsolutePath().normalize();
+        if (path.startsWith(root)) com.studywebsite.service.media.FileRollback.delete(path);
     }
 
     private ResourceType detectType(String contentType) {

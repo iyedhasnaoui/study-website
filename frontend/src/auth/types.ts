@@ -19,6 +19,9 @@ export interface RegisterPayload {
   password: string
 }
 
+export interface RegistrationResponse { message: string }
+export interface VerifyEmailResponse { message: string; canSignIn: boolean }
+
 export interface LoginPayload {
   email: string
   password: string

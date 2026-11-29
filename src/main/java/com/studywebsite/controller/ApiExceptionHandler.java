@@ -26,6 +26,13 @@ import java.util.Map;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ApiErrorResponse> handleStatus(
+            org.springframework.web.server.ResponseStatusException exception, HttpServletRequest request) {
+        return response(HttpStatus.valueOf(exception.getStatusCode().value()),
+                exception.getReason() == null ? "Request could not be completed" : exception.getReason(), request, Map.of());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleValidation(
             MethodArgumentNotValidException exception,
@@ -43,7 +50,7 @@ public class ApiExceptionHandler {
             RuntimeException exception,
             HttpServletRequest request
     ) {
-        return response(HttpStatus.CONFLICT, exception.getMessage(), request, Map.of());
+        return response(HttpStatus.CONFLICT, "Unable to register with these details. Try signing in or use different details.", request, Map.of());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

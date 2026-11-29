@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/apiClient'
+import { getPagedCollection } from '../../lib/pagedCollection'
 import type {
   FaqEntry,
   FeedArea,
@@ -31,19 +32,17 @@ export async function getZitounaFeed(filters: {
   areas?: FeedArea[]
   tagIds?: number[]
 }): Promise<FeedItem[]> {
-  const response = await apiClient.get<FeedItem[]>('/api/zitouna/feed', {
-    params: {
+  const result = await getPagedCollection<FeedItem>('/api/zitouna/feed', {
       q: filters.query || undefined,
       areas: filters.areas?.length ? filters.areas.join(',') : undefined,
       tagIds: filters.tagIds?.length ? filters.tagIds.join(',') : undefined,
-    },
   })
-  return response.data
+  return result.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
 }
 
 export async function getLearningMaterials(includeMine = false): Promise<LearningMaterial[]> {
-  const response = await apiClient.get<LearningMaterial[]>('/api/learning-materials', { params: { includeMine } })
-  return response.data
+  const result = await getPagedCollection<LearningMaterial>('/api/learning-materials', { includeMine })
+  return result.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
 }
 
 export async function submitLearningMaterial(
@@ -58,8 +57,8 @@ export async function submitLearningMaterial(
 }
 
 export async function getFaq(): Promise<FaqEntry[]> {
-  const response = await apiClient.get<FaqEntry[]>('/api/faq')
-  return response.data
+  const result = await getPagedCollection<FaqEntry>('/api/faq')
+  return result.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
 }
 
 export async function createFaq(payload: { question: string; answer: string; published: boolean }): Promise<FaqEntry> {

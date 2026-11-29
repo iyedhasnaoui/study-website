@@ -1,0 +1,39 @@
+﻿{
+    "reviewedOn":  "2026-11-16",
+    "suite":  "com.studywebsite.audit.IndependentSecurityAuditTest",
+    "tests":  7,
+    "failures":  0,
+    "errors":  0,
+    "skipped":  0,
+    "interpretation":  "Passing diagnostic cases reproduce unsafe behavior; they are not security clearance.",
+    "cases":  [
+                  {
+                      "name":  "publicReplyListIgnoresRequestedPageSizeAndReturnsEverything()",
+                      "outcome":  "reproduced"
+                  },
+                  {
+                      "name":  "encodedRegistrationPathBypassesExhaustedSourceLimit()",
+                      "outcome":  "reproduced"
+                  },
+                  {
+                      "name":  "oneTextPostCanInsert120TagProposalsWithoutAnUploadLimit()",
+                      "outcome":  "reproduced"
+                  },
+                  {
+                      "name":  "anonymousFailuresLockOutCorrectPasswordFromAnotherSource()",
+                      "outcome":  "reproduced"
+                  },
+                  {
+                      "name":  "malformedWavWithUnsupportedFormatIsAcceptedByUploadInspector()",
+                      "outcome":  "reproduced"
+                  },
+                  {
+                      "name":  "[1] hiddenStatus = PROPOSED",
+                      "outcome":  "reproduced"
+                  },
+                  {
+                      "name":  "[2] hiddenStatus = REJECTED",
+                      "outcome":  "reproduced"
+                  }
+              ]
+}

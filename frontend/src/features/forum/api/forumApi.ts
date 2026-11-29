@@ -7,6 +7,7 @@ import type {
   ForumReplyUpdateDto,
 } from '../types'
 import { apiClient, requireAuthenticatedUser } from '../../../lib/apiClient'
+import { getPagedCollection } from '../../../lib/pagedCollection'
 
 export const forumApiClient = apiClient
 
@@ -16,11 +17,7 @@ const withUserHeader = (userId?: number) => {
 }
 
 export async function getForumPosts(tag?: string): Promise<ForumPostResponseDto[]> {
-  const response = await forumApiClient.get<ForumPostResponseDto[]>('/api/forum/posts', {
-    params: tag && tag.trim().length > 0 ? { tag: tag.trim() } : undefined,
-  })
-
-  return response.data
+  return getPagedCollection<ForumPostResponseDto>('/api/forum/posts', tag?.trim() ? { tag: tag.trim() } : {})
 }
 
 export async function getForumPostById(id: number): Promise<ForumPostResponseDto> {
@@ -86,11 +83,7 @@ export async function deleteForumPost(id: number, userId?: number): Promise<void
 }
 
 export async function getRepliesByPostId(postId: number): Promise<ForumReplyResponseDto[]> {
-  const response = await forumApiClient.get<ForumReplyResponseDto[]>(
-    `/api/forum/posts/${postId}/replies`,
-  )
-
-  return response.data
+  return getPagedCollection<ForumReplyResponseDto>(`/api/forum/posts/${postId}/replies`)
 }
 
 export async function createReply(

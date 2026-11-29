@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import './App.css'
 import { AuthModal, type AuthMode } from './auth/AuthModal'
+import { VerifyEmailPage } from './auth/VerifyEmailPage'
 import { useAuth } from './auth/AuthContext'
 import { getAuthError } from './auth/authApi'
 import { Navbar } from './components/Navbar'
@@ -13,9 +14,10 @@ import { ZitounaPage } from './features/zitouna/ZitounaPage'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
 
-export type AppSection = 'home' | 'zitouna' | 'forum' | 'roadmaps' | 'about'
+export type AppSection = 'home' | 'zitouna' | 'forum' | 'roadmaps' | 'about' | 'verify-email'
 
 const getSectionFromHash = (hash: string): AppSection => {
+  if (hash.startsWith('#verify-email')) return 'verify-email'
   if (hash.startsWith('#roadmaps')) return 'roadmaps'
   if (hash.startsWith('#forum')) return 'forum'
   if (hash.startsWith('#zitouna')) return 'zitouna'
@@ -29,9 +31,11 @@ function App() {
   const [forumRoute, setForumRoute] = useState<ForumRoute>(() => getForumRouteFromHash(window.location.hash))
   const [authDialog, setAuthDialog] = useState<{ open: boolean; mode: AuthMode }>({ open: false, mode: 'login' })
   const [toast, setToast] = useState<string | null>(null)
+  const [verificationRoute, setVerificationRoute] = useState(() => window.location.hash)
 
   useEffect(() => {
     const handleHashChange = () => {
+      if (window.location.hash.startsWith('#verify-email')) setVerificationRoute(window.location.hash)
       setSection(getSectionFromHash(window.location.hash))
       setForumRoute(getForumRouteFromHash(window.location.hash))
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -112,7 +116,13 @@ function App() {
         onDeleteAccount={handleDeleteAccount}
       />
 
-      {section === 'home' ? (
+      {section === 'verify-email' ? (
+        <VerifyEmailPage
+          key={verificationRoute}
+          onSignIn={() => { navigateHome(); openAuth('login') }}
+          onRegister={() => { navigateHome(); openAuth('register') }}
+        />
+      ) : section === 'home' ? (
         <HomePage
           onOpenZitouna={navigateZitouna}
           onOpenAbout={navigateAbout}

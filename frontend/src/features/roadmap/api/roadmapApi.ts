@@ -9,6 +9,7 @@ import type {
   RoadmapUpdateDto,
 } from '../types'
 import { apiClient, requireAuthenticatedUser } from '../../../lib/apiClient'
+import { getPagedCollection } from '../../../lib/pagedCollection'
 
 export const roadmapApiClient = apiClient
 
@@ -29,11 +30,7 @@ const extractErrorMessage = (error: unknown, fallback: string): string => {
 }
 
 export async function getRoadmaps(query?: string): Promise<RoadmapResponseDto[]> {
-  const response = await roadmapApiClient.get<RoadmapResponseDto[]>('/api/roadmaps', {
-    params: query && query.trim().length > 0 ? { q: query.trim() } : undefined,
-  })
-
-  return response.data
+  return getPagedCollection<RoadmapResponseDto>('/api/roadmaps', query?.trim() ? { q: query.trim() } : {})
 }
 
 export async function getRoadmapById(id: number): Promise<RoadmapResponseDto> {

@@ -35,33 +35,34 @@ class AuthControllerIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @Autowired private com.studywebsite.repository.UserRepository users;
+    @Autowired private org.springframework.security.crypto.password.PasswordEncoder encoder;
 
     @Test
-    void registerReturnsCreatedWithoutLeakingPassword() throws Exception {
+    void registerReturnsAcceptedWithoutLeakingAccountDetails() throws Exception {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerJson("new.student", "student@example.com")))
-                .andExpect(status().isCreated())
-                .andExpect(header().string(HttpHeaders.LOCATION, org.hamcrest.Matchers.matchesPattern("/api/users/\\d+")))
-                .andExpect(jsonPath("$.user.username").value("new.student"))
-                .andExpect(jsonPath("$.user.email").value("student@example.com"))
-                .andExpect(jsonPath("$.user.roles[0]").value("USER"))
+                .andExpect(status().isAccepted())
+                .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
+                .andExpect(jsonPath("$.message").value(com.studywebsite.service.auth.EmailVerificationService.ACCEPTED_MESSAGE))
+                .andExpect(jsonPath("$.user").doesNotExist())
                 .andExpect(jsonPath("$.user.password").doesNotExist())
                 .andExpect(jsonPath("$.user.passwordHash").doesNotExist());
     }
 
     @Test
-    void duplicateRegistrationReturnsConflict() throws Exception {
+    void repeatedRegistrationReturnsSameAcceptedResponse() throws Exception {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerJson("duplicate", "duplicate@example.com")))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerJson("different", "DUPLICATE@example.com")))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("An account with this email already exists"));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").value(com.studywebsite.service.auth.EmailVerificationService.ACCEPTED_MESSAGE));
     }
 
     @Test
@@ -77,10 +78,11 @@ class AuthControllerIntegrationTest {
 
     @Test
     void loginAndLogoutInvalidateTheBearerToken() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerJson("login.student", "login@example.com")))
-                .andExpect(status().isCreated());
+        // Existing/operator-provisioned accounts retain their login/logout behavior.
+        com.studywebsite.model.User user = new com.studywebsite.model.User();
+        user.setUsername("login.student"); user.setEmail("login@example.com");
+        user.setPasswordHash(encoder.encode("correct-horse"));
+        users.saveAndFlush(user);
 
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

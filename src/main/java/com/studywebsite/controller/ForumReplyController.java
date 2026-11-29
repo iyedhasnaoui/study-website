@@ -8,6 +8,7 @@ import com.studywebsite.model.ForumReply;
 import com.studywebsite.model.User;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
 import com.studywebsite.service.ForumReplyService;
+import com.studywebsite.service.ForumPostService;
 import com.studywebsite.service.media.ForumAttachmentService;
 import com.studywebsite.service.media.InvalidForumContributionException;
 import jakarta.validation.Valid;
@@ -31,8 +32,11 @@ public class ForumReplyController {
 
     private final ForumReplyService forumReplyService;
     private final ForumAttachmentService forumAttachmentService;
+    private final ForumPostService forumPostService;
+    private final com.studywebsite.security.RequestLimits writeLimits = new com.studywebsite.security.RequestLimits();
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ForumReplyResponseDto> createReply(
             @PathVariable Long postId,
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
@@ -43,6 +47,7 @@ public class ForumReplyController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ForumReplyResponseDto> createReplyWithMedia(
             @PathVariable Long postId,
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
@@ -54,8 +59,10 @@ public class ForumReplyController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ForumReplyResponseDto>> getRepliesByPost(@PathVariable Long postId) {
-        List<ForumReply> replies = forumReplyService.findByPostId(postId);
+    public ResponseEntity<List<ForumReplyResponseDto>> getRepliesByPost(@PathVariable Long postId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        forumPostService.getPublishedById(postId);
+        List<ForumReply> replies = forumReplyService.findByPostId(postId, page, size);
         List<ForumReplyResponseDto> dtos = replies.stream().map(this::toResponseDto).collect(Collectors.toList());
         return ResponseEntity.ok(dtos);
     }
@@ -64,6 +71,7 @@ public class ForumReplyController {
     public ResponseEntity<ForumReplyResponseDto> getReplyById(
             @PathVariable Long postId,
             @PathVariable Long replyId) {
+        forumPostService.getPublishedById(postId);
         ForumReply reply = forumReplyService.getById(replyId);
         // Verify the reply belongs to the specified post
         if (!reply.getPost().getId().equals(postId)) {
@@ -78,6 +86,8 @@ public class ForumReplyController {
             @PathVariable Long replyId,
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @Valid @RequestBody ForumReplyUpdateDto dto) {
+
+        forumPostService.getPublishedById(postId);
 
         ForumReply existing = forumReplyService.getById(replyId);
         
@@ -105,6 +115,7 @@ public class ForumReplyController {
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long postId,
             @PathVariable Long replyId) {
+        forumPostService.getPublishedById(postId);
         ForumReply reply = forumReplyService.getById(replyId);
         
         // Verify the reply belongs to the specified post
@@ -151,11 +162,11 @@ public class ForumReplyController {
             ForumReplyCreateDto dto,
             List<MultipartFile> files
     ) {
+        writeLimits.check("reply:" + userId, 120, java.time.Duration.ofHours(1));
         ForumReply toSave = new ForumReply();
         toSave.setContent(dto.getContent() == null ? "" : dto.getContent().strip());
 
-        com.studywebsite.model.ForumPost post = new com.studywebsite.model.ForumPost();
-        post.setId(postId);
+        com.studywebsite.model.ForumPost post = forumPostService.getPublishedById(postId);
         toSave.setPost(post);
         User author = new User();
         author.setId(userId);

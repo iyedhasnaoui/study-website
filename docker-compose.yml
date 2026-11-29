@@ -1,14 +1,28 @@
 services:
+  mailpit:
+    image: 'axllent/mailpit:latest'
+    profiles: ['mail']
+    labels:
+      org.springframework.boot.ignore: 'true'
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    environment:
+      MP_MAX_MESSAGES: '100'
   postgres:
     image: 'postgres:16-alpine'
     environment:
       POSTGRES_DB: 'studydb'
       POSTGRES_USER: 'postgres'
-      POSTGRES_PASSWORD: 'password'
+      POSTGRES_PASSWORD: '${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}'
+      APP_DB_PASSWORD: '${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}'
+    labels:
+      org.springframework.boot.ignore: 'true'
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-app.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
 
 volumes:
   pgdata:

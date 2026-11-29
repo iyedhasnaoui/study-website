@@ -20,6 +20,7 @@ export function AuthModal({ isOpen, initialMode, onClose }: AuthModalProps) {
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export function AuthModal({ isOpen, initialMode, onClose }: AuthModalProps) {
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode)
     setMessage(null)
+    setNotice(null)
     setFields({})
   }
 
@@ -49,11 +51,16 @@ export function AuthModal({ isOpen, initialMode, onClose }: AuthModalProps) {
     event.preventDefault()
     setIsSubmitting(true)
     setMessage(null)
+    setNotice(null)
     setFields({})
 
     try {
       if (mode === 'register') {
-        await register({ username: username.trim(), email: email.trim(), password })
+        const confirmation = await register({ username: username.trim(), email: email.trim(), password })
+        setPassword('')
+        setMode('login')
+        setNotice(confirmation)
+        return
       } else {
         await login({ email: email.trim(), password })
       }
@@ -86,7 +93,7 @@ export function AuthModal({ isOpen, initialMode, onClose }: AuthModalProps) {
         <h2 id="auth-title">{mode === 'register' ? 'Join the circle' : 'Welcome back'}</h2>
         <p className="auth-intro">
           {mode === 'register'
-            ? 'Create your academic identity and start contributing.'
+            ? 'Create your account, then verify your email before signing in.'
             : 'Continue building knowledge with your community.'}
         </p>
 
@@ -149,6 +156,7 @@ export function AuthModal({ isOpen, initialMode, onClose }: AuthModalProps) {
           </label>
 
           {message ? <p className="auth-error" role="alert">{message}</p> : null}
+          {notice ? <p role="status">{notice} If no email arrives, submit registration again for a new link.</p> : null}
 
           <button className="button button--gold auth-submit" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Please wait…' : mode === 'register' ? 'Create my account' : 'Enter the circle'}

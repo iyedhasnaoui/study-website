@@ -25,19 +25,29 @@ public class AuthTokenService {
     private static final int TOKEN_BYTES = 32;
 
     private final AuthSessionRepository authSessionRepository;
+    private final com.studywebsite.repository.UserRepository userRepository;
     private final SecureRandom secureRandom = new SecureRandom();
     private final Duration tokenLifetime;
 
     public AuthTokenService(
             AuthSessionRepository authSessionRepository,
+            com.studywebsite.repository.UserRepository userRepository,
             @Value("${app.auth.token-ttl-hours:24}") long tokenTtlHours
     ) {
         this.authSessionRepository = authSessionRepository;
+        this.userRepository = userRepository;
         this.tokenLifetime = Duration.ofHours(tokenTtlHours);
     }
 
     @Transactional
     public IssuedToken issueAuthentication(User user) {
+        userRepository.lockById(user.getId()).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("User not found"));
+        authSessionRepository.deleteByExpiresAtLessThanEqual(Instant.now());
+        java.util.List<AuthSession> sessions = authSessionRepository.findByUser_IdOrderByExpiresAtAscIdAsc(user.getId());
+        if (sessions.size() >= 10) {
+            authSessionRepository.deleteAll(sessions.subList(0, sessions.size() - 9));
+            authSessionRepository.flush();
+        }
         byte[] tokenBytes = new byte[TOKEN_BYTES];
         secureRandom.nextBytes(tokenBytes);
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
@@ -84,6 +94,12 @@ public class AuthTokenService {
     @Transactional
     public void invalidateAuthentication(Long sessionId) {
         authSessionRepository.deleteById(sessionId);
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${app.auth.cleanup-ms:3600000}")
+    @Transactional
+    public void removeExpiredSessions() {
+        authSessionRepository.deleteByExpiresAtLessThanEqual(Instant.now());
     }
 
     private String hash(String rawToken) {

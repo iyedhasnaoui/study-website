@@ -51,7 +51,7 @@ public class ForumAttachmentStorageService {
         String originalFilename = sanitizeFilename(file.getOriginalFilename());
         String extension = extensionOf(originalFilename);
         ForumAttachmentType attachmentType = resolveType(file.getContentType(), extension);
-        String mimeType = normalizedMimeType(file.getContentType(), attachmentType, extension);
+        String mimeType = MediaFileInspector.inspect(file, attachmentType.name().toLowerCase(Locale.ROOT));
         String storedFilename = UUID.randomUUID() + "." + extension;
         Path destination = storageRoot.resolve(storedFilename).normalize();
 
@@ -60,10 +60,15 @@ public class ForumAttachmentStorageService {
         }
 
         try (InputStream inputStream = file.getInputStream()) {
+            if (Files.getFileStore(storageRoot).getUsableSpace() - file.getSize() < 256L * 1024 * 1024) {
+                throw new InvalidForumAttachmentException("Insufficient media storage space");
+            }
             Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException exception) {
+            FileRollback.delete(destination);
             throw new ForumAttachmentStorageException("The attachment could not be stored", exception);
         }
+        FileRollback.register(destination);
 
         return new StoredFile(
                 originalFilename,

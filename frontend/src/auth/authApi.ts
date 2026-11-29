@@ -1,11 +1,16 @@
 import axios from 'axios'
 
 import { apiClient } from '../lib/apiClient'
-import type { ApiErrorPayload, AuthSession, AuthUser, LoginPayload, RegisterPayload } from './types'
+import type { ApiErrorPayload, AuthSession, LoginPayload, RegisterPayload, RegistrationResponse, VerifyEmailResponse } from './types'
 
-export async function registerAccount(payload: RegisterPayload): Promise<AuthUser> {
-  const response = await apiClient.post<{ user: AuthUser }>('/api/auth/register', payload)
-  return response.data.user
+export async function registerAccount(payload: RegisterPayload): Promise<RegistrationResponse> {
+  const response = await apiClient.post<RegistrationResponse>('/api/auth/register', payload)
+  return response.data
+}
+
+export async function verifyEmail(token: string, password: string): Promise<VerifyEmailResponse> {
+  const response = await apiClient.post<VerifyEmailResponse>('/api/auth/verify-email', { token, password })
+  return response.data
 }
 
 export async function loginAccount(payload: LoginPayload): Promise<AuthSession> {

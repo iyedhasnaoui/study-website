@@ -24,14 +24,18 @@ public class ZitounaService {
     private final UserRepository userRepository;
     private final TagService tagService;
     private final LearningMaterialStorageService materialStorageService;
+    private final com.studywebsite.service.media.UploadQuotaService uploadQuotaService;
 
     @Transactional(readOnly = true)
-    public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds) {
-        String cleanQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds, int page, int size) {
+        var pageable = PublicContentQuery.page(page, size);
         Set<String> areas = requestedAreas == null ? Set.of() : requestedAreas;
         Set<Long> requestedTags = tagIds == null ? Set.of() : tagIds;
+        if (areas.size() > 4) throw new IllegalArgumentException("At most four content areas are supported");
 
-        Stream<ZitounaDtos.FeedItemResponse> forum = forumPostRepository.findAll().stream()
+        Stream<ZitounaDtos.FeedItemResponse> forum = (areas.isEmpty() || areas.contains("FORUM")
+                ? forumPostRepository.findAll(PublicContentQuery.published(query, requestedTags, "title", "content", null, false), pageable).getContent()
+                : List.<ForumPost>of()).stream()
                 .filter(post -> isPublished(post.getModerationStatus()))
                 .filter(post -> matchesTags(post.getTags(), requestedTags))
                 .map(post -> new ZitounaDtos.FeedItemResponse(
@@ -39,7 +43,9 @@ public class ZitounaService {
                         userId(post.getAuthor()), username(post.getAuthor()), latest(post.getUpdatedAt(), post.getCreatedAt()),
                         effectiveStatus(post.getModerationStatus()), tags(post.getTags()), null));
 
-        Stream<ZitounaDtos.FeedItemResponse> roadmaps = roadmapRepository.findAll().stream()
+        Stream<ZitounaDtos.FeedItemResponse> roadmaps = (areas.isEmpty() || areas.contains("ROADMAP")
+                ? roadmapRepository.findAll(PublicContentQuery.published(query, requestedTags, "title", "description", null, false), pageable).getContent()
+                : List.<Roadmap>of()).stream()
                 .filter(roadmap -> isPublished(roadmap.getModerationStatus()))
                 .filter(roadmap -> matchesTags(roadmap.getTags(), requestedTags))
                 .map(roadmap -> new ZitounaDtos.FeedItemResponse(
@@ -47,7 +53,9 @@ public class ZitounaService {
                         userId(roadmap.getAuthor()), username(roadmap.getAuthor()), latest(roadmap.getUpdatedAt(), roadmap.getCreatedAt()),
                         effectiveStatus(roadmap.getModerationStatus()), tags(roadmap.getTags()), null));
 
-        Stream<ZitounaDtos.FeedItemResponse> materials = resourceRepository.findAll().stream()
+        Stream<ZitounaDtos.FeedItemResponse> materials = (areas.isEmpty() || areas.contains("LEARNING_MATERIAL")
+                ? resourceRepository.findAll(PublicContentQuery.published(query, requestedTags, "title", "description", null, false), pageable).getContent()
+                : List.<Resource>of()).stream()
                 .filter(resource -> isPublished(resource.getModerationStatus()))
                 .filter(resource -> matchesTags(resource.getTags(), requestedTags))
                 .map(resource -> new ZitounaDtos.FeedItemResponse(
@@ -56,21 +64,19 @@ public class ZitounaService {
                         effectiveStatus(resource.getModerationStatus()), tags(resource.getTags()),
                         "/api/learning-materials/" + resource.getId() + "/content"));
 
-        Stream<ZitounaDtos.FeedItemResponse> faq = faqEntryRepository.findByPublishedTrueOrderByUpdatedAtDesc().stream()
+        Stream<ZitounaDtos.FeedItemResponse> faq = ((areas.isEmpty() || areas.contains("FAQ")) && requestedTags.isEmpty()
+                ? faqEntryRepository.findAll(PublicContentQuery.faq(query), pageable).getContent()
+                : List.<FaqEntry>of()).stream()
                 .filter(entry -> requestedTags.isEmpty())
                 .map(entry -> new ZitounaDtos.FeedItemResponse(
                         "FAQ", entry.getId(), entry.getQuestion(), excerpt(entry.getAnswer()), null, "IAC admins",
                         latest(entry.getUpdatedAt(), entry.getCreatedAt()), ModerationStatus.APPROVED, List.of(), null));
 
         Predicate<ZitounaDtos.FeedItemResponse> areaFilter = item -> areas.isEmpty() || areas.contains(item.area());
-        Predicate<ZitounaDtos.FeedItemResponse> textFilter = item -> cleanQuery.isBlank()
-                || contains(item.title(), cleanQuery) || contains(item.excerpt(), cleanQuery)
-                || item.tags().stream().anyMatch(tag -> contains(tag.name(), cleanQuery) || tag.aliases().stream().anyMatch(alias -> contains(alias, cleanQuery)));
 
         return Stream.of(forum, roadmaps, materials, faq)
                 .flatMap(stream -> stream)
                 .filter(areaFilter)
-                .filter(textFilter)
                 .sorted(Comparator.comparing(ZitounaDtos.FeedItemResponse::updatedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
@@ -85,8 +91,9 @@ public class ZitounaService {
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("User not found"));
         requireActive(author);
-        LearningMaterialStorageService.StoredMaterial stored = materialStorageService.store(file, request.type());
         TagService.AppliedTags selection = tagService.resolveSelection(request.tags(), List.of(), userId);
+        uploadQuotaService.reserve(userId, file.getSize());
+        LearningMaterialStorageService.StoredMaterial stored = materialStorageService.store(file, request.type());
 
         Resource material = Resource.builder()
                 .author(author)
@@ -104,12 +111,18 @@ public class ZitounaService {
                 .moderationStatus(ModerationStatus.PENDING)
                 .tags(selection.tags())
                 .build();
-        return materialResponse(resourceRepository.save(material));
+        try {
+            return materialResponse(resourceRepository.saveAndFlush(material));
+        } catch (RuntimeException exception) {
+            materialStorageService.delete(stored.path());
+            throw exception;
+        }
     }
 
     @Transactional(readOnly = true)
-    public List<ZitounaDtos.LearningMaterialResponse> listMaterials(boolean includePending, Long userId) {
-        return resourceRepository.findAll().stream()
+    public List<ZitounaDtos.LearningMaterialResponse> listMaterials(boolean includePending, Long userId, int page, int size) {
+        return resourceRepository.findAll(PublicContentQuery.published(null, null, "title", "description", includePending ? userId : null, includePending),
+                PublicContentQuery.page(page, size)).stream()
                 .filter(material -> isPublished(material.getModerationStatus())
                         || (includePending && material.getAuthor() != null && Objects.equals(material.getAuthor().getId(), userId)))
                 .sorted(Comparator.comparing(Resource::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -128,8 +141,8 @@ public class ZitounaService {
     }
 
     @Transactional(readOnly = true)
-    public List<ZitounaDtos.FaqResponse> listFaq() {
-        return faqEntryRepository.findByPublishedTrueOrderByUpdatedAtDesc().stream().map(this::faqResponse).toList();
+    public List<ZitounaDtos.FaqResponse> listFaq(int page, int size) {
+        return faqEntryRepository.findAll(PublicContentQuery.faq(null), PublicContentQuery.page(page, size)).stream().map(this::faqResponse).toList();
     }
 
     @Transactional
@@ -194,7 +207,7 @@ public class ZitounaService {
                 forumPostRepository.save(post);
             }
             case "ROADMAP" -> {
-                Roadmap roadmap = roadmapRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Roadmap not found"));
+                Roadmap roadmap = roadmapRepository.lockById(id).orElseThrow(() -> new EntityNotFoundException("Roadmap not found"));
                 roadmap.setModerationStatus(status);
                 roadmap.setModerationNote(clean(note));
                 roadmapRepository.save(roadmap);
@@ -270,7 +283,10 @@ public class ZitounaService {
 
     private List<ZitounaDtos.TagResponse> tags(Set<ZitounaTag> tags) {
         if (tags == null) return List.of();
-        return tags.stream().sorted(Comparator.comparing(ZitounaTag::getName)).map(tagService::toResponse).toList();
+        return tags.stream().filter(tag -> tag.getStatus() == TagStatus.APPROVED)
+                .sorted(Comparator.comparing(ZitounaTag::getName)).map(tagService::toResponse)
+                .map(tag -> new ZitounaDtos.TagResponse(tag.id(), tag.name(), tag.field(), tag.type(), tag.parentId(),
+                        tag.parentName(), tag.status(), tag.aliases(), null)).toList();
     }
 
     private boolean matchesTags(Set<ZitounaTag> tags, Set<Long> requested) {

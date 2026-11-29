@@ -18,7 +18,10 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.Instant;
 
 @Entity
-@Table(name = "auth_sessions")
+@Table(name = "auth_sessions", indexes = {
+        @jakarta.persistence.Index(name = "auth_session_expiry_idx", columnList = "expires_at"),
+        @jakarta.persistence.Index(name = "auth_session_user_idx", columnList = "user_id")
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

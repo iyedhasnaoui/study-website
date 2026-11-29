@@ -21,8 +21,22 @@ public class ForumPostService {
         return forumPostRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("ForumPost entity not found"));
     }
 
+    public ForumPost getPublishedById(Long id) {
+        ForumPost post = getById(id);
+        if (post.getModerationStatus() != null
+                && post.getModerationStatus() != com.studywebsite.model.ModerationStatus.APPROVED) {
+            throw new EntityNotFoundException("ForumPost entity not found");
+        }
+        return post;
+    }
+
     public List<ForumPost> getAll() {
         return forumPostRepository.findAll();
+    }
+
+    public List<ForumPost> getPublicPage(int page, int size) {
+        return forumPostRepository.findAll(PublicContentQuery.published(null, null, "title", "content", null, false),
+                PublicContentQuery.page(page, size)).getContent();
     }
 
     public void delete(Long id) {

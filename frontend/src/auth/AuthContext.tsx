@@ -7,7 +7,7 @@ import type { AuthSession, LoginPayload, RegisterPayload } from './types'
 interface AuthContextValue {
   session: AuthSession | null
   login: (payload: LoginPayload) => Promise<void>
-  register: (payload: RegisterPayload) => Promise<void>
+  register: (payload: RegisterPayload) => Promise<string>
   logout: () => Promise<void>
   removeAccount: () => Promise<void>
 }
@@ -33,9 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       saveSession(nextSession)
     },
     register: async (payload) => {
-      await registerAccount(payload)
-      const nextSession = await loginAccount({ email: payload.email, password: payload.password })
-      saveSession(nextSession)
+      const response = await registerAccount(payload)
+      return response.message
     },
     logout: async () => {
       try {

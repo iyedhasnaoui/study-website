@@ -1,0 +1,24 @@
+// Explicitly opt-in diagnostic source set; production source/build files are unchanged.
+allprojects {
+    plugins.withId('java') {
+        // Historical unsafe-behavior reproductions are opt-in; current regressions live in src/test.
+        if (project.hasProperty('auditHistorical')) sourceSets.test.java.srcDir(rootProject.file('docs/security-audit'))
+        if (project.hasProperty('auditJdk')) {
+            afterEvaluate {
+                java.toolchain.languageVersion = JavaLanguageVersion.of(Integer.parseInt(project.property('auditJdk').toString()))
+                tasks.withType(JavaCompile).configureEach { options.release = 17 }
+            }
+        }
+        tasks.named('test') {
+            doFirst {
+                def inventory = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.collect {
+                    [group: it.moduleVersion.id.group, name: it.name, version: it.moduleVersion.id.version]
+                }.sort { a, b -> (a.group + ':' + a.name) <=> (b.group + ':' + b.name) }
+                def evidenceDirectory = rootProject.file(project.findProperty('auditEvidenceDirectory') ?: 'docs/security-audit/remediation-2026-11-27')
+                evidenceDirectory.mkdirs()
+                new File(evidenceDirectory, 'java-runtime-dependencies.json').text =
+                        groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inventory))
+            }
+        }
+    }
+}

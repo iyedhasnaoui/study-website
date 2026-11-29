@@ -24,6 +24,7 @@ public class TagService {
     private final TagTypeDefinitionRepository typeRepository;
     private final ZitounaTagRepository tagRepository;
     private final UserRepository userRepository;
+    private final com.studywebsite.security.RequestLimits proposalLimits = new com.studywebsite.security.RequestLimits();
 
     @PostConstruct
     @Transactional
@@ -97,7 +98,11 @@ public class TagService {
     public ZitounaDtos.TagResponse propose(ZitounaDtos.TagProposalRequest request, Long userId) {
         ZitounaTag parent = requireValidParent(request.field(), request.parentId());
         Optional<ZitounaTag> existing = findExisting(request.name(), parent);
-        if (existing.isPresent()) return toResponse(existing.get());
+        if (existing.isPresent()) {
+            requireVisibleTag(existing.get(), userId);
+            return toResponse(existing.get());
+        }
+        proposalLimits.check("proposal:" + userId, 120, java.time.Duration.ofHours(1));
 
         TagTypeDefinition type = defaultType(request.field());
         User proposer = userId == null ? null : userRepository.findById(userId).orElse(null);
@@ -137,6 +142,7 @@ public class TagService {
 
     @Transactional
     public AppliedTags resolveSelection(TagSelectionDto selection, List<String> legacyNames, Long userId) {
+        validateSelectionSize(selection, legacyNames);
         LinkedHashSet<ZitounaTag> tags = new LinkedHashSet<>();
         ZitounaTag home = null;
         ZitounaTag partner = null;
@@ -165,6 +171,7 @@ public class TagService {
                         new ZitounaDtos.TagProposalRequest(legacyName.trim(), TagField.TOPIC, null), userId);
                 return requireTag(proposed.id());
             });
+            requireVisibleTag(tag, userId);
             tags.add(tag);
         }
 
@@ -234,11 +241,35 @@ public class TagService {
         }
         if (parentId == null) throw new IllegalArgumentException("A subtopic must belong to a topic or subtopic");
         ZitounaTag parent = requireTag(parentId);
+        if (parent.getStatus() != TagStatus.APPROVED) throw new EntityNotFoundException("Parent tag not found");
         TagField parentField = parent.getType().getField();
         if (parentField == TagField.TOPIC) return parent;
         if (parentField == TagField.SUBTOPIC && parent.getParent() != null
                 && parent.getParent().getType().getField() == TagField.TOPIC) return parent;
         throw new IllegalArgumentException("Only two subtopic levels are supported");
+    }
+
+    private void requireVisibleTag(ZitounaTag tag, Long userId) {
+        if (tag.getStatus() != TagStatus.APPROVED
+                && (userId == null || tag.getProposedBy() == null || !userId.equals(tag.getProposedBy().getId()))) {
+            throw new EntityNotFoundException("Tag not available");
+        }
+    }
+
+    private void validateSelectionSize(TagSelectionDto selection, List<String> legacyNames) {
+        int count = safe(legacyNames).size();
+        for (String name : safe(legacyNames)) {
+            if (name != null && name.length() > 120) throw new IllegalArgumentException("Tag names must be at most 120 characters");
+        }
+        if (selection != null) {
+            if (safe(selection.getProposals()).size() > 20) throw new IllegalArgumentException("At most 20 new tags per contribution");
+            count += safe(selection.getInstitutionIds()).size() + safe(selection.getProgramIds()).size()
+                    + safe(selection.getTopicIds()).size() + safe(selection.getSubtopicIds()).size()
+                    + safe(selection.getProposals()).size();
+            if (selection.getHomeInstitutionId() != null) count++;
+            if (selection.getPartnerInstitutionId() != null) count++;
+        }
+        if (count > 64) throw new IllegalArgumentException("At most 64 tags per contribution");
     }
 
     private void addIds(Set<ZitounaTag> target, List<Long> ids, TagField field) {

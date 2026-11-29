@@ -35,6 +35,10 @@ Administrator endpoints require an authenticated account that already has the `A
 
 ## Run locally
 
+New accounts require email verification before signing in. Configure SMTP or the optional local Mailpit inbox using [Email verification setup](docs/SECURITY_DEPLOYMENT_REPORT.md#4-configure-and-verify-email-delivery). Existing accounts retain their current login behavior.
+
+Before starting, configure independent database administrator/application passwords and provision the `studyapp` database role as described in [Security configuration and rollout](docs/SECURITY_DEPLOYMENT_REPORT.md). Existing PostgreSQL volumes need the documented migration; changing Compose variables does not rotate their credentials.
+
 1. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available for the configured PostgreSQL service.
 2. In `frontend`, run `npm install` and then `npm run dev`.
 3. Open `http://127.0.0.1:5173/#home`.
@@ -43,3 +47,5 @@ The backend uses Java 17. Frontend production verification is `npm run build`; l
 
 
 
+
+Verification email delivery also requires the persistent `VERIFICATION_OUTBOX_KEY` backend secret and the [outbox schema migration](docs/authentication/verification-outbox-schema.sql). Follow the [security deployment report](docs/SECURITY_DEPLOYMENT_REPORT.md) before deploying.

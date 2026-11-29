@@ -45,7 +45,7 @@ class ForumAttachmentStorageServiceTest {
                 "files",
                 "study plan.pdf",
                 "application/pdf",
-                "%PDF-1.4\nexample".getBytes()
+                validPdf()
         );
 
         ForumAttachmentStorageService.StoredFile stored = service.store(file);
@@ -102,5 +102,13 @@ class ForumAttachmentStorageServiceTest {
         assertThatThrownBy(() -> service.store(file))
                 .isInstanceOf(InvalidForumAttachmentException.class)
                 .hasMessageContaining("does not match");
+    }
+
+    private byte[] validPdf() throws IOException {
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument(); var bytes = new java.io.ByteArrayOutputStream()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(bytes);
+            return bytes.toByteArray();
+        }
     }
 }
