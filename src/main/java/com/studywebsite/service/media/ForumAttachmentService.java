@@ -88,8 +88,12 @@ public class ForumAttachmentService {
     public AttachmentDownload loadForDownload(Long attachmentId) {
         ForumAttachment attachment = attachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new EntityNotFoundException("Forum attachment not found"));
-        ForumPost post = attachment.getPost() != null ? attachment.getPost()
-                : attachment.getReply() == null ? null : attachment.getReply().getPost();
+        // A valid attachment belongs to exactly one contribution. Fail closed on orphaned or ambiguous
+        // records instead of picking a parent whose visibility may not apply to this file.
+        if ((attachment.getPost() == null) == (attachment.getReply() == null)) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        ForumPost post = attachment.getPost() != null ? attachment.getPost() : attachment.getReply().getPost();
         if (!AuthorVisibility.isVisible(attachment.getAuthor())
                 || (attachment.getReply() != null
                     && !AuthorVisibility.isVisible(attachment.getReply().getAuthor()))

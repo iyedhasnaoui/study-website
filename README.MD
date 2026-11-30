@@ -35,6 +35,8 @@ Administrator endpoints require an authenticated account that already has the `A
 
 ## Run locally
 
+Before deploying anywhere other than your own machine, follow [Deployment security](docs/DEPLOYMENT_SECURITY.md): secrets, network exposure, logging, upload limits and the release checklist.
+
 1. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available for the configured PostgreSQL service.
 2. In `frontend`, run `npm install` and then `npm run dev`.
 3. Open `http://127.0.0.1:5173/#home`.

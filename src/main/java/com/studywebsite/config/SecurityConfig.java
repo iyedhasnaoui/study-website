@@ -3,6 +3,7 @@ package com.studywebsite.config;
 import com.studywebsite.security.DevRoleOverrideFilter;
 import com.studywebsite.security.KeycloakRealmRoleConverter;
 import com.studywebsite.security.LocalUserProvisioningFilter;
+import com.studywebsite.security.MultipartAdmissionFilter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -33,7 +34,8 @@ public class SecurityConfig {
             HttpSecurity http,
             KeycloakRealmRoleConverter realmRoleConverter,
             LocalUserProvisioningFilter localUserProvisioningFilter,
-            ObjectProvider<DevRoleOverrideFilter> devRoleOverrideFilterProvider
+            ObjectProvider<DevRoleOverrideFilter> devRoleOverrideFilterProvider,
+            @Value("${app.upload.max-concurrent-requests:4}") int maxConcurrentUploads
     ) throws Exception {
         http
                 .cors(Customizer.withDefaults())
@@ -63,7 +65,9 @@ public class SecurityConfig {
                 )
                 // Runs before authorization so that the local user id and role are already
                 // attached when access rules and @PreAuthorize are evaluated.
-                .addFilterBefore(localUserProvisioningFilter, AuthorizationFilter.class);
+                .addFilterBefore(localUserProvisioningFilter, AuthorizationFilter.class)
+                // After authorization: only callers allowed to upload can occupy an upload slot.
+                .addFilterAfter(new MultipartAdmissionFilter(maxConcurrentUploads), AuthorizationFilter.class);
         DevRoleOverrideFilter devRoleOverrideFilter = devRoleOverrideFilterProvider.getIfAvailable();
         if (devRoleOverrideFilter != null) {
             http.addFilterAfter(devRoleOverrideFilter, BearerTokenAuthenticationFilter.class);

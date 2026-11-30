@@ -1,5 +1,6 @@
 package com.studywebsite.service.media;
 
+import com.studywebsite.support.MediaFixtures;
 import com.studywebsite.model.ForumAttachmentType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,7 @@ class ForumAttachmentStorageServiceTest {
                 "files",
                 "study plan.pdf",
                 "application/pdf",
-                "%PDF-1.4\nexample".getBytes()
+                MediaFixtures.pdf()
         );
 
         ForumAttachmentStorageService.StoredFile stored = service.store(file);

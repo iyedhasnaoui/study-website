@@ -222,7 +222,8 @@ public class ZitounaService {
         Stream<ZitounaDtos.ModerationQueueItem> roadmaps = roadmapRepository.findAll().stream()
                 .filter(roadmap -> needsReview(roadmap.getModerationStatus()))
                 .map(roadmap -> queueItem("ROADMAP", roadmap.getId(), roadmap.getTitle(), roadmap.getAuthor(),
-                        roadmap.getModerationStatus(), roadmap.getCreatedAt(), Map.of("description", safe(roadmap.getDescription()),
+                        roadmap.getModerationStatus(), roadmap.getCreatedAt(), Map.of("version", roadmap.getVersion(),
+                                "description", safe(roadmap.getDescription()),
                                 "tags", roadmap.getTags().stream().map(ZitounaTag::getName).sorted().toList()),
                         roadmap.getTags()));
         Stream<ZitounaDtos.ModerationQueueItem> materials = resourceRepository.findAll().stream()
@@ -236,7 +237,10 @@ public class ZitounaService {
                                 "solutionApproach", safe(material.getSolutionApproach()),
                                 "method", safe(material.getMethodUsed()),
                                 "roadmap", safe(material.getRoadmapFollowed()),
-                                "filename", safe(material.getOriginalFilename())), material.getTags()));
+                                "filename", safe(material.getOriginalFilename()),
+                                "reviewFiles", List.of(reviewFile(material.getOriginalFilename(),
+                                        "/api/admin/previews/material-files/" + material.getId(),
+                                        material.getContentType(), material.getSizeBytes()))), material.getTags()));
         return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
                 .sorted(Comparator.comparing(ZitounaDtos.ModerationQueueItem::submittedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())))
@@ -387,6 +391,9 @@ public class ZitounaService {
             }
             case "ROADMAP" -> {
                 Roadmap roadmap = roadmapRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Roadmap not found"));
+                if (expectedVersion == null || expectedVersion != roadmap.getVersion()) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Roadmap changed; reload the moderation queue before reviewing it");
+                }
                 roadmap.setModerationStatus(status);
                 roadmap.setModerationNote(clean(note));
                 roadmapRepository.save(roadmap);
@@ -486,7 +493,22 @@ public class ZitounaService {
         } else {
             details.put("content", safe(post.getContent()));
         }
+        details.put("reviewFiles", post.getAttachments().stream()
+                .map(attachment -> reviewFile(attachment.getOriginalFilename(),
+                        "/api/admin/previews/forum-files/" + attachment.getId(),
+                        attachment.getMimeType(), attachment.getSizeBytes()))
+                .toList());
         return details;
+    }
+
+    /** Files an administrator can download for review through the admin-only preview routes. */
+    private Map<String, Object> reviewFile(String filename, String contentUrl, String mimeType, Long sizeBytes) {
+        Map<String, Object> file = new LinkedHashMap<>();
+        file.put("filename", filename == null || filename.isBlank() ? "review-file" : filename);
+        file.put("contentUrl", contentUrl);
+        file.put("mimeType", safe(mimeType));
+        file.put("sizeBytes", sizeBytes);
+        return file;
     }
 
     private ZitounaDtos.ModerationQueueItem queueItem(String area, Long id, String title, User author,
@@ -505,7 +527,8 @@ public class ZitounaService {
 
     private List<ZitounaDtos.TagResponse> tags(Set<ZitounaTag> tags) {
         if (tags == null) return List.of();
-        return tags.stream().sorted(Comparator.comparing(ZitounaTag::getName)).map(tagService::toResponse).toList();
+        // Content responses are public: never include internal tag moderation reasons.
+        return tags.stream().sorted(Comparator.comparing(ZitounaTag::getName)).map(tagService::toPublicResponse).toList();
     }
 
     private boolean matchesTags(Set<ZitounaTag> tags, Set<Long> requested) {

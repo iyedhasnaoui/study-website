@@ -1,5 +1,6 @@
 package com.studywebsite.service;
 
+import com.studywebsite.support.MediaFixtures;
 import com.studywebsite.model.ResourceType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class LearningMaterialStorageServiceTest {
         ReflectionTestUtils.setField(service, "uploadDirectory", directory.toString());
     }
     @Test void validPdfRoundTripsWithOpaqueStorageName() throws Exception {
-        byte[] bytes = "%PDF-1.4\nlocal test".getBytes();
+        byte[] bytes = MediaFixtures.pdf();
         var result = service.store(new MockMultipartFile("file", "../../notes.pdf", "application/pdf", bytes), ResourceType.PDF);
         assertThat(result.originalFilename()).isEqualTo("notes.pdf");
         assertThat(Path.of(result.path()).getParent()).isEqualTo(directory);
@@ -25,7 +26,7 @@ class LearningMaterialStorageServiceTest {
         assertThat(service.load(result.path()).getContentAsByteArray()).isEqualTo(bytes);
     }
     @Test void windowsClientFilenameIsReducedToBasenameOnEveryHost() {
-        var result = service.store(new MockMultipartFile("file", "C:\\fakepath\\notes.pdf", "application/pdf", "%PDF-1.4 test".getBytes()), ResourceType.PDF);
+        var result = service.store(new MockMultipartFile("file", "C:\\fakepath\\notes.pdf", "application/pdf", MediaFixtures.pdf()), ResourceType.PDF);
         assertThat(result.originalFilename()).isEqualTo("notes.pdf");
     }
     @Test void rejectsFakePdfBeforeWriting() throws Exception {

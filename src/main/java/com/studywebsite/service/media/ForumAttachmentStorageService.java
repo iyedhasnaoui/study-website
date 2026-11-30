@@ -51,7 +51,13 @@ public class ForumAttachmentStorageService {
         String originalFilename = sanitizeFilename(file.getOriginalFilename());
         String extension = extensionOf(originalFilename);
         ForumAttachmentType attachmentType = resolveType(file.getContentType(), extension);
-        String mimeType = normalizedMimeType(file.getContentType(), attachmentType, extension);
+        // The stored MIME type comes from the verified content, never from the client.
+        String mimeType;
+        try {
+            mimeType = MediaFileInspector.inspect(file, MediaFileInspector.Category.valueOf(attachmentType.name()));
+        } catch (InvalidMediaFileException exception) {
+            throw new InvalidForumAttachmentException(exception.getMessage());
+        }
         String storedFilename = UUID.randomUUID() + "." + extension;
         Path destination = storageRoot.resolve(storedFilename).normalize();
 
@@ -59,11 +65,14 @@ public class ForumAttachmentStorageService {
             throw new InvalidForumAttachmentException("Invalid attachment filename");
         }
 
+        FileRollback.requireHeadroom(storageRoot, file.getSize());
         try (InputStream inputStream = file.getInputStream()) {
             Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException exception) {
+            FileRollback.delete(destination);
             throw new ForumAttachmentStorageException("The attachment could not be stored", exception);
         }
+        FileRollback.deleteUnlessCommitted(destination);
 
         return new StoredFile(
                 originalFilename,
@@ -147,17 +156,6 @@ public class ForumAttachmentStorageService {
         if (!matches) {
             throw new InvalidForumAttachmentException("The file type does not match its filename extension");
         }
-    }
-
-    private String normalizedMimeType(String contentType, ForumAttachmentType type, String extension) {
-        if (contentType != null && !contentType.isBlank() && !contentType.equals("application/octet-stream")) {
-            return contentType.toLowerCase(Locale.ROOT);
-        }
-        return switch (type) {
-            case PDF -> "application/pdf";
-            case AUDIO -> extension.equals("webm") ? "audio/webm" : "audio/" + extension;
-            case VIDEO -> extension.equals("mov") ? "video/quicktime" : "video/" + extension;
-        };
     }
 
     private boolean hasPdfSignature(MultipartFile file) {

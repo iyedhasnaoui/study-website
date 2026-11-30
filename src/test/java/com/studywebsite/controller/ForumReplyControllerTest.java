@@ -40,6 +40,9 @@ class ForumReplyControllerTest {
     private ObjectMapper objectMapper;
 
     @MockitoBean
+    private com.studywebsite.security.WriteRateLimiter writeRateLimiter;
+
+    @MockitoBean
     private ForumPostService forumPostService;
 
     @MockitoBean

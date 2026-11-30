@@ -7,7 +7,10 @@ import com.studywebsite.repository.RoadmapRepository;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
 import com.studywebsite.service.roadmap.RoadmapAccessDeniedException;
 import com.studywebsite.service.roadmap.RoadmapGraphService;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +23,22 @@ public class RoadmapService {
 
     private final RoadmapRepository roadmapRepository;
     private final RoadmapGraphService roadmapGraphService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    /**
+     * Sends an edited roadmap back to moderation and bumps its version even when only nodes or edges
+     * changed, so an administrator cannot approve content that changed after they reviewed it.
+     * Must run inside the caller's transaction.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void markChangedForReview(Roadmap roadmap) {
+        roadmap.setModerationStatus(ModerationStatus.PENDING);
+        roadmap.setModerationNote(null);
+        Roadmap managed = entityManager.contains(roadmap) ? roadmap : entityManager.merge(roadmap);
+        entityManager.lock(managed, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+    }
 
     @Transactional
     public Roadmap create(Roadmap roadmap) {

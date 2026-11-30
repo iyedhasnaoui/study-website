@@ -118,8 +118,10 @@ class AdminQueueEditTest {
         mockMvc.perform(post("/api/admin/tags/{id}/reject", proposed).with(TestAuth.admin(adminId)))
                 .andExpect(status().isOk());
         assertEquals(2, roadmapRepository.findByIdWithTags(roadmapId).orElseThrow().getTags().size());
+        long reviewedVersion = roadmapRepository.findById(roadmapId).orElseThrow().getVersion();
         mockMvc.perform(post("/api/admin/moderation/ROADMAP/{id}/approve", roadmapId)
-                        .with(TestAuth.admin(adminId)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .with(TestAuth.admin(adminId)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":" + reviewedVersion + "}"))
                 .andExpect(status().isBadRequest());
     }
 

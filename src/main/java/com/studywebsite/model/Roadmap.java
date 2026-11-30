@@ -47,6 +47,14 @@ public class Roadmap {
     @Column(name = "moderation_note", columnDefinition = "TEXT")
     private String moderationNote;
 
+    /**
+     * Optimistic-lock version. Every change a reviewer has to see (including node/edge-only edits,
+     * see RoadmapService#markChangedForReview) bumps it, and approval must name the version reviewed.
+     */
+    @Version
+    @Column(name = "version", nullable = false, columnDefinition = "bigint default 0")
+    private long version;
+
     @ManyToMany
     @JoinTable(
             name = "roadmap_tags",

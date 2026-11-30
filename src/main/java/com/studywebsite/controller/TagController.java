@@ -59,9 +59,14 @@ public class TagController {
     public List<ZitounaDtos.TagResponse> listTags(
             @RequestParam(required = false) TagStatus status,
             @RequestParam(required = false) TagField field,
-            @RequestParam(required = false) String q
+            @RequestParam(required = false) String q,
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal
     ) {
-        return tagService.listTags(status, field, q);
+        // Public endpoint: only administrators may list every proposal/rejection and their reasons.
+        if (principal != null && principal.isAdmin()) {
+            return tagService.listTags(status, field, q);
+        }
+        return tagService.listPublicTags(status, field, q, principal == null ? null : principal.userId());
     }
 
     @PreAuthorize("hasRole('ADMIN')")
