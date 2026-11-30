@@ -39,6 +39,7 @@ public class ForumReplyController {
     private final ForumPostService forumPostService;
     private final ForumReplyService forumReplyService;
     private final ForumAttachmentService forumAttachmentService;
+    private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     @Transactional
@@ -175,6 +176,7 @@ public class ForumReplyController {
             ForumReplyCreateDto dto,
             List<MultipartFile> files
     ) {
+        writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.REPLY, userId);
         ForumReply toSave = new ForumReply();
         toSave.setContent(dto.getContent() == null ? "" : dto.getContent().strip());
 

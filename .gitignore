@@ -1,4 +1,5 @@
 .gradle/
+.env
 build/
 .npm-cache/
 uploads/

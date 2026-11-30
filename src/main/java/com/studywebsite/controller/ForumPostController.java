@@ -37,6 +37,7 @@ public class ForumPostController {
 
     private final ForumPostService forumPostService;
     private final ForumAttachmentService forumAttachmentService;
+    private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
 
     @Autowired(required = false)
     private TagService tagService;
@@ -233,6 +234,7 @@ public class ForumPostController {
             Long userId,
             List<MultipartFile> files
     ) {
+        writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.POST, userId);
         ForumPost toSave = new ForumPost();
         toSave.setTitle(dto.getTitle().strip());
         toSave.setContent(dto.getContent() == null ? "" : dto.getContent().strip());

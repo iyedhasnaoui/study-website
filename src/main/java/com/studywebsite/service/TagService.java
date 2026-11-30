@@ -24,6 +24,7 @@ public class TagService {
     private final TagTypeDefinitionRepository typeRepository;
     private final ZitounaTagRepository tagRepository;
     private final UserRepository userRepository;
+    private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
 
     @PostConstruct
     @Transactional
@@ -93,6 +94,26 @@ public class TagService {
                 .stream().map(this::toResponse).toList();
     }
 
+    /**
+     * Tag listing for non-admin callers. Approved tags are public; a proposal is visible only to the
+     * user who proposed it; rejected tags are never listed. Moderation reasons are never exposed.
+     */
+    @Transactional(readOnly = true)
+    public List<ZitounaDtos.TagResponse> listPublicTags(TagStatus status, TagField field, String query, Long callerId) {
+        TagStatus requested = status == null ? TagStatus.APPROVED : status;
+        String cleanQuery = query == null || query.isBlank() ? null : query.trim();
+        if (requested == TagStatus.APPROVED) {
+            return tagRepository.search(TagStatus.APPROVED, field, cleanQuery).stream().map(this::toPublicResponse).toList();
+        }
+        if (requested == TagStatus.PROPOSED && callerId != null) {
+            return tagRepository.search(TagStatus.PROPOSED, field, cleanQuery).stream()
+                    .filter(tag -> tag.getProposedBy() != null && callerId.equals(tag.getProposedBy().getId()))
+                    .map(this::toPublicResponse)
+                    .toList();
+        }
+        return List.of();
+    }
+
     @Transactional
     public ZitounaDtos.TagResponse propose(ZitounaDtos.TagProposalRequest request, Long userId) {
         ZitounaTag parent = requireValidParent(request.field(), request.parentId());
@@ -111,6 +132,8 @@ public class TagService {
                     : "A proposal with this name is already awaiting review");
         }
 
+        // Only proposals that create a new tag count against the budget.
+        writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.TAG_PROPOSAL, userId);
         TagTypeDefinition type = defaultType(request.field());
         User proposer = userId == null ? null : userRepository.findById(userId).orElse(null);
         ZitounaTag tag = ZitounaTag.builder()
@@ -172,6 +195,7 @@ public class TagService {
 
     @Transactional
     public AppliedTags resolveSelection(TagSelectionDto selection, List<String> legacyNames, Long userId) {
+        requireBoundedSelection(selection, legacyNames);
         LinkedHashSet<ZitounaTag> tags = new LinkedHashSet<>();
         ZitounaTag home = null;
         ZitounaTag partner = null;
@@ -247,6 +271,42 @@ public class TagService {
                 splitAliases(tag.getAliases()),
                 tag.getDecisionReason()
         );
+    }
+
+    /**
+     * Rejects oversized selections before any tag is looked up or proposed, so a single request can
+     * neither insert an unbounded number of proposals nor trigger unbounded lookups. This also covers
+     * callers whose request bodies are not bean-validated (admin edits, queue edits).
+     */
+    private void requireBoundedSelection(TagSelectionDto selection, List<String> legacyNames) {
+        int count = 0;
+        for (String name : safe(legacyNames)) {
+            if (name != null && name.length() > 120) {
+                throw new IllegalArgumentException("Tag names must be at most 120 characters");
+            }
+            count++;
+        }
+        if (selection != null) {
+            if (safe(selection.getProposals()).size() > 20) {
+                throw new IllegalArgumentException("At most 20 new tags can be proposed per contribution");
+            }
+            count += safe(selection.getInstitutionIds()).size() + safe(selection.getProgramIds()).size()
+                    + safe(selection.getTopicIds()).size() + safe(selection.getSubtopicIds()).size()
+                    + safe(selection.getProposals()).size();
+            if (selection.getHomeInstitutionId() != null) count++;
+            if (selection.getPartnerInstitutionId() != null) count++;
+        }
+        if (count > TagSelectionDto.MAX_TAGS) {
+            throw new IllegalArgumentException("At most " + TagSelectionDto.MAX_TAGS + " tags per contribution");
+        }
+    }
+
+    /** Same as {@link #toResponse} but without the internal moderation reason, for non-admin responses. */
+    @Transactional(readOnly = true)
+    public ZitounaDtos.TagResponse toPublicResponse(ZitounaTag tag) {
+        ZitounaDtos.TagResponse full = toResponse(tag);
+        return new ZitounaDtos.TagResponse(full.id(), full.name(), full.field(), full.type(), full.parentId(),
+                full.parentName(), full.status(), full.aliases(), null);
     }
 
     private void validateRules(Set<ZitounaTag> tags) {

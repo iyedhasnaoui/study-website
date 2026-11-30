@@ -1,6 +1,9 @@
 package com.studywebsite.service;
 
 import com.studywebsite.model.ResourceType;
+import com.studywebsite.service.media.FileRollback;
+import com.studywebsite.service.media.InvalidMediaFileException;
+import com.studywebsite.service.media.MediaFileInspector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
@@ -52,6 +55,13 @@ public class LearningMaterialStorageService {
             }
         }
 
+        // Store the MIME type of the verified content rather than the client's claim.
+        try {
+            contentType = MediaFileInspector.inspect(file, MediaFileInspector.Category.valueOf(detected.name()));
+        } catch (InvalidMediaFileException exception) {
+            throw new IllegalArgumentException(exception.getMessage());
+        }
+
         try {
             Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
             Files.createDirectories(root);
@@ -59,9 +69,14 @@ public class LearningMaterialStorageService {
             String extension = extension(originalName);
             Path target = root.resolve(UUID.randomUUID() + extension).normalize();
             if (!target.startsWith(root)) throw new IllegalArgumentException("Invalid material filename");
+            FileRollback.requireHeadroom(root, file.getSize());
             try (InputStream input = file.getInputStream()) {
                 Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException exception) {
+                FileRollback.delete(target);
+                throw exception;
             }
+            FileRollback.deleteUnlessCommitted(target);
             return new StoredMaterial(target.toString(), originalName, contentType, file.getSize());
         } catch (IOException exception) {
             throw new IllegalStateException("The material could not be stored", exception);

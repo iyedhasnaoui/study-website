@@ -23,7 +23,8 @@ public class ForumPostCreateDto {
     @Size(max = 10000)
     private String content;
 
-    private List<String> tags;
+    @Size(max = TagSelectionDto.MAX_TAGS)
+    private List<@Size(max = 120) String> tags;
 
     @Valid
     private TagSelectionDto tagSelection;

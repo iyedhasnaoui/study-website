@@ -1,5 +1,6 @@
 package com.studywebsite.zitouna;
 
+import com.studywebsite.support.MediaFixtures;
 import com.studywebsite.model.TagField;
 import com.studywebsite.model.TagStatus;
 import com.studywebsite.model.TagTypeDefinition;
@@ -140,7 +141,7 @@ class TagLifecycleIntegrationTest {
                  "tags":{"proposals":[{"name":"Material proposal","field":"INSTITUTION"}]}}
                 """.getBytes(StandardCharsets.UTF_8));
         MockMultipartFile file = new MockMultipartFile("file", "notes.pdf", "application/pdf",
-                "%PDF-1.4 tag proposal test".getBytes(StandardCharsets.UTF_8));
+                MediaFixtures.pdf());
         mvc.perform(multipart("/api/learning-materials").file(payload).file(file).with(contributor))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tags[0].name").value("Material proposal"));

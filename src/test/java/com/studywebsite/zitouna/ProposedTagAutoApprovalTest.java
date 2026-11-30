@@ -190,7 +190,7 @@ class ProposedTagAutoApprovalTest {
         mvc.perform(post("/api/admin/moderation/ROADMAP/" + roadmap.getId() + "/approve")
                         .with(TestAuth.admin(author.getId()))
                         .contentType("application/json")
-                        .content("{}"))
+                        .content("{\"version\":" + roadmap.getVersion() + "}"))
                 .andExpect(status().isNoContent());
 
         tagRepo.flush();

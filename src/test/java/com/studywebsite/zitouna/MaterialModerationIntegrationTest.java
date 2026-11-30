@@ -1,5 +1,6 @@
 package com.studywebsite.zitouna;
 
+import com.studywebsite.support.MediaFixtures;
 import com.studywebsite.model.User;
 import com.studywebsite.model.TagField;
 import com.studywebsite.model.TagStatus;
@@ -57,7 +58,7 @@ class MaterialModerationIntegrationTest {
                  "tags":{"institutionIds":[%d]}}
                 """.formatted(tag.getId()).getBytes(StandardCharsets.UTF_8));
         var file = new MockMultipartFile("file", "notes.pdf", "application/pdf",
-                "%PDF-1.4 local test".getBytes(StandardCharsets.UTF_8));
+                MediaFixtures.pdf());
         mvc.perform(multipart("/api/learning-materials").file(payload).file(file)
                         .with(TestAuth.contributor(author.getId())))
                 .andExpect(status().isCreated());

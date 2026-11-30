@@ -2,7 +2,6 @@ package com.studywebsite.controller;
 
 import com.studywebsite.dto.RoadmapGraphResponseDto;
 import com.studywebsite.dto.RoadmapGraphSaveDto;
-import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.Roadmap;
 import com.studywebsite.model.RoadmapEdge;
 import com.studywebsite.model.RoadmapNode;
@@ -52,8 +51,7 @@ public class RoadmapGraphController {
             @Valid @RequestBody RoadmapGraphSaveDto payload) {
 
         Roadmap roadmap = requireEditableRoadmap(roadmapId);
-        roadmap.setModerationStatus(ModerationStatus.PENDING);
-        roadmap.setModerationNote(null);
+        roadmapService.markChangedForReview(roadmap);
         roadmapGraphService.saveGraph(roadmap, payload);
         return ResponseEntity.ok(readGraph(roadmap));
     }
@@ -72,8 +70,7 @@ public class RoadmapGraphController {
 
         Roadmap extracted = roadmapGraphService.extractNode(
                 roadmap, nodeId, userRepository.getReferenceById(principal.userId()));
-        roadmap.setModerationStatus(ModerationStatus.PENDING);
-        roadmap.setModerationNote(null);
+        roadmapService.markChangedForReview(roadmap);
         return ResponseEntity.created(URI.create("/api/roadmaps/" + extracted.getId() + "/graph"))
                 .body(readGraph(roadmapService.getByIdWithTags(extracted.getId())));
     }

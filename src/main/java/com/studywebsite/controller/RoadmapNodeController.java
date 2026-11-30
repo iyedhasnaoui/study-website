@@ -3,7 +3,6 @@ package com.studywebsite.controller;
 import com.studywebsite.dto.RoadmapNodeCreateDto;
 import com.studywebsite.dto.RoadmapNodeResponseDto;
 import com.studywebsite.dto.RoadmapNodeUpdateDto;
-import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.Roadmap;
 import com.studywebsite.model.RoadmapNode;
 import com.studywebsite.model.RoadmapNodeType;
@@ -129,8 +128,7 @@ public class RoadmapNodeController {
         AuthenticatedUserPrincipal principal = CurrentUser.require();
         Roadmap roadmap = roadmapService.getById(roadmapId);
         roadmapService.assertCanEdit(roadmap, principal);
-        roadmap.setModerationStatus(ModerationStatus.PENDING);
-        roadmap.setModerationNote(null);
+        roadmapService.markChangedForReview(roadmap);
         return roadmap;
     }
 }

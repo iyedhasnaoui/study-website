@@ -7,6 +7,8 @@ import {useFaqMutations} from './hooks/useFaqMutations'
 import {useAuth} from '../../auth/AuthContext'
 import {getApiErrorMessage, resolveApiUrl} from '../../lib/apiClient'
 import {PostFeed} from '../forum/components/PostFeed'
+import {ReviewFileList} from './ReviewFileList'
+import {readReviewFiles} from './reviewFiles'
 import {RoadmapFeedPage} from '../roadmap/RoadmapFeedPage'
 
 import {
@@ -162,6 +164,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                     </div>
                 ) : null}
                 {renderTextBlock(content, reviewKind ? 'Pending content' : 'Content', 'forum-content')}
+                <ReviewFileList files={readReviewFiles(details.reviewFiles)} />
             </div>
         )
     }
@@ -207,6 +210,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                     {renderMetaField('Method used', method)}
                     {renderMetaField('Roadmap followed', roadmap)}
                 </div>
+                <ReviewFileList files={readReviewFiles(details.reviewFiles)} />
             </div>
         )
     }

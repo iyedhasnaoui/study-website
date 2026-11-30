@@ -3,8 +3,10 @@ package com.studywebsite.controller;
 import com.studywebsite.dto.auth.ApiErrorResponse;
 import com.studywebsite.service.auth.AccountDeletionBlockedException;
 import com.studywebsite.service.media.ForumAttachmentStorageException;
+import com.studywebsite.service.media.InsufficientStorageException;
 import com.studywebsite.service.media.InvalidForumAttachmentException;
 import com.studywebsite.service.media.InvalidForumContributionException;
+import com.studywebsite.security.RateLimitExceededException;
 import com.studywebsite.security.UnauthenticatedException;
 import com.studywebsite.service.admin.ProtectedRoleException;
 import org.springframework.security.access.AccessDeniedException;
@@ -126,6 +128,36 @@ public class ApiExceptionHandler {
             HttpServletRequest request
     ) {
         return response(HttpStatus.BAD_REQUEST, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleRateLimit(
+            RateLimitExceededException exception,
+            HttpServletRequest request
+    ) {
+        ResponseEntity<ApiErrorResponse> response =
+                response(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), request, Map.of());
+        return ResponseEntity.status(response.getStatusCode())
+                .header(org.springframework.http.HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()))
+                .body(response.getBody());
+    }
+
+    /** Someone else changed the same content concurrently (optimistic lock); the client should reload. */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiErrorResponse> handleConcurrentChange(
+            org.springframework.orm.ObjectOptimisticLockingFailureException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.CONFLICT, "This content changed while you were working on it. Reload and try again.",
+                request, Map.of());
+    }
+
+    @ExceptionHandler(InsufficientStorageException.class)
+    public ResponseEntity<ApiErrorResponse> handleInsufficientStorage(
+            InsufficientStorageException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.INSUFFICIENT_STORAGE, exception.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler(ForumAttachmentStorageException.class)
