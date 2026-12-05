@@ -14,6 +14,12 @@
 .zitouna-global-filters__heading h2 { margin: 4px 0 0; color: var(--navy-900); font: 400 1.65rem Georgia,serif; }
 .zitouna-global-filters__heading > button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--gold-600); font-size: .72rem; font-weight: 800; }
 .zitouna-tag-filters { margin-top: 16px; }
+.admin-filters { margin: 0 0 28px; }
+.queue-area-filter { margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; border: 0; color: var(--navy-900); font-size: .76rem; font-weight: 700; }
+.queue-area-filter legend { float: left; margin-right: 18px; font-weight: 850; }
+.queue-area-filter label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.queue-area-filter input { accent-color: var(--gold-500); }
+.dark .queue-area-filter { color: #f7f1e2; }
 .tag-filter-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
 .tag-filter-fields > div { min-width: 0; }
 .tag-filter-fields .relative { z-index: 1; }

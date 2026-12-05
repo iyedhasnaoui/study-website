@@ -1,8 +1,9 @@
-import {useEffect, useMemo, useState, type FormEvent, type ReactNode} from 'react'
+import {useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
 import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
-import {TagFilterFields} from '../../components/TagFilterFields'
 import {Pagination} from '../../components/Pagination'
+import {ContentSearchBar} from './components/ContentSearchBar'
+import {useContentFilters, type ContentFilters} from './hooks/useContentFilters'
 import {useFaqMutations} from './hooks/useFaqMutations'
 import {useAuth} from '../../auth/AuthContext'
 import {getApiErrorMessage, resolveApiUrl} from '../../lib/apiClient'
@@ -77,6 +78,14 @@ const fieldLabels: Record<string, string> = {
 }
 
 const allAreas = Object.keys(areaLabels) as FeedArea[]
+
+const queueAreaLabels: Record<ModerationQueueItem['area'], string> = {
+    FORUM: 'Forum post',
+    ROADMAP: 'Roadmap',
+    LEARNING_MATERIAL: 'Learning material',
+}
+
+const allQueueAreas = Object.keys(queueAreaLabels) as ModerationQueueItem['area'][]
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'})
 
@@ -266,11 +275,18 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
     const [tags, setTags] = useState<ZitounaTag[]>([])
-    const [selectedTags, setSelectedTags] = useState<number[]>([])
+    const sharedFilters = useContentFilters()
+    const {query, tagIds: selectedTags} = sharedFilters
+    // The admin queue is filtered separately, so a search made while browsing never hides items awaiting review.
+    const adminFilters = useContentFilters()
+    const [adminAreas, setAdminAreas] = useState(allQueueAreas)
+    const adminFilterRef = useRef({query: '', tagIds: [] as number[], areas: allQueueAreas})
+    // Declared before the effect that loads the queue, so the ref is current when that effect runs.
+    useEffect(() => {
+        adminFilterRef.current = {query: adminFilters.query, tagIds: adminFilters.tagIds, areas: adminAreas}
+    }, [adminFilters.query, adminFilters.tagIds, adminAreas])
+    const adminRequestRef = useRef(0)
     const [areas, setAreas] = useState<FeedArea[]>(allAreas)
-    const [queryDraft, setQueryDraft] = useState('')
-    const [query, setQuery] = useState('')
-    const [filtersOpen, setFiltersOpen] = useState(false)
     const [feed,setFeed] = useState<FeedItem[]>([])
     const [materials, setMaterials] = useState<LearningMaterial[]>([])
     const [faq, setFaq] = useState<FaqEntry[]>([])
@@ -433,16 +449,25 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     const loadAdmin = async (requestedPage = adminPage) => {
         if (!isAdmin) return
         setLoading(true)
+        const request = ++adminRequestRef.current
+        // Read through the ref: reloads after a moderation action must use the filters in effect now.
+        const fetchQueue = (page: number) => {
+            const filters = adminFilterRef.current
+            // The API treats a missing area list as "all", so an empty selection is answered here.
+            if (filters.areas.length === 0) return Promise.resolve<ModerationQueueItem[]>([])
+            return getModerationQueue({...filters, page, size: PAGE_SIZE})
+        }
         try {
             let pageToLoad = requestedPage
             let [nextQueue, nextProposals, nextTypes, nextFaq] = await Promise.all([
-                getModerationQueue({page: pageToLoad, size: PAGE_SIZE}), getTagProposals(), getTagTypes(), getFaq(),
+                fetchQueue(pageToLoad), getTagProposals(), getTagTypes(), getFaq(),
             ])
             // The last item of the last page may have just been removed: step back to the last valid page.
             if ('content' in nextQueue && nextQueue.content.length === 0 && pageToLoad > 0) {
                 pageToLoad = Math.max(0, nextQueue.totalPages - 1)
-                nextQueue = await getModerationQueue({page: pageToLoad, size: PAGE_SIZE})
+                nextQueue = await fetchQueue(pageToLoad)
             }
+            if (request !== adminRequestRef.current) return
             if ('content' in nextQueue) {
                 setQueue(nextQueue.content)
                 setAdminTotalPages(nextQueue.totalPages)
@@ -457,15 +482,15 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             setTagTypes(nextTypes)
             setFaq('content' in nextFaq ? nextFaq.content : nextFaq)
         } catch (reason) {
-            setError(getApiErrorMessage(reason, 'Unable to load the admin queue.'))
+            if (request === adminRequestRef.current) setError(getApiErrorMessage(reason, 'Unable to load the admin queue.'))
         } finally {
-            setLoading(false)
+            if (request === adminRequestRef.current) setLoading(false)
         }
     }
 
     useEffect(() => {
         if (tab === 'admin') void loadAdmin(0)
-    }, [tab, isAdmin])
+    }, [tab, isAdmin, adminFilters.query, adminFilters.tagIds, adminAreas])
 
     const tagSelection = useMemo(() => {
         const selected = tags.filter((tag) => selectedTags.includes(tag.id))
@@ -521,46 +546,9 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             </section>
 
             {tab !== 'admin' ? (
-                <section className="zitouna-global-filters section-shell" aria-label="Search and filter Zitouna content">
-                    <div className="zitouna-global-filters__heading">
-                        <div>
-                            <p className="eyebrow">Explore Zitouna</p>
-                            <h2>Find the right resource</h2>
-                        </div>
-                        {query || queryDraft || selectedTags.length > 0 ? (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setQueryDraft('')
-                                    setQuery('')
-                                    setSelectedTags([])
-                                }}
-                            >
-                                Clear filters
-                            </button>
-                        ) : null}
-                    </div>
-                    <form className="zitouna-search" role="search" onSubmit={(event) => {
-                        event.preventDefault()
-                        setQuery(queryDraft.trim())
-                    }}>
-                        <span aria-hidden="true">⌕</span>
-                        <input
-                            value={queryDraft}
-                            onChange={(event) => setQueryDraft(event.target.value)}
-                            placeholder="Search titles and descriptions..."
-                            aria-label="Search titles and descriptions"
-                        />
-                        <button type="button" aria-expanded={filtersOpen} aria-controls="zitouna-tag-filters"
-                                onClick={() => setFiltersOpen((open) => !open)}>
-                            Filter{selectedTags.length > 0 ? ` (${selectedTags.length})` : ''}
-                        </button>
-                        <button type="submit">Search</button>
-                    </form>
-                    <div id="zitouna-tag-filters" className="zitouna-tag-filters" hidden={!filtersOpen}>
-                        <TagFilterFields tags={tags} selectedTagIds={selectedTags} onChange={setSelectedTags}/>
-                    </div>
-                </section>
+                <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell"
+                                  eyebrow="Explore Zitouna" heading="Find the right resource"
+                                  label="Search and filter Zitouna content"/>
             ) : null}
 
             <nav className="zitouna-tabs section-shell" aria-label="Zitouna sections">
@@ -724,6 +712,9 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                     faqs={faq}
                     onFaqChanged={() => loadAdmin(adminPage)}
                     availableTags={tags}
+                    filters={adminFilters}
+                    areas={adminAreas}
+                    onAreasChange={setAdminAreas}
                     onModerate={async (item, decision) => {
                         await moderate(item, decision);
                         await loadAdmin()
@@ -1092,6 +1083,9 @@ function AdminPanel({
                         faqs,
                         onFaqChanged,
                         availableTags,
+                        filters,
+                        areas,
+                        onAreasChange,
                         onModerate,
                         onEdit,
                         onMergeTags,
@@ -1110,7 +1104,10 @@ function AdminPanel({
     faqs: FaqEntry[]
     onFaqChanged: () => Promise<void>
     availableTags: ZitounaTag[]
-    onModerate: (item: ModerationQueueItem, decision: 'approve' | 'reject' | 'needs-fixing') => Promise<void>
+    filters: ContentFilters
+    areas: ModerationQueueItem['area'][]
+    onAreasChange: (areas: ModerationQueueItem['area'][]) => void
+    onModerate:(item: ModerationQueueItem, decision: 'approve' | 'reject' | 'needs-fixing') => Promise<void>
     onEdit: (item: ModerationQueueItem, payload: Record<string, unknown>) => Promise<void>
     onMergeTags: (ids: number[], name: string, typeId: number, field: string) => Promise<void>
     onTagDecision: (tag: ZitounaTag, decision: 'approve' | 'reject') => Promise<void>
@@ -1154,6 +1151,24 @@ function AdminPanel({
         <section className="simple-panel section-shell admin-panel">
             <header><p className="eyebrow">Administration</p><h2>Approval queue</h2><p>Nothing is published until an
                 admin has reviewed it. Comments remain immediate and can be removed separately.</p></header>
+            <ContentSearchBar filters={filters} tags={availableTags} className="admin-filters"
+                              eyebrow="Content awaiting review" heading="Find items to review"
+                              label="Search and filter the approval queue"
+                              hasExtraFilters={areas.length < allQueueAreas.length}
+                              onClear={() => onAreasChange(allQueueAreas)}>
+                <fieldset className="queue-area-filter">
+                    <legend>Post type</legend>
+                    {allQueueAreas.map((area) => (
+                        <label key={area}>
+                            <input type="checkbox" checked={areas.includes(area)}
+                                   onChange={(event) => onAreasChange(event.target.checked
+                                       ? [...areas, area]
+                                       : areas.filter((other) => other !== area))}/>
+                            {queueAreaLabels[area]}
+                        </label>
+                    ))}
+                </fieldset>
+            </ContentSearchBar>
             {loading ? <p className="empty-state">Loading queue…</p> : null}
             <div className="admin-grid">
                 <div><h3>Content awaiting review <span>{queueTotal}</span></h3>{queue.map((item) => {
@@ -1188,7 +1203,9 @@ function AdminPanel({
                             </div>
                         </article>
                     )
-                })}{!loading && queue.length === 0 ? <p className="empty-state">The content queue is clear.</p> : null}
+                })}{!loading && queue.length === 0 ? <p className="empty-state">{filters.query || filters.tagIds.length > 0 || areas.length < allQueueAreas.length
+                    ? 'No content matches these filters.'
+                    : 'The content queue is clear.'}</p> : null}
                     <Pagination currentPage={queuePage} totalPages={queueTotalPages} onPageChange={onQueuePageChange} />
                 </div>
                 <div><h3>Proposed tags <span>{proposals.length}</span></h3>{proposals.map((tag) => (

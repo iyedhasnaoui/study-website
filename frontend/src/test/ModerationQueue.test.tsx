@@ -29,6 +29,44 @@ it('shows material descriptions and submits the version of the forum revision re
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/admin/moderation/FORUM/2/approve', { note: '', version: 5 }))
 })
 
+it('filters the queue by text, tag and post type, independently of the other tabs', async () => {
+  const item = { area: 'ROADMAP', id: 1, title: 'Queued roadmap', authorUsername: 'a', submittedAt: null, details: {} }
+  const topic = { id: 3, name: 'Calculus', field: 'TOPIC', parentId: null, status: 'APPROVED', aliases: [] }
+  const get = vi.spyOn(apiClient, 'get').mockImplementation((url) => Promise.resolve({
+    data: url === '/api/admin/moderation' ? [item] : url === '/api/tags' ? [topic] : [],
+  }))
+  const queueParams = () => get.mock.calls.filter(([url]) => url === '/api/admin/moderation').map(([, config]) => config?.params)
+  window.history.replaceState(null, '', '/#zitouna')
+  render(<QueryClientProvider client={new QueryClient()}><ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()} /></QueryClientProvider>)
+
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search titles and descriptions' }), 'browsing{Enter}')
+  await userEvent.click(screen.getByRole('button', { name: 'Admin queue' }))
+  expect(await screen.findByText('Queued roadmap')).toBeVisible()
+  const search = screen.getByRole('textbox', { name: 'Search titles and descriptions' })
+  expect(search).toHaveValue('')
+  expect(queueParams().at(-1)).toEqual({ areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 0, size: 10 })
+
+  await userEvent.type(search, 'limits{Enter}')
+  await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  await userEvent.click(screen.getByRole('combobox', { name: 'Topic search' }))
+  await userEvent.click(await screen.findByRole('option', { name: '#Calculus' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Forum post' }))
+  await waitFor(() => expect(queueParams().at(-1)).toEqual(
+    { q: 'limits', tagIds: '3', areas: 'ROADMAP,LEARNING_MATERIAL', page: 0, size: 10 }))
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Roadmap' }))
+  const requests = queueParams().length
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Learning material' }))
+  expect(await screen.findByText('No content matches these filters.')).toBeVisible()
+  expect(screen.queryByText('Queued roadmap')).toBeNull()
+  expect(queueParams()).toHaveLength(requests)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(await screen.findByText('Queued roadmap')).toBeVisible()
+  expect(screen.getByRole('checkbox', { name: 'Forum post' })).toBeChecked()
+  expect(queueParams().at(-1)).toEqual({ areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 0, size: 10 })
+})
+
 it('paginates the queue and steps back a page when the last item on the last page is moderated', async () => {
   const item = (id: number) => ({ area: 'ROADMAP', id, title: `Item ${id}`, authorUsername: 'a', submittedAt: null, details: {} })
   let removed = false
@@ -54,5 +92,5 @@ it('paginates the queue and steps back a page when the last item on the last pag
   await userEvent.click(within(card).getByRole('button', { name: 'Accept' }))
   expect(await screen.findByText('Item 1')).toBeVisible()
   expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
-  expect(get).toHaveBeenCalledWith('/api/admin/moderation', { params: { page: 1, size: 10 } })
+  expect(get).toHaveBeenCalledWith('/api/admin/moderation', { params: { areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 1, size: 10 } })
 })

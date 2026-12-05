@@ -212,15 +212,25 @@ public class ZitounaService {
     }
 
     @Transactional(readOnly = true)
-    public List<ZitounaDtos.ModerationQueueItem> moderationQueue() {
+    public List<ZitounaDtos.ModerationQueueItem> moderationQueue(String query, Set<String> requestedAreas, Set<Long> tagIds) {
+        String cleanQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        Set<String> areas = requestedAreas == null ? Set.of() : requestedAreas;
+        Set<Long> requestedTags = tagIds == null ? Set.of() : tagIds;
+
         Stream<ZitounaDtos.ModerationQueueItem> forum = forumPostRepository.findAll().stream()
                 .filter(post -> needsReview(post.getModerationStatus()) || needsReview(post.getRevisionStatus()))
+                // A pending revision is searched by the text under review, not the published text.
+                .filter(post -> matchesQueueFilters(post.getTags(), requestedTags, cleanQuery,
+                        post.getRevisionStatus() == null ? post.getTitle() : post.getPendingTitle(),
+                        post.getRevisionStatus() == null ? post.getContent() : post.getPendingContent()))
                 .map(post -> queueItem("FORUM", post.getId(),
                         post.getRevisionStatus() == null ? post.getTitle() : post.getPendingTitle(), post.getAuthor(),
                         post.getRevisionStatus() == null ? post.getModerationStatus() : post.getRevisionStatus(),
                         post.getUpdatedAt(), forumReviewDetails(post), post.getTags()));
         Stream<ZitounaDtos.ModerationQueueItem> roadmaps = roadmapRepository.findAll().stream()
                 .filter(roadmap -> needsReview(roadmap.getModerationStatus()))
+                .filter(roadmap -> matchesQueueFilters(roadmap.getTags(), requestedTags, cleanQuery,
+                        roadmap.getTitle(), roadmap.getDescription()))
                 .map(roadmap -> queueItem("ROADMAP", roadmap.getId(), roadmap.getTitle(), roadmap.getAuthor(),
                         roadmap.getModerationStatus(), roadmap.getCreatedAt(), Map.of("version", roadmap.getVersion(),
                                 "description", safe(roadmap.getDescription()),
@@ -228,6 +238,8 @@ public class ZitounaService {
                         roadmap.getTags()));
         Stream<ZitounaDtos.ModerationQueueItem> materials = resourceRepository.findAll().stream()
                 .filter(material -> needsReview(material.getModerationStatus()))
+                .filter(material -> matchesQueueFilters(material.getTags(), requestedTags, cleanQuery,
+                        material.getTitle(), material.getDescription()))
                 .map(material -> queueItem("LEARNING_MATERIAL", material.getId(), material.getTitle(), material.getAuthor(),
                         material.getModerationStatus(), material.getCreatedAt(), Map.of(
                                 "description", safe(material.getDescription()),
@@ -242,6 +254,7 @@ public class ZitounaService {
                                         "/api/admin/previews/material-files/" + material.getId(),
                                         material.getContentType(), material.getSizeBytes()))), material.getTags()));
         return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
+                .filter(item -> areas.isEmpty() || areas.contains(item.area()))
                 .sorted(Comparator.comparing(ZitounaDtos.ModerationQueueItem::submittedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
@@ -544,6 +557,14 @@ public class ZitounaService {
             }
         }
         return actual.containsAll(requested);
+    }
+
+    private boolean matchesQueueFilters(Set<ZitounaTag> tags, Set<Long> requestedTags, String query,
+                                        String title, String body) {
+        if (!matchesTags(tags, requestedTags)) return false;
+        return query.isBlank() || contains(title, query) || contains(body, query)
+                || tags(tags).stream().anyMatch(tag -> contains(tag.name(), query)
+                || tag.aliases().stream().anyMatch(alias -> contains(alias, query)));
     }
 
     private boolean isPublished(ModerationStatus status) {

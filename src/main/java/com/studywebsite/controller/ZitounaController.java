@@ -151,12 +151,15 @@ public class ZitounaController {
     @GetMapping("/api/admin/moderation")
     public Object moderationQueue(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Set<String> areas,
+            @RequestParam(required = false) Set<Long> tagIds,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size
     ) {
 //        adminGuard.requireAdmin(principal.userId());
         /// TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
-        List<ZitounaDtos.ModerationQueueItem> all = zitounaService.moderationQueue();
+        List<ZitounaDtos.ModerationQueueItem> all = zitounaService.moderationQueue(q, areas, tagIds);
         if (page != null && size != null) {
             return paginate(all, page, size);
         }

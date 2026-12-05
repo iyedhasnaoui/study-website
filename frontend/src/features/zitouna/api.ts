@@ -196,11 +196,20 @@ export async function createTag(payload: TagCreatePayload): Promise<ZitounaTag> 
 }
 
 export async function getModerationQueue(params?: {
+    query?: string
+    areas?: FeedArea[]
+    tagIds?: number[]
     page?: number
     size?: number
 }): Promise<PaginatedResponse<ModerationQueueItem> | ModerationQueueItem[]> {
     const response = await apiClient.get<PaginatedResponse<ModerationQueueItem> | ModerationQueueItem[]>('/api/admin/moderation', {
-        params: {page: params?.page ?? undefined, size: params?.size ?? undefined},
+        params: {
+            q: params?.query || undefined,
+            areas: params?.areas?.length ? params.areas.join(',') : undefined,
+            tagIds: params?.tagIds?.length ? params.tagIds.join(',') : undefined,
+            page: params?.page ?? undefined,
+            size: params?.size ?? undefined,
+        },
     })
     return response.data
 }
