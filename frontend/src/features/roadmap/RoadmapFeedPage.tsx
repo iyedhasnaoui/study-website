@@ -8,14 +8,13 @@ import {RoadmapFeed} from './components/RoadmapFeed'
 
 export interface RoadmapFeedPageProps {
     onOpenRoadmap: (roadmapId: number) => void
-    onOpenCreate: () => void
     sharedFilters?: {query?: string; tagIds: number[]}
     page?: number
     size?: number
     onTotalPages?: (totalPages: number) => void
 }
 
-export function RoadmapFeedPage({onOpenRoadmap, onOpenCreate, sharedFilters, page, size, onTotalPages}: RoadmapFeedPageProps) {
+export function RoadmapFeedPage({onOpenRoadmap, sharedFilters, page, size, onTotalPages}: RoadmapFeedPageProps) {
     const {session, canContribute} = useAuth()
     const [reloadKey, setReloadKey] = useState(0)
     const [searchDraft, setSearchDraft] = useState('')
@@ -34,8 +33,11 @@ export function RoadmapFeedPage({onOpenRoadmap, onOpenCreate, sharedFilters, pag
     const activeQuery = sharedFilters ? sharedFilters.query : activeSearch
     const activeTagIds = sharedFilters ? sharedFilters.tagIds : selectedTagIds
 
+    // Inside a Zitouna tab (shared filters) the tab supplies the page width and spacing.
+    const Wrapper = sharedFilters ? 'div' : 'main'
+
     return (
-        <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <Wrapper className={sharedFilters ? undefined : 'mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8'}>
 
             {!canContribute ? (
               <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
@@ -47,7 +49,7 @@ export function RoadmapFeedPage({onOpenRoadmap, onOpenCreate, sharedFilters, pag
                   </p>
               </div>
             ) : null}
-            <section className={`zitouna-workspace${sharedFilters ? ' zitouna-workspace--single' : ''}`}>
+            <section className={sharedFilters ? undefined : 'zitouna-workspace'}>
                 {!sharedFilters ? (
                     <aside className="filter-panel">
                         <div className="filter-panel__heading">
@@ -61,19 +63,6 @@ export function RoadmapFeedPage({onOpenRoadmap, onOpenCreate, sharedFilters, pag
                 ) : null}
 
                 <div className="discovery-panel">
-                    <header className="materials-heading">
-                        <div>
-                            <p className="eyebrow">Study Roadmaps</p>
-                            <h2>Learning paths</h2>
-                            <p>Explore curated study plans as interactive graphs, and build your own.</p>
-                        </div>
-                        {canContribute ? (
-                            <button className="button button--gold" type="button" onClick={onOpenCreate}>
-                                Create roadmap
-                            </button>
-                        ) : null}
-                    </header>
-
                     {!sharedFilters ? (
                         <form
                             className="zitouna-search"
@@ -122,6 +111,6 @@ export function RoadmapFeedPage({onOpenRoadmap, onOpenCreate, sharedFilters, pag
                     />
                 </div>
             </section>
-        </main>
+        </Wrapper>
     )
 }

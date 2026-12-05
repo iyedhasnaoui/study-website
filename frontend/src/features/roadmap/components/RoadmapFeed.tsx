@@ -102,16 +102,16 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
 
   return (
       <section className="space-y-5" aria-labelledby="roadmap-feed-heading">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="roadmap-feed-heading" className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
-              Available roadmaps
-            </h2>
-            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-              Open a roadmap to explore its graph and drill into each step.
-            </p>
-          </div>
-        </div>
+        {/*<div className="flex items-start justify-between gap-4">*/}
+        {/*  <div>*/}
+        {/*    <h2 id="roadmap-feed-heading" className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">*/}
+        {/*      Available roadmaps*/}
+        {/*    </h2>*/}
+        {/*    <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">*/}
+        {/*      Open a roadmap to explore its graph and drill into each step.*/}
+        {/*    </p>*/}
+        {/*  </div>*/}
+        {/*</div>*/}
 
         {loading ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">

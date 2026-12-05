@@ -92,16 +92,16 @@ export function PostFeed({ reloadKey = 0, query, tagIds, tagFilter, page, size, 
 
   return (
     <section className="space-y-5" aria-labelledby="forum-feed-heading">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 id="forum-feed-heading" className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
-            Latest posts
-          </h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-            Browse the most recent discussions and join any thread below.
-          </p>
-        </div>
-      </div>
+      {/*<div className="flex items-start justify-between gap-4">*/}
+      {/*  <div>*/}
+      {/*    <h2 id="forum-feed-heading" className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">*/}
+      {/*      Latest posts*/}
+      {/*    </h2>*/}
+      {/*    <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">*/}
+      {/*      Browse the most recent discussions and join any thread below.*/}
+      {/*    </p>*/}
+      {/*  </div>*/}
+      {/*</div>*/}
 
       {isLoading ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">

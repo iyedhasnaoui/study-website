@@ -94,7 +94,6 @@ export function RoadmapPage({ onBackToFeed, sharedFilters, page, size, onTotalPa
     <RoadmapFeedPage
       key={feedNavigationKey}
       onOpenRoadmap={(roadmapId) => navigate({ name: 'detail', roadmapId })}
-      onOpenCreate={() => navigate({ name: 'create' })}
       sharedFilters={sharedFilters}
       page={page}
       size={size}

@@ -76,6 +76,7 @@
 .simple-panel header h2 { margin: 10px 0 9px; color: var(--navy-900); font: 400 clamp(2.5rem,5vw,4.6rem)/1 Georgia,serif; letter-spacing: -.045em; }
 .simple-panel header > p:not(.eyebrow),.materials-heading > div > p:not(.eyebrow) { max-width: 680px; margin: 0; color: var(--muted); line-height: 1.7; }
 .materials-heading { display: flex; align-items: end; justify-content: space-between; gap: 30px; }
+.materials-heading h2 { margin: 4px 0; font: 400 1.65rem/1.2 Georgia, "Times New Roman", serif; }
 .material-form { margin: 0 0 30px; padding: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border: 1px solid rgba(195,149,56,.26); border-radius: 24px; background: var(--paper); box-shadow: 0 20px 50px rgba(6,25,54,.07); }
 .material-form label { display: grid; gap: 7px; color: var(--navy-900); font-size: .72rem; font-weight: 800; }
 .material-form input,.material-form textarea { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; outline: 0; background: white; color: var(--navy-900); font: inherit; }

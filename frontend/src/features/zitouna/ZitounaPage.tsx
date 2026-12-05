@@ -271,7 +271,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
 }
 
 export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaPageProps) {
-    const {session} = useAuth()
+    const {session, canContribute} = useAuth()
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
     const [tags, setTags] = useState<ZitounaTag[]>([])
@@ -638,46 +638,64 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             ) : null}
 
             {tab === 'faq' ? (
-                <section className="simple-panel section-shell">
-                    <header><p className="eyebrow">Curated from the forum</p><h2>Frequently asked questions</h2><p>One
-                        question, one clear answer — maintained by the IAC team.</p></header>
-                    {loading ? <p className="empty-state">Loading answers…</p> : null}
-                    <div className="faq-list">{faq.map((entry) => <details key={entry.id}>
-                        <summary>{entry.question}</summary>
-                        <p>{entry.answer}</p>
-                        <div className="tag-row">{entry.tags?.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div></details>)}</div>
-                    {!loading && faq.length === 0 ?
-                        <p className="empty-state">The FAQ is being curated. Useful forum questions will appear
-                            here.</p> : null}
-                    <Pagination currentPage={faqPage} totalPages={faqTotalPages} onPageChange={(p) => setFaqPage(p)} />
+                <section className="zitouna-workspace zitouna-workspace--single section-shell">
+                    <div className="discovery-panel">
+                        <header className="materials-heading mb-10">
+                            <div>
+                                <p className="eyebrow">Curated from the forum</p>
+                                <h2>Frequently asked questions</h2>
+                                <p>One question, one clear answer, maintained by the IAC team.</p>
+                            </div>
+                        </header>
+                        {loading ? <p className="empty-state">Loading answers…</p> : null}
+                        <div className="faq-list">{faq.map((entry) => <details key={entry.id}>
+                            <summary>{entry.question}</summary>
+                            <p>{entry.answer}</p>
+                            <div className="tag-row">{entry.tags?.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div></details>)}</div>
+                        {!loading && faq.length === 0 ?
+                            <p className="empty-state">The FAQ is being curated. Useful forum questions will appear
+                                here.</p> : null}
+                        <Pagination currentPage={faqPage} totalPages={faqTotalPages} onPageChange={(p) => setFaqPage(p)} />
+                    </div>
                 </section>
             ) : null}
 
             {tab === 'roadmaps' ? (
-                <section className="section-shell">
-                    <RoadmapFeedPage
-                        key={roadmapsRefreshKey}
-                        onOpenRoadmap={(roadmapId) => {
-                            window.location.hash = `#roadmaps/${roadmapId}`
-                        }}
-                        onOpenCreate={() => {
-                            window.location.hash = '#roadmaps/new'
-                        }}
-                        sharedFilters={{query: query || undefined, tagIds: selectedTags}}
-                        page={roadmapsPage}
-                        size={PAGE_SIZE}
-                        onTotalPages={setRoadmapsTotalPages}
-                    />
+                <section className="zitouna-workspace zitouna-workspace--single section-shell">
+                    <div className="discovery-panel">
+                        <header className="materials-heading mb-10">
+                            <div>
+                                <p className="eyebrow">Study Roadmaps</p>
+                                <h2>Learning paths</h2>
+                                <p>Explore curated study plans as interactive graphs, and build your own.</p>
+                            </div>
+                            {canContribute ? (
+                                <button className="button button--gold" type="button"
+                                        onClick={() => { window.location.hash = '#roadmaps/new' }}>
+                                    Create roadmap
+                                </button>
+                            ) : null}
+                        </header>
+
+                        <RoadmapFeedPage
+                            key={roadmapsRefreshKey}
+                            onOpenRoadmap={(roadmapId) => {
+                                window.location.hash = `#roadmaps/${roadmapId}`
+                            }}
+                            sharedFilters={{query: query || undefined, tagIds: selectedTags}}
+                            page={roadmapsPage}
+                            size={PAGE_SIZE}
+                            onTotalPages={setRoadmapsTotalPages}
+                        />
+                        <Pagination currentPage={roadmapsPage} totalPages={roadmapsTotalPages} onPageChange={(p) => setRoadmapsPage(p)} />
+                    </div>
                 </section>
-            ) : null}
-            {tab === 'roadmaps' ? (
-                <Pagination currentPage={roadmapsPage} totalPages={roadmapsTotalPages} onPageChange={(p) => setRoadmapsPage(p)} />
             ) : null}
 
             {tab === 'forum' ? (
                 <section className="zitouna-workspace zitouna-workspace--single section-shell">
                     <div className="discovery-panel">
-                        <header className="materials-heading">
+                        <header className="materials-heading mb-10">
                             <div>
                                 <p className="eyebrow">Community discussions</p>
                                 <h2>Forum</h2>
@@ -872,7 +890,7 @@ function MaterialsPanel({
     return (
         <section className="zitouna-workspace zitouna-workspace--single section-shell">
             <div className="discovery-panel">
-                <header className="materials-heading">
+                <header className="materials-heading mb-10">
                     <div>
                         <p className="eyebrow">Learning materials</p>
                         <h2>Study resources with context.</h2>
