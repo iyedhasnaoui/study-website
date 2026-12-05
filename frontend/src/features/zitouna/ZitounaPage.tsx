@@ -314,6 +314,9 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     const [adminTotalCount, setAdminTotalCount] = useState(0)
     // ZitounaPage stays mounted while a roadmap is created/viewed, so bump this on re-entry to refetch the feed.
     const [roadmapsRefreshKey, setRoadmapsRefreshKey] = useState(0)
+    // Likewise for these feeds. Passed as fetch dependencies, so items stay on screen and scroll can be restored.
+    const [forumReloadKey, setForumReloadKey] = useState(0)
+    const [discoverReloadKey, setDiscoverReloadKey] = useState(0)
 
 
     useEffect(() => {
@@ -327,10 +330,15 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     }, [])
 
     useEffect(() => {
-        const onHashChange = () => {
+        const onHashChange = (event: HashChangeEvent) => {
             const tabFromHash = getZitounaTabFromHash(window.location.hash)
             if (tabFromHash) setTab(tabFromHash)
+            // Switching between Zitouna tabs already fetches; only a return from elsewhere needs a reload.
+            const previousHash = event.oldURL ? new URL(event.oldURL).hash : ''
+            if (getZitounaTabFromHash(previousHash)) return
             if (tabFromHash === 'roadmaps') setRoadmapsRefreshKey((key) => key + 1)
+            if (tabFromHash === 'forum') setForumReloadKey((key) => key + 1)
+            if (tabFromHash === 'discover') setDiscoverReloadKey((key) => key + 1)
         }
         window.addEventListener('hashchange', onHashChange)
         return () => window.removeEventListener('hashchange', onHashChange)
@@ -364,7 +372,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
         return () => {
             active = false
         }
-    }, [areas, query, selectedTags, tab, feedPage])
+    }, [areas, query, selectedTags, tab, feedPage, discoverReloadKey])
 
     useEffect(() => {
         if (tab === 'materials') {
@@ -705,6 +713,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                         </header>
 
                         <PostFeed
+                            reloadKey={forumReloadKey}
                             query={query || undefined}
                             tagIds={selectedTags.length > 0 ? selectedTags : undefined}
                             page={forumPage}

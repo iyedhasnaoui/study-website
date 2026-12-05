@@ -27,10 +27,11 @@ vi.mock('./api', () => ({...apiMocks, TAGS_UPDATED_EVENT: 'zitouna-tags-updated'
 const authState = vi.hoisted(() => ({session: null as unknown, isAdmin: false}))
 vi.mock('../../auth/AuthContext', () => ({useAuth: () => authState}))
 vi.mock('../forum/components/PostFeed', () => ({
-    PostFeed: ({query, tagIds, page, onTotalPages}: {query?: string; tagIds?: number[]; page?: number; onTotalPages?: (totalPages: number) => void}) => (
+    PostFeed: ({reloadKey, query, tagIds, page, onTotalPages}: {reloadKey?: number; query?: string; tagIds?: number[]; page?: number; onTotalPages?: (totalPages: number) => void}) => (
         <>
             <div data-testid="forum-filters">{JSON.stringify({query, tagIds})}</div>
             <div data-testid="forum-page">{page}</div>
+            <div data-testid="forum-reload-key">{reloadKey}</div>
             <button type="button" onClick={() => onTotalPages?.(3)}>Load forum pages</button>
         </>
     ),
@@ -277,4 +278,46 @@ it.each([
         expect(await screen.findByText(/between 1\.0 and 4\.0/)).toBeInTheDocument()
         expect(apiMocks.submitLearningMaterial).not.toHaveBeenCalled()
     }
+})
+
+const goToHash = (hash: string) => act(() => {
+    window.history.replaceState(null, '', `/${hash}`)
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+})
+
+it('reloads the forum feed when returning to it from the create post page', () => {
+    window.history.replaceState(null, '', '/#zitouna/forum')
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+    const before = Number(screen.getByTestId('forum-reload-key').textContent)
+
+    goToHash('#forum/new')
+    goToHash('#zitouna/forum')
+
+    expect(Number(screen.getByTestId('forum-reload-key').textContent)).toBeGreaterThan(before)
+})
+
+it('refetches the same Discover page when returning to it', async () => {
+    window.history.replaceState(null, '', '/#zitouna/discover')
+    apiMocks.getZitounaFeed.mockResolvedValue({content: [], totalPages: 3})
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+    fireEvent.click(await screen.findByRole('button', {name: '2'}))
+    await waitFor(() => expect(apiMocks.getZitounaFeed).toHaveBeenLastCalledWith(expect.objectContaining({page: 1})))
+    const calls = apiMocks.getZitounaFeed.mock.calls.length
+
+    goToHash('#forum/42')
+    goToHash('#zitouna/discover')
+
+    await waitFor(() => expect(apiMocks.getZitounaFeed.mock.calls.length).toBeGreaterThan(calls))
+    expect(apiMocks.getZitounaFeed).toHaveBeenLastCalledWith(expect.objectContaining({page: 1}))
+})
+
+it('fetches Discover only once when switching to its tab', async () => {
+    window.history.replaceState(null, '', '/#zitouna/faq')
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+    const hashChanged = new Promise((resolve) => window.addEventListener('hashchange', resolve, {once: true}))
+
+    fireEvent.click(screen.getByRole('button', {name: 'Discover'}))
+    await act(async () => { await hashChanged })
+
+    expect(apiMocks.getZitounaFeed).toHaveBeenCalledTimes(1)
 })
