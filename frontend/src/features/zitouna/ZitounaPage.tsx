@@ -2,7 +2,9 @@ import {useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} fr
 import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
+import {ClampedText} from './components/ClampedText'
 import {ContentSearchBar} from './components/ContentSearchBar'
+import {formatShortDate} from '../../lib/formatDate'
 import {useContentFilters, type ContentFilters} from './hooks/useContentFilters'
 import {useFaqMutations} from './hooks/useFaqMutations'
 import {useAuth} from '../../auth/AuthContext'
@@ -86,8 +88,6 @@ const queueAreaLabels: Record<ModerationQueueItem['area'], string> = {
 }
 
 const allQueueAreas = Object.keys(queueAreaLabels) as ModerationQueueItem['area'][]
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'})
 
 const DETAILS_PREVIEW = 300
 
@@ -582,7 +582,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
 
             {tab === 'discover' ? (
                 <section className="zitouna-workspace zitouna-workspace--single section-shell">
-                    <div className="discovery-panel">
+                    <div className="discovery-panel mx-auto w-full max-w-240">
                         <div className="area-toolbar">
                             <div><b>Show:</b>{allAreas.map((area) => (
                                 <button
@@ -602,18 +602,18 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                                 <p className="empty-state">Nothing matches these sets yet. Try removing a filter or be
                                     the first to contribute.</p> : null}
                             {feed.map((item) => (
-                                <article className={`feed-card feed-card--${item.area.toLowerCase()}`}
-                                         key={`${item.area}-${item.id}`}>
+                                <article className={`feed-card feed-card--${item.area.toLowerCase()} cursor-pointer transition hover:-translate-y-1`}
+                                         key={`${item.area}-${item.id}`} onClick={() => openFeedItem(item)}>
                                     <div className="feed-card__meta"><span>{areaLabels[item.area]}</span>
-                                        <time>{formatDate(item.updatedAt)}</time>
+                                        <time>{item.updatedAt ? formatShortDate(item.updatedAt) : 'Recently'}</time>
                                     </div>
-                                    <h2>{item.title}</h2>
+                                    {/* No handler: the click bubbles to the card; the button is the keyboard path. */}
+                                    <h2><button type="button" className="text-left">{item.title}</button></h2>
                                     {item.excerpt ? <p>{item.excerpt}</p> : null}
                                     <div className="tag-row">{item.tags.map((tag) => <span
-                                        key={tag.id}>#{tag.name}</span>)}</div>
+                                        key={tag.id} onClick={(event) => event.stopPropagation()}>#{tag.name}</span>)}</div>
                                     <footer>
                                         <small>{item.authorUsername ? `${item.authorUsername}` : 'Curated by IAC'}</small>
-                                        <button type="button" onClick={() => openFeedItem(item)}>Open →</button>
                                     </footer>
                                 </article>
                             ))}
@@ -818,7 +818,6 @@ function MaterialsPanel({
     const [file, setFile] = useState<File | null>(null)
     const [formTags, setFormTags] = useState<TagItem[]>([])
     const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
-    const [expandedDescriptions, setExpandedDescriptions] = useState<Set<number>>(new Set())
     const [form, setForm] = useState({
         title: '',
         description: '',
@@ -942,34 +941,7 @@ function MaterialsPanel({
                         <article key={material.id}>
                             <span className="material-type">{material.type}</span>
                             <h3>{material.title}</h3>
-                            {(() => {
-                                const desc = material.description || 'Shared learning material'
-                                const isLong = desc.length > DETAILS_PREVIEW
-                                const isExpanded = expandedDescriptions.has(material.id)
-                                return (
-                                    <div className="min-w-0 overflow-hidden">
-                                        <p className="break-all flex-none text-sm leading-6" style={{maxWidth: '100%', wordBreak: 'break-word'}}>
-                                            {isLong && !isExpanded ? `${desc.slice(0, DETAILS_PREVIEW).trimEnd()}…` : desc}
-                                        </p>
-                                        {isLong ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setExpandedDescriptions((prev) => {
-                                                        const next = new Set(prev)
-                                                        if (next.has(material.id)) next.delete(material.id)
-                                                        else next.add(material.id)
-                                                        return next
-                                                    })
-                                                }}
-                                                className="mt-1 text-sm font-semibold text-amber-700 underline dark:text-amber-200"
-                                            >
-                                                {isExpanded ? 'Show less' : 'Show more'}
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                )
-                            })()}
+                            <ClampedText text={material.description || 'Shared learning material'} />
                             {(() => {
                                 const fields = ([
                                     ['Grade', material.gradeNote],
@@ -979,14 +951,16 @@ function MaterialsPanel({
                                 ] as const).filter(([, value]) => value?.trim())
                                 return fields.length > 0 ? (
                                     <dl className="material-meta">
-                                        {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                                        {fields.map(([label, value]) => <div key={label} className={label === 'Grade' ? 'flex items-baseline gap-2' : undefined}><dt>{label}</dt><dd>{value}</dd></div>)}
                                     </dl>
                                 ) : null
                             })()}
                             <div className="tag-row">{material.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
+                            <div className="mt-auto flex flex-col items-start gap-2 pt-4">
                             {material.authorUsername ? (
                                 <small className="text-slate-500 dark:text-zinc-400">{material.authorUsername}</small>
                             ) : null}
+                            <div className="flex min-h-6 items-center">
                             {material.moderationStatus === 'PENDING' ? (
                                 <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                                     Awaiting admin approval
@@ -1002,15 +976,17 @@ function MaterialsPanel({
                             ) : (
                                 <a href={resolveApiUrl(material.contentUrl)} target="_blank" rel="noreferrer">Open material →</a>
                             )}
+                            </div>
                             {isAdmin ? (
                                 <button
                                     type="button"
-                                    className="mt-2 text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
+                                    className="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
                                     onClick={() => handleDelete(material.id)}
                                 >
                                     Delete
                                 </button>
                             ) : null}
+                            </div>
                         </article>
                     ))}
                 </div>
@@ -1506,10 +1482,4 @@ function FaqForm({initialData, availableTags: _availableTags, onSubmit}: {
             <button type="submit" style={{marginTop: '1rem'}}>{initialData ? 'Save Changes' : 'Create FAQ'}</button>
         </form>
     );
-}
-
-function formatDate(value: string | null) {
-    if (!value) return 'Recently'
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? value : dateFormatter.format(parsed)
 }

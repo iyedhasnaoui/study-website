@@ -178,18 +178,22 @@ it('opens forum and roadmap resources from Discover through their existing route
             authorUsername: null,
             updatedAt: null,
             moderationStatus: 'APPROVED',
-            tags: [],
+            tags: [{id: 3, name: 'Algebra'}],
             contentUrl: null,
         },
     ])
 
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()} onOpenPost={onOpenPost}/>)
 
-    const openButtons = await screen.findAllByRole('button', {name: 'Open →'})
-    fireEvent.click(openButtons[0])
+    fireEvent.click(await screen.findByRole('button', {name: 'Forum question'}))
+    expect(onOpenPost).toHaveBeenCalledTimes(1)
     expect(onOpenPost).toHaveBeenCalledWith(7)
 
-    fireEvent.click(openButtons[1])
+    const hashBefore = window.location.hash
+    fireEvent.click(screen.getByText('#Algebra'))
+    expect(window.location.hash).toBe(hashBefore)
+
+    fireEvent.click(screen.getByText('A learning path'))
     expect(window.location.hash).toBe('#roadmaps/9')
 })
 
@@ -209,7 +213,7 @@ it('opens an FAQ resource from Discover through its tab history entry', async ()
 
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
 
-    fireEvent.click(await screen.findByRole('button', {name: 'Open →'}))
+    fireEvent.click(await screen.findByRole('button', {name: 'How do I start?'}))
 
     expect(window.location.hash).toBe('#zitouna/faq')
     expect(screen.getByRole('heading', {name: 'Frequently asked questions'})).toBeInTheDocument()

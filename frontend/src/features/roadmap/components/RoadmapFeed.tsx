@@ -1,22 +1,13 @@
 import { useEffect, useState } from 'react'
 
 import { useAuth } from '../../../auth/AuthContext'
+import { NodeCount } from '../../../components/NodeCount'
+import { formatShortDate } from '../../../lib/formatDate'
 import { deleteRoadmap, getRoadmaps } from '../api/roadmapApi'
 import type { RoadmapResponseDto } from '../types'
 
 const getErrorMessage = (error: unknown): string =>
     error instanceof Error ? error.message : 'Unable to load roadmaps.'
-
-// Short card date, e.g. "Nov 30"; the year appears only when it is not the current one.
-const formatShortDate = (value: string): string => {
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: parsed.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-  }).format(parsed)
-}
 
 export interface RoadmapFeedProps {
   reloadKey?: number
@@ -189,12 +180,16 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
                     </p>
                   </div>
 
-                  <p className="mt-3 text-xs text-(--muted) dark:text-[#aebbd0]">
-                    {[
-                      roadmap.authorUsername ?? (roadmap.authorId != null ? `User #${roadmap.authorId}` : 'Unknown'),
-                      `${nodeCount} ${nodeCount === 1 ? 'node' : 'nodes'}`,
-                      roadmap.updatedAt ? `Updated ${formatShortDate(roadmap.updatedAt)}` : null,
-                    ].filter(Boolean).join(' · ')}
+                  <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-(--muted) dark:text-[#aebbd0]">
+                    <span>{roadmap.authorUsername ?? (roadmap.authorId != null ? `User #${roadmap.authorId}` : 'Unknown')}</span>
+                    <span aria-hidden="true">·</span>
+                    <NodeCount count={nodeCount} />
+                    {roadmap.updatedAt ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Updated {formatShortDate(roadmap.updatedAt)}</span>
+                      </>
+                    ) : null}
                   </p>
 
                   {roadmap.tags && roadmap.tags.length > 0 && (

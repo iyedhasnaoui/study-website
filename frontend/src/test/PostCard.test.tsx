@@ -53,6 +53,18 @@ it('lets a viewer edit their own post while keeping Delete unavailable', () => {
   expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
 })
 
+it('shows the username without an ID and hides a same-day edit', () => {
+  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', updatedAt: '2020-11-02T17:00:00' }} />)
+  expect(screen.getByText('author')).toBeInTheDocument()
+  expect(screen.queryByText(/#1/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/edited/)).not.toBeInTheDocument()
+})
+
+it('shows the edit date when it falls on another day', () => {
+  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', updatedAt: '2020-11-06T09:00:00' }} />)
+  expect(screen.getByText(/^edited /)).toBeInTheDocument()
+})
+
 it('closes the editor when the session loses permission', async () => {
   auth.session = { user: { id: 1 } }; auth.role = 'CONTRIBUTOR'
   const view = render(<PostCard post={post} onDelete={onDelete} />)

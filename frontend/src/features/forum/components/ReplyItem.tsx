@@ -45,7 +45,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
 
   const authorLabel = useMemo(() => {
     if (reply.authorUsername) {
-      return reply.authorId != null ? `${reply.authorUsername} · #${reply.authorId}` : reply.authorUsername
+      return reply.authorUsername
     }
 
     return reply.authorId != null ? `User #${reply.authorId}` : 'Unknown author'

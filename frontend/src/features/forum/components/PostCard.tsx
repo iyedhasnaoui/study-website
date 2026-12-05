@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '../../../auth/AuthContext'
 import { getApiErrorMessage } from '../../../lib/apiClient'
+import { formatShortDate } from '../../../lib/formatDate'
 import { updatePost } from '../api/forumApi'
 import type { ForumPostResponseDto, ForumPostUpdateDto } from '../types'
 import { ReplyList } from './ReplyList'
@@ -16,26 +17,8 @@ interface PostCardProps {
   deleting?: boolean
 }
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-
 const POST_TITLE_MAX_LENGTH = 150
 const POST_CONTENT_MAX_LENGTH = 10000
-
-const formatDateTime = (value: string | null): string => {
-  if (!value) {
-    return 'Unknown'
-  }
-
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) {
-    return value
-  }
-
-  return dateFormatter.format(parsed)
-}
 
 export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = false }: PostCardProps) {
   const { session, role } = useAuth()
@@ -65,9 +48,12 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
     setError(null)
   }, [post.content, post.id, post.title, canEdit, session?.user.id])
 
+  const postedDate = post.createdAt ? formatShortDate(post.createdAt) : 'Unknown'
+  const editedDate = post.updatedAt ? formatShortDate(post.updatedAt) : null
+
   const authorLabel = useMemo(() => {
     if (post.authorUsername) {
-      return post.authorId != null ? `${post.authorUsername} · #${post.authorId}` : post.authorUsername
+      return post.authorUsername
     }
 
     return post.authorId != null ? `User #${post.authorId}` : 'Unknown author'
@@ -277,15 +263,21 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             )}
           </div>
 
-          <footer className="mt-3flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-zinc-400">
-            <span>Posted {formatDateTime(post.createdAt)}</span>
-            {post.updatedAt && formatDateTime(post.updatedAt) !== formatDateTime(post.createdAt) ? (
-              <span>Updated {formatDateTime(post.updatedAt)}</span>
+          <footer className="mt-4 flex flex-wrap items-center gap-2 border-t border-(--line) pt-3 text-xs text-slate-500 dark:border-[rgba(221,181,91,.16)] dark:text-zinc-400">
+            <span>{postedDate}</span>
+            {editedDate && editedDate !== postedDate ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>edited {editedDate}</span>
+              </>
             ) : null}
             {onOpenPost ? (
-              <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
-                💬 {post.replyCount ?? 0} {post.replyCount === 1 ? 'reply' : 'replies'}
-              </span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+                  💬 {post.replyCount ?? 0} {post.replyCount === 1 ? 'reply' : 'replies'}
+                </span>
+              </>
             ) : null}
           </footer>
           {!onOpenPost && post.moderationStatus === 'APPROVED' && (
