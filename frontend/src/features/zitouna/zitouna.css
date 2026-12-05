@@ -13,6 +13,7 @@
 .zitouna-global-filters__heading { margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .zitouna-global-filters__heading h2 { margin: 4px 0 0; color: var(--navy-900); font: 400 1.65rem Georgia,serif; }
 .zitouna-global-filters__heading > button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--gold-600); font-size: .72rem; font-weight: 800; }
+.zitouna-tag-filters { margin-top: 16px; }
 .tag-filter-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
 .tag-filter-fields > div { min-width: 0; }
 .tag-filter-fields .relative { z-index: 1; }

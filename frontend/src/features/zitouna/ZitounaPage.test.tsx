@@ -71,6 +71,7 @@ it('shares search and field-specific tag filters across Zitouna content tabs', a
     expect(container.querySelector('.zitouna-global-filters')?.compareDocumentPosition(container.querySelector('.zitouna-tabs')!))
         .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
+    fireEvent.click(screen.getByRole('button', {name: 'Filter'}))
     const topicSearch = screen.getByRole('combobox', {name: 'Topic search'})
     fireEvent.focus(topicSearch)
     fireEvent.click(await screen.findByRole('option', {name: '#Calculus'}))
@@ -104,6 +105,30 @@ it('shares search and field-specific tag filters across Zitouna content tabs', a
     fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}))
     expect(screen.getByRole('textbox', {name: 'Search titles and descriptions'})).toHaveValue('')
     expect(screen.getByTestId('roadmap-filters')).toHaveTextContent('{"tagIds":[]}')
+})
+
+it('toggles the tag filter fields while keeping the selection applied', async () => {
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+    const toggle = screen.getByRole('button', {name: 'Filter'})
+    const names = ['Institution search', 'Program / position search', 'Topic search', 'Subtopic search']
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    for (const name of names) expect(screen.queryByRole('combobox', {name})).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    for (const name of names) expect(screen.getByRole('combobox', {name})).toBeInTheDocument()
+
+    fireEvent.focus(screen.getByRole('combobox', {name: 'Topic search'}))
+    fireEvent.click(await screen.findByRole('option', {name: '#Calculus'}))
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveTextContent('Filter (1)')
+    for (const name of names) expect(screen.queryByRole('combobox', {name})).not.toBeInTheDocument()
+    await waitFor(() => expect(apiMocks.getZitounaFeed).toHaveBeenLastCalledWith(
+        expect.objectContaining({tagIds: [3]}),
+    ))
 })
 
 it('records Zitouna tab navigation in the URL and uses the roadmap feed directly', async () => {

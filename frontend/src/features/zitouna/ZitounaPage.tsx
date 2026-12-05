@@ -270,7 +270,8 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     const [areas, setAreas] = useState<FeedArea[]>(allAreas)
     const [queryDraft, setQueryDraft] = useState('')
     const [query, setQuery] = useState('')
-    const [feed, setFeed] = useState<FeedItem[]>([])
+    const [filtersOpen, setFiltersOpen] = useState(false)
+    const [feed,setFeed] = useState<FeedItem[]>([])
     const [materials, setMaterials] = useState<LearningMaterial[]>([])
     const [faq, setFaq] = useState<FaqEntry[]>([])
     const [queue, setQueue] = useState<ModerationQueueItem[]>([])
@@ -550,9 +551,15 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                             placeholder="Search titles and descriptions..."
                             aria-label="Search titles and descriptions"
                         />
+                        <button type="button" aria-expanded={filtersOpen} aria-controls="zitouna-tag-filters"
+                                onClick={() => setFiltersOpen((open) => !open)}>
+                            Filter{selectedTags.length > 0 ? ` (${selectedTags.length})` : ''}
+                        </button>
                         <button type="submit">Search</button>
                     </form>
-                    <TagFilterFields tags={tags} selectedTagIds={selectedTags} onChange={setSelectedTags}/>
+                    <div id="zitouna-tag-filters" className="zitouna-tag-filters" hidden={!filtersOpen}>
+                        <TagFilterFields tags={tags} selectedTagIds={selectedTags} onChange={setSelectedTags}/>
+                    </div>
                 </section>
             ) : null}
 
