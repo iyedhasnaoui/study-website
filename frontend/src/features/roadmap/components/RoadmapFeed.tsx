@@ -3,10 +3,20 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../../auth/AuthContext'
 import { deleteRoadmap, getRoadmaps } from '../api/roadmapApi'
 import type { RoadmapResponseDto } from '../types'
-import { formatDateTime } from '../utils'
 
 const getErrorMessage = (error: unknown): string =>
     error instanceof Error ? error.message : 'Unable to load roadmaps.'
+
+// Short card date, e.g. "Nov 30"; the year appears only when it is not the current one.
+const formatShortDate = (value: string): string => {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: parsed.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  }).format(parsed)
+}
 
 export interface RoadmapFeedProps {
   reloadKey?: number
@@ -147,22 +157,13 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
             return (
                 <article
                     key={roadmap.id}
-                    className="rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm transition hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950/80"
+                    onClick={() => handleOpen(roadmap.id)}
+                    className="flex cursor-pointer flex-col rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950/80"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
-                        {roadmap.title}
-                      </h3>
-
-                      <button
-                          type="button"
-                          onClick={() => handleOpen(roadmap.id)}
-                          className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
-                      >
-                        Open
-                      </button>
-                    </div>
+                    <h3 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+                      {roadmap.title}
+                    </h3>
 
                     {/* Status Badges for Non-Approved Content */}
                     {status && status !== 'APPROVED' ? (
@@ -188,58 +189,40 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
                     </p>
                   </div>
 
-                  <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-                        Author
-                      </dt>
-                      <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">
-                        {roadmap.authorUsername ?? (roadmap.authorId != null ? `User #${roadmap.authorId}` : 'Unknown')}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-                        Nodes
-                      </dt>
-                      <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">{nodeCount}</dd>
-                    </div>
-                    <div className="col-span-2 rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-                        Updated
-                      </dt>
-                      <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">
-                        {formatDateTime(roadmap.updatedAt)}
-                      </dd>
-                    </div>
-                  </dl>
+                  <p className="mt-3 text-xs text-(--muted) dark:text-[#aebbd0]">
+                    {[
+                      roadmap.authorUsername ?? (roadmap.authorId != null ? `User #${roadmap.authorId}` : 'Unknown'),
+                      `${nodeCount} ${nodeCount === 1 ? 'node' : 'nodes'}`,
+                      roadmap.updatedAt ? `Updated ${formatShortDate(roadmap.updatedAt)}` : null,
+                    ].filter(Boolean).join(' · ')}
+                  </p>
 
                   {roadmap.tags && roadmap.tags.length > 0 && (
                     <div className="tag-row">
                       {roadmap.tags.map((tag) => (
-                        <span key={tag}>#{tag}</span>
+                        <span key={tag} onClick={(event) => event.stopPropagation()}>#{tag}</span>
                       ))}
                     </div>
                   )}
 
-                  <div className="mt-5 flex items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => handleOpen(roadmap.id)}
-                        className="rounded-full bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-500"
-                    >
+                  <div className="mt-auto flex items-center justify-between gap-4 pt-5">
+                    {/* No handler: the click bubbles to the card, which opens the roadmap. */}
+                    <button type="button" className="button button--gold">
                       View roadmap
                     </button>
 
                     {/* Delete button available to the author and admins */}
                     {(isOwner || isAdmin) ? (
-                        <button
-                            type="button"
-                            onClick={() => handleDelete(roadmap.id)}
-                            disabled={deletingRoadmapId === roadmap.id}
-                            className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40"
-                        >
-                          {deletingRoadmapId === roadmap.id ? 'Deleting…' : 'Delete'}
-                        </button>
+                        <div className="text-xs font-bold" onClick={(event) => event.stopPropagation()}>
+                          <button
+                              type="button"
+                              onClick={() => handleDelete(roadmap.id)}
+                              disabled={deletingRoadmapId === roadmap.id}
+                              className="text-(--muted) underline underline-offset-4 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60 dark:text-[#aebbd0] dark:hover:text-rose-300"
+                          >
+                            {deletingRoadmapId === roadmap.id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        </div>
                     ) : null}
                   </div>
                 </article>

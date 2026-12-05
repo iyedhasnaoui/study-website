@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/AuthContext'
@@ -110,4 +110,24 @@ it('ignores a late response for a previous viewer', async () => {
 
   expect(screen.getByText('Public roadmap')).toBeVisible()
   expect(screen.queryByText('Private roadmap')).not.toBeInTheDocument()
+})
+
+it('opens a roadmap from the card or its button, but not from Delete or a tag', async () => {
+  vi.mocked(useAuth).mockReturnValue(auth(true, 7, 'CONTRIBUTOR'))
+  vi.mocked(getRoadmaps).mockResolvedValue([roadmap(1, 'My roadmap', ['TUM'])])
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const onSelect = vi.fn()
+  render(<RoadmapFeed onSelectRoadmap={onSelect} />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByText('#TUM'))
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(onSelect).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByText('My roadmap'))
+  expect(onSelect).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'View roadmap' }))
+  expect(onSelect).toHaveBeenCalledTimes(2)
+  expect(onSelect).toHaveBeenLastCalledWith(1)
+  confirm.mockRestore()
 })

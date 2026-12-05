@@ -702,7 +702,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
 
             {tab === 'forum' ? (
                 <section className="zitouna-workspace zitouna-workspace--single section-shell">
-                    <div className="discovery-panel">
+                    <div className="discovery-panel mx-auto w-full max-w-240">
                         <header className="materials-heading mb-10">
                             <div>
                                 <p className="eyebrow">Community discussions</p>

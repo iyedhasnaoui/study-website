@@ -129,7 +129,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
     <article className="rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm transition hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950/80">
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium text-slate-500 dark:text-zinc-400">{authorLabel}</p>
+          <p className="text-xs text-(--muted) dark:text-[#aebbd0]">{authorLabel}</p>
 
           {isEditing ? (
             <div className="space-y-3 pt-1">
@@ -177,7 +177,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                   type="button"
                   onClick={handleSave}
                   disabled={isSaving || !hasChanges}
-                  className="rounded-full bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="button button--gold disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSaving ? 'Saving…' : 'Save changes'}
                 </button>
@@ -185,12 +185,12 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             </div>
           ) : (
             <div>
-              <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+              <h2 className="text-2xl font-semibold tracking-tight text-(--ink) dark:text-[#f7f1e2]">
                 {onOpenPost ? (
                   <button
                     type="button"
                     onClick={() => onOpenPost(post.id)}
-                    className="cursor-pointer underline decoration-amber-300 underline-offset-4 hover:decoration-amber-500 dark:decoration-amber-600 dark:hover:decoration-amber-400"
+                    className="cursor-pointer decoration-(--gold-500) underline-offset-4 hover:underline"
                   >
                     {post.title}
                   </button>
@@ -222,12 +222,12 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 text-xs font-semibold">
           {!isEditing && canEdit ? (
             <button
               type="button"
               onClick={handleStartEditing}
-              className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
+              className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
             >
               Edit
             </button>
@@ -236,7 +236,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
           {onDelete && canDelete ? (
             <button
               type="button"
-              className="rounded-full border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40"
+              className="rounded-full border border-rose-200 px-2.5 py-1 text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40"
               onClick={() => onDelete(post.id)}
               disabled={deleting || isSaving}
             >
@@ -262,7 +262,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             </>
           )}
 
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {post.tags.length > 0 ? (
               post.tags.map((tag) => (
                 <span
@@ -277,9 +277,9 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             )}
           </div>
 
-          <footer className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-zinc-400">
+          <footer className="mt-3flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-zinc-400">
             <span>Posted {formatDateTime(post.createdAt)}</span>
-            {post.updatedAt && post.updatedAt !== post.createdAt ? (
+            {post.updatedAt && formatDateTime(post.updatedAt) !== formatDateTime(post.createdAt) ? (
               <span>Updated {formatDateTime(post.updatedAt)}</span>
             ) : null}
             {onOpenPost ? (
