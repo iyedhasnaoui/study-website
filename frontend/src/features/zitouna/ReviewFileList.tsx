@@ -1,7 +1,11 @@
-import {useState} from 'react'
+import {lazy, Suspense, useState} from 'react'
 
 import {apiClient, getApiErrorMessage} from '../../lib/apiClient'
 import type {ReviewFile} from './reviewFiles'
+
+const ReviewFileViewer = lazy(() => import('./ReviewFileViewer'))
+
+const isPdf = (file: ReviewFile) => file.mimeType === 'application/pdf'
 
 const formatSize = (bytes?: number | null): string => {
     if (bytes == null) return ''
@@ -16,6 +20,7 @@ const formatSize = (bytes?: number | null): string => {
 export function ReviewFileList({files}: {files: ReviewFile[]}) {
     const [busyUrl, setBusyUrl] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const [viewing, setViewing] = useState<ReviewFile | null>(null)
 
     if (files.length === 0) return null
 
@@ -44,7 +49,13 @@ export function ReviewFileList({files}: {files: ReviewFile[]}) {
             <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Files for review</div>
             <ul className="space-y-1">
                 {files.map((file) => (
-                    <li key={file.contentUrl}>
+                    <li key={file.contentUrl} className="flex flex-wrap items-center gap-x-3">
+                        {isPdf(file) ? (
+                            <button type="button" onClick={() => setViewing(file)}
+                                    className="text-sm font-semibold text-amber-700 underline dark:text-amber-200">
+                                View
+                            </button>
+                        ) : null}
                         <button
                             type="button"
                             disabled={busyUrl !== null}
@@ -58,6 +69,13 @@ export function ReviewFileList({files}: {files: ReviewFile[]}) {
             </ul>
             <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Uploaded files are untrusted; open them with care.</p>
             {error ? <p className="form-error" role="alert">{error}</p> : null}
+            {viewing ? (
+                <div className="mt-4">
+                    <Suspense fallback={<p className="empty-state">Loading viewer…</p>}>
+                        <ReviewFileViewer file={viewing} onClose={() => setViewing(null)} />
+                    </Suspense>
+                </div>
+            ) : null}
         </div>
     )
 }

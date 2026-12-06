@@ -57,6 +57,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/**").authenticated()
 
+                        // Signed file links are only handed to signed-in users.
+                        .requestMatchers(HttpMethod.GET, "/api/learning-materials/*/file-access",
+                                "/api/forum/attachments/*/file-access").authenticated()
+
                         .requestMatchers("/api/**").permitAll()
                         .anyRequest().permitAll()
                 )

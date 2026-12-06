@@ -27,7 +27,7 @@ public final class MediaFileInspector {
     private enum Container { PDF, WAV, MPEG_AUDIO, ADTS_AAC, OGG, WEBM, ISO_BMFF }
 
     private static final int HEAD_BYTES = 64 * 1024;
-    private static final int MAX_PDF_PAGES = 10_000;
+    private static final int MAX_PDF_PAGES = 500;
 
     private static final Map<String, Container> BY_EXTENSION = Map.ofEntries(
             Map.entry("pdf", Container.PDF),

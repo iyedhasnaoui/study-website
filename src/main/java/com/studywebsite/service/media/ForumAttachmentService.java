@@ -1,6 +1,10 @@
 package com.studywebsite.service.media;
 
+import com.studywebsite.dto.FileAccessResponse;
+import com.studywebsite.model.ScanStatus;
 import com.studywebsite.security.AuthorVisibility;
+import com.studywebsite.service.files.FileUrlSigner;
+import java.time.Instant;
 import com.studywebsite.model.ForumAttachment;
 import com.studywebsite.model.ForumPost;
 import com.studywebsite.model.ForumReply;
@@ -21,13 +25,19 @@ public class ForumAttachmentService {
 
     private final ForumAttachmentRepository attachmentRepository;
     private final ForumAttachmentStorageService storageService;
+    private final FileScanner fileScanner;
+    private final FileUrlSigner fileUrlSigner;
 
     public ForumAttachmentService(
             ForumAttachmentRepository attachmentRepository,
-            ForumAttachmentStorageService storageService
+            ForumAttachmentStorageService storageService,
+            FileScanner fileScanner,
+            FileUrlSigner fileUrlSigner
     ) {
         this.attachmentRepository = attachmentRepository;
         this.storageService = storageService;
+        this.fileScanner = fileScanner;
+        this.fileUrlSigner = fileUrlSigner;
     }
 
     @Transactional
@@ -40,6 +50,7 @@ public class ForumAttachmentService {
             List<ForumAttachment> attachments = files.stream().map(file -> {
                 ForumAttachmentStorageService.StoredFile stored = storageService.store(file);
                 storedFiles.add(stored);
+                fileScanner.requireClean(file);
                 return ForumAttachment.builder()
                         .post(post)
                         .author(post.getAuthor())
@@ -48,6 +59,7 @@ public class ForumAttachmentService {
                         .mimeType(stored.mimeType())
                         .type(stored.type())
                         .sizeBytes(stored.sizeBytes())
+                        .scanStatus(ScanStatus.CLEAN)
                         .build();
             }).toList();
             return attachmentRepository.saveAllAndFlush(attachments);
@@ -67,6 +79,7 @@ public class ForumAttachmentService {
             List<ForumAttachment> attachments = files.stream().map(file -> {
                 ForumAttachmentStorageService.StoredFile stored = storageService.store(file);
                 storedFiles.add(stored);
+                fileScanner.requireClean(file);
                 return ForumAttachment.builder()
                         .reply(reply)
                         .author(reply.getAuthor())
@@ -75,6 +88,7 @@ public class ForumAttachmentService {
                         .mimeType(stored.mimeType())
                         .type(stored.type())
                         .sizeBytes(stored.sizeBytes())
+                        .scanStatus(ScanStatus.CLEAN)
                         .build();
             }).toList();
             return attachmentRepository.saveAllAndFlush(attachments);
@@ -103,6 +117,20 @@ public class ForumAttachmentService {
             throw new EntityNotFoundException("Forum attachment not found");
         }
         return new AttachmentDownload(attachment, storageService.load(attachment.getStoredFilename()));
+    }
+
+    /** Signed links for an attachment: same visibility as the download route, a clean scan, and an account (checked in the route). */
+    @Transactional(readOnly = true)
+    public FileAccessResponse fileAccess(Long attachmentId) {
+        ForumAttachment attachment = loadForDownload(attachmentId).metadata();
+        if (attachment.getScanStatus() != ScanStatus.CLEAN) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        Instant expires = fileUrlSigner.expiryFromNow();
+        return new FileAccessResponse(
+                fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.INLINE, expires),
+                fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.ATTACHMENT, expires),
+                expires);
     }
 
     @Transactional

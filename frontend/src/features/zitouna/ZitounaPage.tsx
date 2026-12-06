@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
 import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
@@ -8,7 +8,7 @@ import {formatShortDate} from '../../lib/formatDate'
 import {useContentFilters, type ContentFilters} from './hooks/useContentFilters'
 import {useFaqMutations} from './hooks/useFaqMutations'
 import {useAuth} from '../../auth/AuthContext'
-import {getApiErrorMessage, resolveApiUrl} from '../../lib/apiClient'
+import {getApiErrorMessage} from '../../lib/apiClient'
 import {PostFeed} from '../forum/components/PostFeed'
 import {ReviewFileList} from './ReviewFileList'
 import {readReviewFiles} from './reviewFiles'
@@ -52,10 +52,17 @@ type ZitounaTab = 'discover' | 'materials' | 'faq' | 'admin' | 'roadmaps' | 'for
 
 const validTabs: ZitounaTab[] = ['discover', 'materials', 'faq', 'admin', 'roadmaps', 'forum']
 
+const MaterialViewer = lazy(() => import('./components/MaterialViewer'))
+
+const getMaterialIdFromHash = (hash: string): number | null => {
+    const match = /^#zitouna\/materials\/(\d+)$/.exec(hash)
+    return match ? Number(match[1]) : null
+}
+
 function getZitounaTabFromHash(hash: string): ZitounaTab | undefined {
     if (hash === '#zitouna') return 'discover'
     if (!hash.startsWith('#zitouna/')) return undefined
-    const sub = hash.slice('#zitouna/'.length)
+    const sub = getMaterialIdFromHash(hash) !== null ? 'materials' : hash.slice('#zitouna/'.length)
     return validTabs.includes(sub as ZitounaTab) ? (sub as ZitounaTab) : undefined
 }
 
@@ -274,6 +281,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     const {session, canContribute} = useAuth()
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
+    const [viewerId, setViewerId] = useState<number | null>(() => getMaterialIdFromHash(window.location.hash))
     const [tags, setTags] = useState<ZitounaTag[]>([])
     const sharedFilters = useContentFilters()
     const {query, tagIds: selectedTags} = sharedFilters
@@ -333,6 +341,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
         const onHashChange = (event: HashChangeEvent) => {
             const tabFromHash = getZitounaTabFromHash(window.location.hash)
             if (tabFromHash) setTab(tabFromHash)
+            setViewerId(getMaterialIdFromHash(window.location.hash))
             // Switching between Zitouna tabs already fetches; only a return from elsewhere needs a reload.
             const previousHash = event.oldURL ? new URL(event.oldURL).hash : ''
             if (getZitounaTabFromHash(previousHash)) return
@@ -531,7 +540,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             else navigateToTab('forum')
         }
         else if (item.area === 'ROADMAP') window.location.hash = `#roadmaps/${item.id}`
-        else if (item.area === 'LEARNING_MATERIAL' && item.contentUrl) window.open(resolveApiUrl(item.contentUrl), '_blank', 'noopener,noreferrer')
+        else if (item.area === 'LEARNING_MATERIAL') window.location.hash = `#zitouna/materials/${item.id}`
         else navigateToTab('faq')
     }
 
@@ -623,7 +632,12 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                 </section>
             ) : null}
 
-            {tab === 'materials' ? (
+            {tab === 'materials' && viewerId !== null ? (
+                <Suspense fallback={<section className="section-shell mt-8"><p className="empty-state">Loading viewer…</p></section>}>
+                    <MaterialViewer id={viewerId} onBack={() => { window.location.hash = '#zitouna/materials' }} />
+                </Suspense>
+            ) : null}
+            {tab === 'materials' && viewerId === null ? (
                 <MaterialsPanel
                     materials={materials}
                     selectedTags={tagSelection}
@@ -641,7 +655,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                     }}
                 />
             ) : null}
-            {tab === 'materials' ? (
+            {tab === 'materials' && viewerId === null ? (
                 <Pagination currentPage={materialsPage} totalPages={materialsTotalPages} onPageChange={(p) => setMaterialsPage(p)} />
             ) : null}
 

@@ -83,4 +83,18 @@ class MediaFileInspectorTest {
     private static void assertRejected(String name, String type, byte[] bytes, Category category) {
         assertThatThrownBy(() -> inspect(name, type, bytes, category)).isInstanceOf(InvalidMediaFileException.class);
     }
+
+    @Test
+    void pdfsOverTheFiveHundredPageLimitAreRejected() throws Exception {
+        assertThat(inspect("ok.pdf", "application/pdf", pdfWithPages(500), Category.PDF)).isEqualTo("application/pdf");
+        assertRejected("long.pdf", "application/pdf", pdfWithPages(501), Category.PDF);
+    }
+
+    private static byte[] pdfWithPages(int pages) throws Exception {
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument(); var out = new java.io.ByteArrayOutputStream()) {
+            for (int page = 0; page < pages; page++) document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(out);
+            return out.toByteArray();
+        }
+    }
 }

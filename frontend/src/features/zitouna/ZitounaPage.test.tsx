@@ -1,6 +1,8 @@
+import {useEffect} from 'react'
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {beforeEach, expect, it, vi} from 'vitest'
 import {ZitounaPage} from './ZitounaPage'
+import {apiClient} from '../../lib/apiClient'
 
 const apiMocks = vi.hoisted(() => ({
     createTagType: vi.fn(),
@@ -12,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({
     deleteLearningMaterial: vi.fn(),
     getFaq: vi.fn(),
     getLearningMaterials: vi.fn(),
+    getLearningMaterial: vi.fn(),
     getModerationQueue: vi.fn(),
     getTagProposals: vi.fn(),
     getTags: vi.fn(),
@@ -44,6 +47,17 @@ vi.mock('../roadmap/RoadmapFeedPage', () => ({
             <button type="button" onClick={() => onTotalPages?.(3)}>Load roadmap pages</button>
         </>
     ),
+}))
+
+const viewerProps = vi.hoisted(() => ({document: null as null | Record<string, unknown>, page: null as null | Record<string, unknown>}))
+vi.mock('react-pdf', () => ({
+    pdfjs: {GlobalWorkerOptions: {}},
+    Document: (props: Record<string, unknown> & {children?: React.ReactNode, onLoadSuccess?: (pdf: {numPages: number}) => void}) => {
+        viewerProps.document = props
+        useEffect(() => { props.onLoadSuccess?.({numPages: 3}) }, [])
+        return <div data-testid="pdf-document">{props.children}</div>
+    },
+    Page: (props: Record<string, unknown>) => { viewerProps.page = props; return <div data-testid="pdf-page" /> },
 }))
 
 const tags = [
@@ -167,7 +181,6 @@ it('opens forum and roadmap resources from Discover through their existing route
             updatedAt: null,
             moderationStatus: 'APPROVED',
             tags: [],
-            contentUrl: null,
         },
         {
             area: 'ROADMAP',
@@ -179,7 +192,6 @@ it('opens forum and roadmap resources from Discover through their existing route
             updatedAt: null,
             moderationStatus: 'APPROVED',
             tags: [{id: 3, name: 'Algebra'}],
-            contentUrl: null,
         },
     ])
 
@@ -208,7 +220,6 @@ it('opens an FAQ resource from Discover through its tab history entry', async ()
         updatedAt: null,
         moderationStatus: 'APPROVED',
         tags: [],
-        contentUrl: null,
     }])
 
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
@@ -231,7 +242,7 @@ it('opens an FAQ resource from Discover through its tab history entry', async ()
 const material = (overrides = {}) => ({
     id: 1, title: 'Calculus notes', description: 'Notes', type: 'PDF', originalFilename: 'a.pdf', contentType: 'application/pdf',
     sizeBytes: 1, gradeNote: null, solutionApproach: null, methodUsed: null, roadmapFollowed: null, authorId: 1,
-    authorUsername: 'sam', moderationStatus: 'APPROVED', moderationNote: null, tags: [], contentUrl: '/api/learning-materials/1/content',
+    authorUsername: 'sam', moderationStatus: 'APPROVED', moderationNote: null, tags: [], thumbnailUrl: null,
     createdAt: null, updatedAt: null, ...overrides,
 })
 
@@ -263,6 +274,24 @@ it('shows optional fields as compact chips only when they have a value', async (
     expect(screen.getAllByLabelText(/^Grade:/)).toHaveLength(1)
 })
 
+it('shows the thumbnail when there is one and falls back to the placeholder if it fails to load', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials')
+    apiMocks.getLearningMaterials.mockResolvedValue([
+        material({id: 1, title: 'With thumbnail', thumbnailUrl: 'http://files.test/files/thumb/1?d=inline&exp=1&sig=a'}),
+        material({id: 2, title: 'Without thumbnail'}),
+    ])
+    const {container} = render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    await screen.findByText('With thumbnail')
+    const images = container.querySelectorAll('img.material-card__image')
+    expect(images).toHaveLength(1)
+    expect(images[0]).toHaveAttribute('src', 'http://files.test/files/thumb/1?d=inline&exp=1&sig=a')
+    expect(images[0]).toHaveAttribute('alt', '')
+
+    fireEvent.error(images[0])
+    expect(container.querySelectorAll('img.material-card__image')).toHaveLength(0)
+})
+
 it('shows at most three tags with a +N overflow and keeps the card link keyboard reachable', async () => {
     window.history.replaceState(null, '', '/#zitouna/materials')
     const tags = [1, 2, 3, 4, 5].map((id) => ({id, name: `t${id}`}))
@@ -270,19 +299,19 @@ it('shows at most three tags with a +N overflow and keeps the card link keyboard
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
 
     const link = await screen.findByRole('link', {name: 'Calculus notes'})
-    expect(link).toHaveAttribute('href', expect.stringContaining('/api/learning-materials/1/content'))
+    expect(link).toHaveAttribute('href', '#zitouna/materials/1')
     expect(screen.getByText('#t3')).toBeInTheDocument()
     expect(screen.queryByText('#t4')).not.toBeInTheDocument()
     expect(screen.getByText('+2')).toBeInTheDocument()
 })
 
-it('does not link pending materials', async () => {
+it('lets the author open a pending material in the viewer', async () => {
     window.history.replaceState(null, '', '/#zitouna/materials')
     apiMocks.getLearningMaterials.mockResolvedValue([material({moderationStatus: 'PENDING'})])
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
 
     await screen.findByText('Awaiting admin approval')
-    expect(screen.queryByRole('link', {name: 'Calculus notes'})).not.toBeInTheDocument()
+    expect(screen.getByRole('link', {name: 'Calculus notes'})).toHaveAttribute('href', '#zitouna/materials/1')
 })
 
 it.each([
@@ -347,4 +376,76 @@ it('fetches Discover only once when switching to its tab', async () => {
     await act(async () => { await hashChanged })
 
     expect(apiMocks.getZitounaFeed).toHaveBeenCalledTimes(1)
+})
+
+const access = (overrides = {}) => ({
+    data: {url: 'http://files.test/files/material/7?d=inline&exp=1&sig=a', downloadUrl: 'http://files.test/files/material/7?d=attachment&exp=1&sig=b',
+        expiresAt: new Date(Date.now() + 600_000).toISOString(), ...overrides},
+})
+
+it('opens the viewer route with a hardened pdf.js and the labeled details', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials/7')
+    apiMocks.getLearningMaterial.mockResolvedValue(material({
+        id: 7, title: 'Viewer notes', gradeNote: '1.3', methodUsed: 'Flashcards', tags: [{id: 1, name: 'calc'}],
+    }))
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue(access())
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    expect(await screen.findByText('Viewer notes')).toBeInTheDocument()
+    expect(apiMocks.getLearningMaterial).toHaveBeenCalledWith(7)
+    await screen.findByTestId('pdf-document')
+    expect(get).toHaveBeenCalledWith('/api/learning-materials/7/file-access')
+    expect(viewerProps.document).toMatchObject({file: 'http://files.test/files/material/7?d=inline&exp=1&sig=a', options: {enableXfa: false}, suspense: false})
+    expect(viewerProps.page).toMatchObject({suspense: false, renderAnnotationLayer: false, renderTextLayer: false, renderForms: false})
+    await waitFor(() => expect(screen.getAllByTestId('pdf-page')).toHaveLength(3))
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}))
+    expect(screen.getByText('125%')).toBeInTheDocument()
+    expect(screen.getByRole('button', {name: 'Download'})).toBeInTheDocument()
+    expect(screen.getByText('Method used')).toBeInTheDocument()
+    expect(screen.getByText('Flashcards')).toBeInTheDocument()
+    expect(screen.getByText('#calc')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', {name: 'Pagination'})).not.toBeInTheDocument()
+    get.mockRestore()
+})
+
+it('offers no download while a material is unapproved', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials/8')
+    apiMocks.getLearningMaterial.mockResolvedValue(material({id: 8, title: 'Pending notes', moderationStatus: 'PENDING'}))
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue(access({downloadUrl: null}))
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    await screen.findByTestId('pdf-document')
+    expect(screen.queryByRole('button', {name: 'Download'})).not.toBeInTheDocument()
+    get.mockRestore()
+})
+
+it('asks anonymous visitors to sign in instead of showing the file', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials/9')
+    apiMocks.getLearningMaterial.mockResolvedValue(material({id: 9, title: 'Members only'}))
+    const get = vi.spyOn(apiClient, 'get').mockRejectedValue(Object.assign(new Error('401'), {isAxiosError: true, response: {status: 401}}))
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    expect(await screen.findByText('Sign in to view this file.')).toBeInTheDocument()
+    expect(screen.queryByTestId('pdf-document')).not.toBeInTheDocument()
+    get.mockRestore()
+})
+
+it('opens a learning material from Discover in the viewer instead of the file', async () => {
+    const open = vi.spyOn(window, 'open')
+    apiMocks.getZitounaFeed.mockResolvedValue([{
+        area: 'LEARNING_MATERIAL', id: 52, title: 'Discover notes', excerpt: 'A document', authorId: null, authorUsername: null,
+        updatedAt: null, moderationStatus: 'APPROVED', tags: [], contentUrl: '/api/learning-materials/52/content',
+    }])
+    apiMocks.getLearningMaterial.mockResolvedValue(material({id: 52, title: 'Discover notes'}))
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue(access())
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    fireEvent.click(await screen.findByRole('button', {name: 'Discover notes'}))
+
+    await waitFor(() => expect(window.location.hash).toBe('#zitouna/materials/52'))
+    expect(open).not.toHaveBeenCalled()
+    expect(await screen.findByTestId('pdf-document')).toBeInTheDocument()
+    open.mockRestore()
+    get.mockRestore()
 })

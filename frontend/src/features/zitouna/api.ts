@@ -86,6 +86,11 @@ export async function getLearningMaterials(params?: {
     return response.data
 }
 
+export async function getLearningMaterial(id: number): Promise<LearningMaterial> {
+    const response = await apiClient.get<LearningMaterial>(`/api/learning-materials/${id}`)
+    return response.data
+}
+
 export async function deleteLearningMaterial(id: number): Promise<void> {
     await apiClient.delete(`/api/admin/learning-materials/${id}`)
 }

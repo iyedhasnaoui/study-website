@@ -1,6 +1,5 @@
-import type {ReactNode} from 'react'
+import {useState, type ReactNode} from 'react'
 import {formatShortDate} from '../../../lib/formatDate'
-import {resolveApiUrl} from '../../../lib/apiClient'
 import type {LearningMaterial} from '../types'
 import {CardMenu} from './CardMenu'
 
@@ -29,7 +28,8 @@ interface MaterialCardProps {
 
 export function MaterialCard({material, isAdmin, onDelete}: MaterialCardProps) {
     const status = material.moderationStatus
-    const viewable = status !== 'PENDING' && status !== 'NEEDS_FIXING' && status !== 'REJECTED'
+    // Signed thumbnail links expire; an image that fails to load falls back to the placeholder.
+    const [thumbnailFailed, setThumbnailFailed] = useState(false)
     const hiddenTags = Math.max(0, material.tags.length - MAX_TAGS)
     const byline = [material.authorUsername, material.createdAt ? formatShortDate(material.createdAt) : null]
         .filter(Boolean).join(' · ')
@@ -41,6 +41,10 @@ export function MaterialCard({material, isAdmin, onDelete}: MaterialCardProps) {
         <article className="material-card" data-type={material.type}>
             <div className="material-card__thumb">
                 <span className="material-card__placeholder"><Icon name={material.type} /></span>
+                {material.thumbnailUrl && !thumbnailFailed ? (
+                    <img className="material-card__image" src={material.thumbnailUrl} alt="" loading="lazy"
+                         onError={() => setThumbnailFailed(true)} />
+                ) : null}
                 <span className="material-type material-card__badge">{material.type}</span>
                 {isAdmin ? <CardMenu label={`Actions for ${material.title}`} onDelete={() => onDelete(material.id)} /> : null}
             </div>
@@ -63,10 +67,7 @@ export function MaterialCard({material, isAdmin, onDelete}: MaterialCardProps) {
                 </div>
 
                 <h3 className="material-card__title">
-                    {viewable ? (
-                        <a href={resolveApiUrl(material.contentUrl)} target="_blank" rel="noreferrer"
-                           className="material-card__link">{material.title}</a>
-                    ) : material.title}
+                    <a href={`#zitouna/materials/${material.id}`} className="material-card__link">{material.title}</a>
                 </h3>
                 {byline ? <small className="material-card__byline">{byline}</small> : null}
 

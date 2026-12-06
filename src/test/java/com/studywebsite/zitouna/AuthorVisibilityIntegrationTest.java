@@ -89,7 +89,8 @@ class AuthorVisibilityIntegrationTest {
         RoadmapNode node = nodes.saveAndFlush(RoadmapNode.builder().roadmap(roadmap).title("Stored node")
                 .nodeType(RoadmapNodeType.ROOT).positionX(0.0).positionY(0.0).gate(false).build());
         Resource material = resources.saveAndFlush(Resource.builder().author(author).title("Stored material")
-                .type(ResourceType.PDF).path("local-test.pdf").moderationStatus(ModerationStatus.APPROVED).build());
+                .type(ResourceType.PDF).path("local-test.pdf").moderationStatus(ModerationStatus.APPROVED)
+                .scanStatus(com.studywebsite.model.ScanStatus.CLEAN).build());
         java.nio.file.Path file = files.resolve("test.pdf");
         java.nio.file.Files.writeString(file, "test content");
         org.mockito.Mockito.when(materialStorage.load("local-test.pdf"))
@@ -131,8 +132,9 @@ class AuthorVisibilityIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(visible ? 1 : 0)));
         checks.add(() -> mvc.perform(read("/api/zitouna/feed", role)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(visible ? 4 : 1)));
-        checks.add(() -> mvc.perform(read("/api/learning-materials/" + material.getId() + "/content", role))
-                .andExpect(status().is(status)));
+        // Signed file links need an account; with one, they follow the same author visibility as the material.
+        checks.add(() -> mvc.perform(read("/api/learning-materials/" + material.getId() + "/file-access", role))
+                .andExpect(status().is(role.equals("ANONYMOUS") ? 401 : status)));
         for (ForumAttachment attachment : new ForumAttachment[]{postAttachment, replyAttachment, childAttachment}) {
             checks.add(() -> mvc.perform(read("/api/forum/attachments/" + attachment.getId() + "/content", role))
                     .andExpect(status().is(status)));

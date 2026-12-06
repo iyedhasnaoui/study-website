@@ -4,6 +4,8 @@ import com.studywebsite.dto.auth.ApiErrorResponse;
 import com.studywebsite.service.auth.AccountDeletionBlockedException;
 import com.studywebsite.service.media.ForumAttachmentStorageException;
 import com.studywebsite.service.media.InsufficientStorageException;
+import com.studywebsite.service.media.MalwareDetectedException;
+import com.studywebsite.service.media.ScannerUnavailableException;
 import com.studywebsite.service.media.InvalidForumAttachmentException;
 import com.studywebsite.service.media.InvalidForumContributionException;
 import com.studywebsite.security.RateLimitExceededException;
@@ -63,6 +65,22 @@ public class ApiExceptionHandler {
             HttpServletRequest request
     ) {
         return response(HttpStatus.BAD_REQUEST, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(MalwareDetectedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMalware(
+            MalwareDetectedException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(ScannerUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleScannerUnavailable(
+            ScannerUnavailableException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

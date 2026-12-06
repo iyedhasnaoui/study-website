@@ -11,7 +11,7 @@ import static org.mockito.Mockito.*;
 class ForumAttachmentServiceTest {
     private final ForumAttachmentRepository repository = mock(ForumAttachmentRepository.class);
     private final ForumAttachmentStorageService storage = mock(ForumAttachmentStorageService.class);
-    private final ForumAttachmentService service = new ForumAttachmentService(repository, storage);
+    private final ForumAttachmentService service = new ForumAttachmentService(repository, storage, mock(FileScanner.class), mock(com.studywebsite.service.files.FileUrlSigner.class));
 
     @Test void unpublishedPostMediaCannotBeDownloaded() {
         for (ModerationStatus status : new ModerationStatus[]{ModerationStatus.PENDING, ModerationStatus.REJECTED, ModerationStatus.NEEDS_FIXING}) {

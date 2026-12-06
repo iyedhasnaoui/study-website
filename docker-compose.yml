@@ -66,6 +66,24 @@ services:
       retries: 30
       start_period: 30s
 
+  clamav:
+    # Virus scanner. The backend streams every upload to it and refuses uploads while it is unreachable. The first start
+    # downloads the signature database, which takes a few minutes.
+    image: 'clamav/clamav:stable'
+    labels:
+      org.springframework.boot.ignore: true
+    environment:
+      # Uploads can be 50 MB; clamd's default stream limit is 25 MB.
+      CLAMD_CONF_StreamMaxLength: '60M'
+      CLAMD_CONF_MaxFileSize: '60M'
+      CLAMD_CONF_MaxScanSize: '200M'
+    ports:
+      # Loopback only: clamd has no authentication.
+      - '127.0.0.1:3310:3310'
+    volumes:
+      - clamavdata:/var/lib/clamav
+
 volumes:
+  clamavdata:
   pgdata:
   keycloakdata:

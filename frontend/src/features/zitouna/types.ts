@@ -49,7 +49,6 @@ export interface FeedItem {
   updatedAt: string | null
   moderationStatus: ModerationStatus
   tags: ZitounaTag[]
-  contentUrl: string | null
 }
 
 export interface LearningMaterial {
@@ -69,7 +68,7 @@ export interface LearningMaterial {
   moderationStatus: ModerationStatus
   moderationNote: string | null
   tags: ZitounaTag[]
-  contentUrl: string
+  thumbnailUrl: string | null
   createdAt: string | null
   updatedAt: string | null
 }

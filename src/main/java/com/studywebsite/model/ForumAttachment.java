@@ -65,6 +65,11 @@ public class ForumAttachment {
     @Column(name = "size_bytes", nullable = false)
     private Long sizeBytes;
 
+    /** Null until the upload has been scanned; only CLEAN files get signed links. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scan_status", length = 16)
+    private ScanStatus scanStatus;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

@@ -90,8 +90,7 @@ public final class ZitounaDtos {
             String authorUsername,
             LocalDateTime updatedAt,
             ModerationStatus moderationStatus,
-            List<TagResponse> tags,
-            String contentUrl
+            List<TagResponse> tags
     ) {
     }
 
@@ -126,7 +125,7 @@ public final class ZitounaDtos {
             ModerationStatus moderationStatus,
             String moderationNote,
             List<TagResponse> tags,
-            String contentUrl,
+            String thumbnailUrl,
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {

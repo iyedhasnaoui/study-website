@@ -4,17 +4,14 @@ import com.studywebsite.dto.ForumPostCreateDto;
 import com.studywebsite.dto.RoadmapCreateDto;
 import com.studywebsite.dto.zitouna.ZitounaDtos;
 import com.studywebsite.model.ModerationStatus;
-import com.studywebsite.model.Resource;
 import com.studywebsite.service.AdminGuard;
-import com.studywebsite.service.LearningMaterialStorageService;
 import com.studywebsite.service.ZitounaService;
 import com.studywebsite.service.ForumReplyService;
 import com.studywebsite.service.media.ForumAttachmentService;
+import com.studywebsite.dto.FileAccessResponse;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,7 +20,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
@@ -31,7 +27,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ZitounaController {
     private final ZitounaService zitounaService;
-    private final LearningMaterialStorageService materialStorageService;
     private final AdminGuard adminGuard;
     private final ForumReplyService forumReplyService;
     private final ForumAttachmentService forumAttachmentService;
@@ -68,6 +63,14 @@ public class ZitounaController {
         return all;
     }
 
+    @GetMapping("/api/learning-materials/{id}")
+    public ZitounaDtos.LearningMaterialResponse material(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        return zitounaService.getMaterial(id, principal);
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/api/admin/learning-materials/{id}")
     public ResponseEntity<Void> deleteLearningMaterial(@PathVariable Long id) {
@@ -85,23 +88,12 @@ public class ZitounaController {
         return ResponseEntity.created(URI.create("/api/learning-materials/" + created.id())).body(created);
     }
 
-    @GetMapping("/api/learning-materials/{id}/content")
-    public ResponseEntity<FileSystemResource> materialContent(@PathVariable Long id) throws java.io.IOException {
-        Resource material = zitounaService.requireMaterial(id);
-        FileSystemResource resource = materialStorageService.load(material.getPath());
-        String filename = material.getOriginalFilename() == null ? "material" : material.getOriginalFilename();
-        MediaType contentType;
-        try {
-            contentType = MediaType.parseMediaType(material.getContentType());
-        } catch (Exception ignored) {
-            contentType = MediaType.APPLICATION_OCTET_STREAM;
-        }
-        return ResponseEntity.ok()
-                .contentType(contentType)
-                .contentLength(material.getSizeBytes() == null ? resource.contentLength() : material.getSizeBytes())
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "inline; filename*=UTF-8''" + java.net.URLEncoder.encode(filename, StandardCharsets.UTF_8))
-                .body(resource);
+    @GetMapping("/api/learning-materials/{id}/file-access")
+    public FileAccessResponse materialFileAccess(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        return zitounaService.materialFileAccess(id, principal);
     }
 
     @GetMapping("/api/faq")

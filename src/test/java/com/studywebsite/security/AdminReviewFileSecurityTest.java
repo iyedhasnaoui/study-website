@@ -99,7 +99,10 @@ class AdminReviewFileSecurityTest {
         mvc.perform(get("/api/forum/attachments/" + attachment.getId() + "/content")
                         .with(TestAuth.contributor(author.getId())))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/learning-materials/" + material.getId() + "/content"))
+        mvc.perform(get("/api/learning-materials/" + material.getId() + "/file-access"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/learning-materials/" + material.getId() + "/file-access")
+                        .with(TestAuth.contributor(admin.getId() + 1_000L)))
                 .andExpect(status().isNotFound());
     }
 

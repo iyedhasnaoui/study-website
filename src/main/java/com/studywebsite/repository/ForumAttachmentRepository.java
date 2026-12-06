@@ -9,4 +9,5 @@ public interface ForumAttachmentRepository extends JpaRepository<ForumAttachment
     List<ForumAttachment> findByPost_IdOrderByCreatedAtAsc(Long postId);
     List<ForumAttachment> findByReply_IdOrderByCreatedAtAsc(Long replyId);
     List<ForumAttachment> findByPost_IdOrReply_Post_Id(Long postId, Long replyPostId);
+    List<ForumAttachment> findByScanStatusIsNull();
 }

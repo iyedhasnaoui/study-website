@@ -48,6 +48,15 @@ public class Resource {
     @Column(name = "size_bytes")
     private Long sizeBytes;
 
+    /** File name of the generated first-page thumbnail (PDFs only); null when none could be made. */
+    @Column(name = "thumbnail_filename", length = 80)
+    private String thumbnailFilename;
+
+    /** Null until the upload has been scanned; only CLEAN files can be fetched. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scan_status", length = 16)
+    private ScanStatus scanStatus;
+
     @Column(name = "grade_note")
     private String gradeNote;
 

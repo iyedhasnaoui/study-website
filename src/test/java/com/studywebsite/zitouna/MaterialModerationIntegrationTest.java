@@ -81,4 +81,70 @@ class MaterialModerationIntegrationTest {
         mvc.perform(get("/api/learning-materials")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
+
+    @Test
+    void singleMaterialIsVisibleToItsAuthorAndAdminsWhileUnpublished() throws Exception {
+        User author = users.saveAndFlush(User.builder().username("single-author")
+                .email("single-author@example.test").passwordHash("external").build());
+        User other = users.saveAndFlush(User.builder().username("single-other")
+                .email("single-other@example.test").passwordHash("external").build());
+        var type = types.saveAndFlush(TagTypeDefinition.builder().name("Single institution").field(TagField.INSTITUTION)
+                .active(true).minimumInstitutions(0).minimumPrograms(0).build());
+        var tag = tags.saveAndFlush(ZitounaTag.builder().name("Single campus").normalizedName("single-campus")
+                .type(type).status(TagStatus.APPROVED).build());
+        var payload = new MockMultipartFile("payload", "", "application/json",
+                ("{\"title\":\"Single\",\"type\":\"PDF\",\"tags\":{\"institutionIds\":[%d]}}"
+                        .formatted(tag.getId())).getBytes(StandardCharsets.UTF_8));
+        var file = new MockMultipartFile("file", "single.pdf", "application/pdf", MediaFixtures.pdf());
+        String body = mvc.perform(multipart("/api/learning-materials").file(payload).file(file)
+                        .with(TestAuth.contributor(author.getId())))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = body.replaceAll("(?s).*?\"id\":(\\d+).*", "$1");
+
+        mvc.perform(get("/api/learning-materials/" + id)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/learning-materials/" + id).with(TestAuth.contributor(other.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/learning-materials/" + id).with(TestAuth.contributor(author.getId())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Single"));
+        mvc.perform(get("/api/learning-materials/" + id).with(TestAuth.admin(other.getId())))
+                .andExpect(status().isOk());
+
+        // File links follow the same rule and need an account: only the author (or an admin) before approval.
+        // Uploads are scanned clean, so the author gets a viewing link but no download link while unapproved.
+        mvc.perform(get("/api/learning-materials/" + id + "/file-access")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/learning-materials/" + id + "/file-access").with(TestAuth.contributor(other.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/learning-materials/" + id + "/file-access").with(TestAuth.contributor(author.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value(org.hamcrest.Matchers.startsWith("http://files.test/files/material/" + id + "?d=inline")))
+                .andExpect(jsonPath("$.downloadUrl").doesNotExist());
+        // A PDF upload gets its first-page thumbnail at upload time, linked for signed-in callers only.
+        mvc.perform(get("/api/learning-materials/" + id).with(TestAuth.contributor(author.getId())))
+                .andExpect(jsonPath("$.thumbnailUrl").value(org.hamcrest.Matchers.startsWith("http://files.test/files/thumb/" + id)));
+        mvc.perform(get("/api/learning-materials/" + id).with(TestAuth.admin(other.getId())))
+                .andExpect(jsonPath("$.thumbnailUrl").value(org.hamcrest.Matchers.startsWith("http://files.test/files/thumb/" + id)));
+    }
+
+    @Test
+    void infectedUploadIsRejectedAndNothingIsStored() throws Exception {
+        User author = users.saveAndFlush(User.builder().username("infected-author")
+                .email("infected-author@example.test").passwordHash("external").build());
+        var type = types.saveAndFlush(TagTypeDefinition.builder().name("Infected institution").field(TagField.INSTITUTION)
+                .active(true).minimumInstitutions(0).minimumPrograms(0).build());
+        var tag = tags.saveAndFlush(ZitounaTag.builder().name("Infected campus").normalizedName("infected-campus")
+                .type(type).status(TagStatus.APPROVED).build());
+        var payload = new MockMultipartFile("payload", "", "application/json",
+                ("{\"title\":\"Bad\",\"type\":\"PDF\",\"tags\":{\"institutionIds\":[%d]}}"
+                        .formatted(tag.getId())).getBytes(StandardCharsets.UTF_8));
+        var out = new java.io.ByteArrayOutputStream();
+        out.writeBytes(MediaFixtures.pdf());
+        out.writeBytes(com.studywebsite.support.TestScannerConfig.EICAR.getBytes(StandardCharsets.US_ASCII));
+        var file = new MockMultipartFile("file", "bad.pdf", "application/pdf", out.toByteArray());
+
+        mvc.perform(multipart("/api/learning-materials").file(payload).file(file)
+                        .with(TestAuth.contributor(author.getId())))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/admin/moderation").with(TestAuth.admin(author.getId())))
+                .andExpect(jsonPath("$[?(@.title == 'Bad')]").isEmpty());
+    }
 }

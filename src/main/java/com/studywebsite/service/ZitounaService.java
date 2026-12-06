@@ -1,5 +1,15 @@
 package com.studywebsite.service;
 
+import com.studywebsite.security.AuthenticatedUserPrincipal;
+import com.studywebsite.model.ResourceType;
+import java.nio.file.Path;
+import com.studywebsite.service.media.ThumbnailService;
+import com.studywebsite.security.CurrentUser;
+import com.studywebsite.dto.FileAccessResponse;
+import com.studywebsite.model.ScanStatus;
+import com.studywebsite.service.files.FileUrlSigner;
+import com.studywebsite.service.media.FileScanner;
+import java.time.Instant;
 import com.studywebsite.security.AuthorVisibility;
 import com.studywebsite.dto.ForumPostCreateDto;
 import com.studywebsite.dto.RoadmapCreateDto;
@@ -30,6 +40,9 @@ public class ZitounaService {
     private final UserRepository userRepository;
     private final TagService tagService;
     private final LearningMaterialStorageService materialStorageService;
+    private final FileScanner fileScanner;
+    private final FileUrlSigner fileUrlSigner;
+    private final ThumbnailService thumbnailService;
 
     @Transactional(readOnly = true)
     public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds) {
@@ -44,7 +57,7 @@ public class ZitounaService {
                 .map(post -> new ZitounaDtos.FeedItemResponse(
                         "FORUM", post.getId(), post.getTitle(), excerpt(post.getContent()),
                         userId(post.getAuthor()), username(post.getAuthor()), latest(post.getUpdatedAt(), post.getCreatedAt()),
-                        effectiveStatus(post.getModerationStatus()), tags(post.getTags()), null));
+                        effectiveStatus(post.getModerationStatus()), tags(post.getTags())));
 
         Stream<ZitounaDtos.FeedItemResponse> roadmaps = roadmapRepository.findAll().stream()
                 .filter(roadmap -> AuthorVisibility.isVisible(roadmap.getAuthor()))
@@ -53,7 +66,7 @@ public class ZitounaService {
                 .map(roadmap -> new ZitounaDtos.FeedItemResponse(
                         "ROADMAP", roadmap.getId(), roadmap.getTitle(), excerpt(roadmap.getDescription()),
                         userId(roadmap.getAuthor()), username(roadmap.getAuthor()), latest(roadmap.getUpdatedAt(), roadmap.getCreatedAt()),
-                        effectiveStatus(roadmap.getModerationStatus()), tags(roadmap.getTags()), null));
+                        effectiveStatus(roadmap.getModerationStatus()), tags(roadmap.getTags())));
 
         Stream<ZitounaDtos.FeedItemResponse> materials = resourceRepository.findAll().stream()
                 .filter(resource -> AuthorVisibility.isVisible(resource.getAuthor()))
@@ -62,14 +75,13 @@ public class ZitounaService {
                 .map(resource -> new ZitounaDtos.FeedItemResponse(
                         "LEARNING_MATERIAL", resource.getId(), resource.getTitle(), excerpt(resource.getDescription()),
                         userId(resource.getAuthor()), username(resource.getAuthor()), latest(resource.getUpdatedAt(), resource.getCreatedAt()),
-                        effectiveStatus(resource.getModerationStatus()), tags(resource.getTags()),
-                        "/api/learning-materials/" + resource.getId() + "/content"));
+                        effectiveStatus(resource.getModerationStatus()), tags(resource.getTags())));
 
         Stream<ZitounaDtos.FeedItemResponse> faq = faqEntryRepository.findByPublishedTrueOrderByUpdatedAtDesc().stream()
                 .filter(entry -> matchesTags(entry.getTags(), requestedTags))
                 .map(entry -> new ZitounaDtos.FeedItemResponse(
                         "FAQ", entry.getId(), entry.getQuestion(), excerpt(entry.getAnswer()), null, "IAC admins",
-                        latest(entry.getUpdatedAt(), entry.getCreatedAt()), ModerationStatus.APPROVED, tags(entry.getTags()), null));
+                        latest(entry.getUpdatedAt(), entry.getCreatedAt()), ModerationStatus.APPROVED, tags(entry.getTags())));
 
         Predicate<ZitounaDtos.FeedItemResponse> areaFilter = item -> areas.isEmpty() || areas.contains(item.area());
         Predicate<ZitounaDtos.FeedItemResponse> textFilter = item -> cleanQuery.isBlank()
@@ -96,6 +108,10 @@ public class ZitounaService {
         requireActive(author);
         TagService.AppliedTags selection = tagService.resolveSelection(request.tags(), List.of(), userId);
         LearningMaterialStorageService.StoredMaterial stored = materialStorageService.store(file, request.type());
+        // Fail closed: an infected or unscannable upload aborts the transaction, which also deletes the stored file.
+        fileScanner.requireClean(file);
+        // Best effort: a missing thumbnail only means the card shows a placeholder.
+        String thumbnail = request.type() == ResourceType.PDF ? thumbnailService.generate(Path.of(stored.path())) : null;
 
         Resource material = Resource.builder()
                 .author(author)
@@ -106,6 +122,8 @@ public class ZitounaService {
                 .originalFilename(stored.originalFilename())
                 .contentType(stored.contentType())
                 .sizeBytes(stored.sizeBytes())
+                .scanStatus(ScanStatus.CLEAN)
+                .thumbnailFilename(thumbnail)
                 .gradeNote(clean(request.gradeNote()))
                 .solutionApproach(clean(request.solutionApproach()))
                 .methodUsed(clean(request.methodUsed()))
@@ -145,15 +163,42 @@ public class ZitounaService {
         if (material.getPath() != null) {
             materialStorageService.delete(material.getPath());
         }
+        thumbnailService.delete(material.getThumbnailFilename());
         resourceRepository.delete(material);
     }
 
+    /** One material for the viewer: published ones for everyone, unpublished only for their author or an admin. */
     @Transactional(readOnly = true)
-    public Resource requireMaterial(Long id) {
+    public ZitounaDtos.LearningMaterialResponse getMaterial(Long id, AuthenticatedUserPrincipal principal) {
+        return materialResponse(requireMaterial(id, principal));
+    }
+
+    /**
+     * Signed links to a material's file. Needs an account, the same visibility as the material itself, and a clean scan.
+     * Downloads are only offered once the material is approved.
+     */
+    @Transactional(readOnly = true)
+    public FileAccessResponse materialFileAccess(Long id, AuthenticatedUserPrincipal principal) {
+        Resource material = requireMaterial(id, principal);
+        if (material.getScanStatus() != ScanStatus.CLEAN) {
+            throw new EntityNotFoundException("Learning material not found");
+        }
+        Instant expires = fileUrlSigner.expiryFromNow();
+        String download = isPublished(material.getModerationStatus())
+                ? fileUrlSigner.url(FileUrlSigner.MATERIAL, id, FileUrlSigner.ATTACHMENT, expires) : null;
+        return new FileAccessResponse(fileUrlSigner.url(FileUrlSigner.MATERIAL, id, FileUrlSigner.INLINE, expires), download, expires);
+    }
+
+    /** The material whose file the caller may read: published, or unpublished and owned by the caller (admins: any). */
+    @Transactional(readOnly = true)
+    public Resource requireMaterial(Long id, AuthenticatedUserPrincipal principal) {
         Resource material = resourceRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
-        if (!AuthorVisibility.isVisible(material.getAuthor())
-                || !isPublished(material.getModerationStatus())) {
+        boolean admin = principal != null && principal.isAdmin();
+        boolean author = principal != null && material.getAuthor() != null
+                && Objects.equals(material.getAuthor().getId(), principal.userId());
+        if (!admin && (!AuthorVisibility.isVisible(material.getAuthor(), principal)
+                || !(isPublished(material.getModerationStatus()) || author))) {
             throw new EntityNotFoundException("Learning material not found");
         }
         return material;
@@ -478,8 +523,17 @@ public class ZitounaService {
                 material.getGradeNote(), material.getSolutionApproach(), material.getMethodUsed(), material.getRoadmapFollowed(),
                 userId(material.getAuthor()), username(material.getAuthor()), effectiveStatus(material.getModerationStatus()),
                 material.getModerationNote(),
-                tags(material.getTags()), "/api/learning-materials/" + material.getId() + "/content",
+                tags(material.getTags()), thumbnailUrl(material),
                 material.getCreatedAt(), material.getUpdatedAt());
+    }
+
+    /** Signed thumbnail link, only for signed-in callers (like every file link); anonymous visitors get a placeholder. */
+    private String thumbnailUrl(Resource material) {
+        if (material.getThumbnailFilename() == null || material.getScanStatus() != ScanStatus.CLEAN
+                || CurrentUser.find().isEmpty()) {
+            return null;
+        }
+        return fileUrlSigner.url(FileUrlSigner.THUMB, material.getId(), FileUrlSigner.INLINE, fileUrlSigner.expiryFromNow());
     }
 
     private ZitounaDtos.FaqResponse faqResponse(FaqEntry entry) {

@@ -1,5 +1,6 @@
 package com.studywebsite.controller;
 
+import com.studywebsite.dto.FileAccessResponse;
 import com.studywebsite.service.media.ForumAttachmentService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -21,6 +22,11 @@ public class ForumAttachmentController {
 
     public ForumAttachmentController(ForumAttachmentService attachmentService) {
         this.attachmentService = attachmentService;
+    }
+
+    @GetMapping("/{attachmentId}/file-access")
+    public FileAccessResponse getFileAccess(@PathVariable Long attachmentId) {
+        return attachmentService.fileAccess(attachmentId);
     }
 
     @GetMapping("/{attachmentId}/content")
