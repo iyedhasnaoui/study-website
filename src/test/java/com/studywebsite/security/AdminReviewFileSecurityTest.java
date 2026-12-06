@@ -96,7 +96,7 @@ class AdminReviewFileSecurityTest {
         }
 
         // Admin access does not open the public routes for unpublished content.
-        mvc.perform(get("/api/forum/attachments/" + attachment.getId() + "/content")
+        mvc.perform(get("/api/forum/attachments/" + attachment.getId() + "/file-access")
                         .with(TestAuth.contributor(author.getId())))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/learning-materials/" + material.getId() + "/file-access"))

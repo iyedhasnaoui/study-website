@@ -119,18 +119,37 @@ public class ForumAttachmentService {
         return new AttachmentDownload(attachment, storageService.load(attachment.getStoredFilename()));
     }
 
-    /** Signed links for an attachment: same visibility as the download route, a clean scan, and an account (checked in the route). */
+    /**
+     * Signed links for an attachment. Needs an account and a clean scan. Attachments of published posts are open
+     * to everyone; those of unpublished posts only to their uploader and admins, who get no download link until approval.
+     */
     @Transactional(readOnly = true)
     public FileAccessResponse fileAccess(Long attachmentId) {
-        ForumAttachment attachment = loadForDownload(attachmentId).metadata();
-        if (attachment.getScanStatus() != ScanStatus.CLEAN) {
+        var principal = com.studywebsite.security.CurrentUser.find().orElse(null);
+        ForumAttachment attachment = attachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new EntityNotFoundException("Forum attachment not found"));
+        // A valid attachment belongs to exactly one contribution; fail closed on orphaned or ambiguous records.
+        if ((attachment.getPost() == null) == (attachment.getReply() == null)) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        ForumPost post = attachment.getPost() != null ? attachment.getPost() : attachment.getReply().getPost();
+        boolean published = post != null && (post.getModerationStatus() == null
+                || post.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED);
+        boolean admin = principal != null && principal.isAdmin();
+        boolean uploader = principal != null && attachment.getAuthor() != null
+                && java.util.Objects.equals(attachment.getAuthor().getId(), principal.userId());
+        boolean authorsVisible = post != null && AuthorVisibility.isVisible(attachment.getAuthor(), principal)
+                && (attachment.getReply() == null || AuthorVisibility.isVisible(attachment.getReply().getAuthor(), principal))
+                && AuthorVisibility.isVisible(post.getAuthor(), principal);
+        if (post == null || attachment.getScanStatus() != ScanStatus.CLEAN
+                || !(admin || (authorsVisible && (published || uploader)))) {
             throw new EntityNotFoundException("Forum attachment not found");
         }
         Instant expires = fileUrlSigner.expiryFromNow();
+        String download = published
+                ? fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.ATTACHMENT, expires) : null;
         return new FileAccessResponse(
-                fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.INLINE, expires),
-                fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.ATTACHMENT, expires),
-                expires);
+                fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.INLINE, expires), download, expires);
     }
 
     @Transactional

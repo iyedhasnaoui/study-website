@@ -20,6 +20,16 @@ it.each([[0, '0 replies'], [1, '1 reply'], [2, '2 replies']] as const)('displays
   expect(screen.getByText(label, { exact: false })).toBeInTheDocument()
 })
 
+const pdf = { id: 5, filename: 'notes.pdf', mimeType: 'application/pdf', type: 'PDF' as const, sizeBytes: 2048, createdAt: null }
+
+it('shows the attachment count in the feed metadata only when a post has attachments', () => {
+  const { rerender } = render(<PostCard post={post} onOpenPost={vi.fn()} />)
+  expect(screen.queryByRole('img', { name: /attachment/ })).not.toBeInTheDocument()
+
+  rerender(<PostCard post={{ ...post, attachments: [pdf, { ...pdf, id: 6 }] }} onOpenPost={vi.fn()} />)
+  expect(screen.getByRole('img', { name: '2 attachments' })).toBeInTheDocument()
+})
+
 it.each(['anonymous', 'other viewer', 'other contributor'])('hides edit/delete for %s', (kind) => {
   if (kind !== 'anonymous') auth.session = { user: { id: 2 } }
   auth.role = kind === 'other contributor' ? 'CONTRIBUTOR' : kind === 'other viewer' ? 'VIEWER' : null

@@ -99,13 +99,16 @@ class AuthorVisibilityIntegrationTest {
                 .thenReturn(new org.springframework.core.io.FileSystemResource(file));
         ForumAttachment postAttachment = attachments.saveAndFlush(ForumAttachment.builder().post(post).author(author)
                 .storedFilename("post-test.pdf").originalFilename("test.pdf").mimeType("application/pdf")
-                .type(ForumAttachmentType.PDF).sizeBytes(12L).build());
+                .type(ForumAttachmentType.PDF).sizeBytes(12L)
+                .scanStatus(com.studywebsite.model.ScanStatus.CLEAN).build());
         ForumAttachment replyAttachment = attachments.saveAndFlush(ForumAttachment.builder().reply(reply).author(author)
                 .storedFilename("reply-test.pdf").originalFilename("test.pdf").mimeType("application/pdf")
-                .type(ForumAttachmentType.PDF).sizeBytes(12L).build());
+                .type(ForumAttachmentType.PDF).sizeBytes(12L)
+                .scanStatus(com.studywebsite.model.ScanStatus.CLEAN).build());
         ForumAttachment childAttachment = attachments.saveAndFlush(ForumAttachment.builder().reply(child).author(active)
                 .storedFilename("child-test.pdf").originalFilename("test.pdf").mimeType("application/pdf")
-                .type(ForumAttachmentType.PDF).sizeBytes(12L).build());
+                .type(ForumAttachmentType.PDF).sizeBytes(12L)
+                .scanStatus(com.studywebsite.model.ScanStatus.CLEAN).build());
         boolean visible = state.equals("ACTIVE") || role.equals("ADMIN");
         int status = visible ? 200 : 404;
         java.util.List<org.junit.jupiter.api.function.Executable> checks = new java.util.ArrayList<>();
@@ -136,8 +139,8 @@ class AuthorVisibilityIntegrationTest {
         checks.add(() -> mvc.perform(read("/api/learning-materials/" + material.getId() + "/file-access", role))
                 .andExpect(status().is(role.equals("ANONYMOUS") ? 401 : status)));
         for (ForumAttachment attachment : new ForumAttachment[]{postAttachment, replyAttachment, childAttachment}) {
-            checks.add(() -> mvc.perform(read("/api/forum/attachments/" + attachment.getId() + "/content", role))
-                    .andExpect(status().is(status)));
+            checks.add(() -> mvc.perform(read("/api/forum/attachments/" + attachment.getId() + "/file-access", role))
+                    .andExpect(status().is(role.equals("ANONYMOUS") ? 401 : status)));
         }
         // Counts must not reveal the hidden replies either.
         activePost.getReplies().add(reply);

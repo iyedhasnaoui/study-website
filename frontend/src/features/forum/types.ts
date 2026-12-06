@@ -10,7 +10,6 @@ export interface ForumAttachmentResponseDto {
   mimeType: string
   type: ForumAttachmentType
   sizeBytes: number
-  contentUrl: string
   createdAt: string | null
 }
 

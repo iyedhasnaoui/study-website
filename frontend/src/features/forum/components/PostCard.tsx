@@ -6,6 +6,7 @@ import { formatShortDate } from '../../../lib/formatDate'
 import { updatePost } from '../api/forumApi'
 import type { ForumPostResponseDto, ForumPostUpdateDto } from '../types'
 import { ReplyList } from './ReplyList'
+import { AttachmentCount } from '../../../components/AttachmentCount'
 import { AttachmentGallery } from './AttachmentGallery'
 import { PostContent } from './PostContent'
 
@@ -244,7 +245,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             /* Full post mode */
             <>
               <PostContent key={`${post.id}:${post.content}`} content={post.content} />
-              <AttachmentGallery attachments={post.attachments} />
+              <AttachmentGallery attachments={post.attachments} postId={post.id} />
             </>
           )}
 
@@ -277,6 +278,12 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                 <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
                   💬 {post.replyCount ?? 0} {post.replyCount === 1 ? 'reply' : 'replies'}
                 </span>
+                {post.attachments?.length ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <AttachmentCount count={post.attachments.length} />
+                  </>
+                ) : null}
               </>
             ) : null}
           </footer>

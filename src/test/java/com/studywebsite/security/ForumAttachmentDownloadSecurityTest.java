@@ -29,7 +29,7 @@ import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The public download route serves a file only when its single parent contribution is published. */
+/** Signed file links are issued only to signed-in users, only for clean files whose single parent contribution is published. */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:attachmentdownloads;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -62,11 +62,33 @@ class ForumAttachmentDownloadSecurityTest {
     }
 
     @Test
-    void attachmentsOfUnpublishedPostsStayHiddenEvenFromTheirAuthor() throws Exception {
+    void linksNeedAnAccountAndACleanScan() throws Exception {
         User author = user();
+        ForumPost post = post(author, ModerationStatus.APPROVED);
+        ForumAttachment clean = attachment(author, post, null);
+        ForumAttachment unscanned = attachment(author, post, null);
+        unscanned.setScanStatus(null);
+        attachments.saveAndFlush(unscanned);
+
+        mvc.perform(get(url(clean))).andExpect(status().isUnauthorized());
+        expect(unscanned, 404);
+        mvc.perform(get(url(clean)).with(TestAuth.viewer(1L))).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.downloadUrl")
+                        .value(org.hamcrest.Matchers.containsString("d=attachment")));
+    }
+
+    @Test
+    void unpublishedAttachmentsAreOpenOnlyToTheirUploaderAndAdminsWithoutDownload() throws Exception {
+        User author = user();
+        User other = user();
         ForumAttachment hidden = attachment(author, post(author, ModerationStatus.PENDING), null);
+
         expect(hidden, 404);
-        mvc.perform(get(url(hidden)).with(TestAuth.contributor(author.getId()))).andExpect(status().isNotFound());
+        mvc.perform(get(url(hidden)).with(TestAuth.contributor(other.getId()))).andExpect(status().isNotFound());
+        mvc.perform(get(url(hidden)).with(TestAuth.contributor(author.getId()))).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.url").exists())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.downloadUrl").doesNotExist());
+        mvc.perform(get(url(hidden)).with(TestAuth.admin(1L))).andExpect(status().isOk());
     }
 
     @Test
@@ -82,11 +104,11 @@ class ForumAttachmentDownloadSecurityTest {
     }
 
     private void expect(ForumAttachment attachment, int status) throws Exception {
-        mvc.perform(get(url(attachment))).andExpect(status().is(status));
+        mvc.perform(get(url(attachment)).with(TestAuth.viewer(1L))).andExpect(status().is(status));
     }
 
     private static String url(ForumAttachment attachment) {
-        return "/api/forum/attachments/" + attachment.getId() + "/content";
+        return "/api/forum/attachments/" + attachment.getId() + "/file-access";
     }
 
     private ForumAttachment attachment(User author, ForumPost post, ForumReply reply) throws Exception {
@@ -95,7 +117,8 @@ class ForumAttachmentDownloadSecurityTest {
         Files.write(storage.resolve(stored), bytes);
         return attachments.saveAndFlush(ForumAttachment.builder().post(post).reply(reply).author(author)
                 .originalFilename("file.pdf").storedFilename(stored).mimeType("application/pdf")
-                .type(ForumAttachmentType.PDF).sizeBytes((long) bytes.length).build());
+                .type(ForumAttachmentType.PDF).sizeBytes((long) bytes.length)
+                .scanStatus(com.studywebsite.model.ScanStatus.CLEAN).build());
     }
 
     private ForumPost post(User author, ModerationStatus status) {

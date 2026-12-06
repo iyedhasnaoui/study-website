@@ -63,6 +63,7 @@ enable the `dev` profile, or those loggers, outside local development, and treat
 | --- | --- | --- |
 | File size | 50 MB per file, 200 MB per multipart request | `spring.servlet.multipart.*` |
 | Forum attachments | 5 per contribution | `ForumAttachmentService` |
+| PDF pages | 1 to 500 | `MediaFileInspector` |
 | Concurrent multipart requests | 4 per instance (`UPLOAD_MAX_CONCURRENT_REQUESTS`, 1–32) | `MultipartAdmissionFilter` |
 | Free-space headroom | 256 MiB must remain after each write, otherwise HTTP 507 | `FileRollback.requireHeadroom` |
 
@@ -73,8 +74,12 @@ enable the `dev` profile, or those loggers, outside local development, and treat
   - MP3 and AAC need two consecutive valid frames.
   - WebM, Ogg and MP4/MOV containers are checked, along with their audio or video tracks.
   
-  The stored MIME type comes from the verified content. These are structural checks, **not malware
-  scanning**. Add an AV scanner or isolated transcoding if your media policy requires it.
+  The stored MIME type comes from the verified content. These are structural checks.
+- **Virus scanning.** Every upload is streamed to ClamAV (`clamd`) before it is saved. Infected files
+  are refused (HTTP 422); if the scanner cannot be reached the upload is refused (HTTP 503), so
+  uploads fail closed. Only files with a clean scan can be fetched, and a startup backfill scans older
+  uploads. Run clamd with signature updates and raise its `StreamMaxLength`/`MaxFileSize` above the
+  50 MB upload limit (the compose service does). See [file-security/README.md](file-security/README.md).
 - **Temporary storage.** Multipart bodies spool to the servlet temp directory. PDF inspection also
   stages a copy in `java.io.tmpdir`. With the defaults, 4 concurrent requests × 200 MB means up to
   about 800 MB of temp files, plus PDF staging. Put the temp directory on a bounded volume. Raising
@@ -85,9 +90,14 @@ enable the `dev` profile, or those loggers, outside local development, and treat
 - **Storage.** `APP_UPLOAD_FORUM_DIRECTORY` and `APP_UPLOAD_MATERIAL_DIRECTORY` must be persistent,
   writable only by the backend, and shared consistently between replicas. Back them up together
   with the database.
-- **Serving.** Public download routes serve only files whose parent content is published. Forum
-  attachments use `Cache-Control: no-store`, so a file hidden by moderation is not kept in browser or
-  proxy caches; copies already downloaded cannot be revoked.
+- **Serving.** Files are served only from a separate host (`APP_FILES_HOST`, a second hostname that
+  reaches the same backend) through signed links valid for 10 minutes. Signed-in users obtain them
+  from `.../file-access` routes that apply the visibility rules (published content, or the author/an
+  admin for unapproved materials) and require a clean scan. Responses carry the verified content type,
+  `nosniff`, `Content-Security-Policy: default-src 'none'; object-src 'none'; sandbox` and `no-store`;
+  the file host answers nothing but `/files/...`. Set `APP_FILES_SIGNING_KEY` (32+ random bytes) in
+  production. Copies already downloaded or links already issued cannot be revoked before they expire.
+  Details, configuration and the recommended page CSP: [file-security/README.md](file-security/README.md).
 - **Admin review.** Administrators download pending files through `/api/admin/previews/forum-files/{id}`
   and `/api/admin/previews/material-files/{id}`. These routes require the `ADMIN` role and always
   respond as `application/octet-stream` attachments with `Content-Security-Policy: sandbox` and
@@ -148,8 +158,14 @@ in the realm. Use ingress rate limiting for request floods.
       reachable.
 - [ ] Keycloak in production mode with brute-force detection and the intended password policy.
 - [ ] `dev` profile **not** active. Logs contain no bearer tokens.
-- [ ] Upload directories persistent and backed up. Temp storage bounded. Ingress body/concurrency
-      limits set.
+- [ ] Upload directories (including `uploads/thumbnails`) persistent and backed up. Temp storage
+      bounded. Ingress body/concurrency limits set.
+- [ ] File host: DNS and TLS for `APP_FILES_HOST`, `APP_FILES_BASE_URL` and `APP_FILES_SIGNING_KEY`
+      set, the proxy forwards `Host` unchanged, and the API is not reachable on that host.
+- [ ] ClamAV running with updates enabled; `APP_CLAMAV_HOST`/`APP_CLAMAV_PORT` set. An upload of the
+      EICAR test file is rejected.
+- [ ] Application page CSP set (no `unsafe-eval`; `worker-src 'self' blob:`; file and API origins in
+      `img-src`, `media-src` and `connect-src`).
 - [ ] Smoke test:
   - [ ] Sign in through Keycloak, then create a post with attachments.
   - [ ] An admin reviews and downloads the pending files, then approves the post.
@@ -162,6 +178,10 @@ in the realm. Use ingress rate limiting for request floods.
 ## Known limitations
 
 - Rate limits and upload concurrency are per instance and in memory.
-- Upload inspection is structural only; there is no malware scanning or transcoding.
+- Malware scanning does not catch zero-day parser exploits in PDFBox or pdf.js; there is no
+  transcoding or sandboxed rendering. Thumbnail rendering has a timeout, but a hostile PDF may keep a
+  render thread busy afterwards.
+- Signed file links can be shared until they expire (10 minutes), and uploads are unavailable while
+  the scanner is down.
 - No per-user or global storage quota yet. Disk is protected only by the headroom check.
 - The least-privilege database role and versioned migrations are still to do (section 7).

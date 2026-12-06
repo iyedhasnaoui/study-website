@@ -156,7 +156,7 @@ class ForumPostControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.content").value(""))
                 .andExpect(jsonPath("$.attachments[0].type").value("AUDIO"))
-                .andExpect(jsonPath("$.attachments[0].contentUrl").value("/api/forum/attachments/21/content"));
+                .andExpect(jsonPath("$.attachments[0].contentUrl").doesNotExist());
     }
 
     @Test

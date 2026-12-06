@@ -11,7 +11,6 @@ public record ForumAttachmentResponseDto(
         String mimeType,
         ForumAttachmentType type,
         Long sizeBytes,
-        String contentUrl,
         LocalDateTime createdAt
 ) {
     public static ForumAttachmentResponseDto from(ForumAttachment attachment) {
@@ -21,7 +20,6 @@ public record ForumAttachmentResponseDto(
                 attachment.getMimeType(),
                 attachment.getType(),
                 attachment.getSizeBytes(),
-                "/api/forum/attachments/" + attachment.getId() + "/content",
                 attachment.getCreatedAt()
         );
     }

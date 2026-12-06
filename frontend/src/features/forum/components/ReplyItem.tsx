@@ -180,7 +180,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
               <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-zinc-300">{reply.content}</p>
             ) : null}
 
-            <AttachmentGallery attachments={reply.attachments} compact />
+            <AttachmentGallery attachments={reply.attachments} postId={reply.postId} compact />
 
             {error ? (
               <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">

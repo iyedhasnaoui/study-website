@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import './App.css'
 import { useAuth } from './auth/AuthContext'
@@ -6,12 +6,14 @@ import { Navbar } from './components/Navbar'
 import { CreatePostPage } from './features/forum/CreatePostPage'
 import { ForumFeedPage } from './features/forum/ForumFeedPage'
 import { ForumPostPage } from './features/forum/ForumPostPage'
-import { getForumHash, getForumRouteFromHash, getPostIdFromHash, type ForumRoute } from './features/forum/forumRoutes'
+import { getAttachmentIdFromHash, getForumHash, getForumRouteFromHash, getPostIdFromHash, type ForumRoute } from './features/forum/forumRoutes'
 import { RoadmapPage } from './features/roadmap/RoadmapPage'
 import { ZitounaPage } from './features/zitouna/ZitounaPage'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
 import { AdminUsersPage } from './features/admin/AdminUsersPage'
+
+const AttachmentViewerPage = lazy(() => import('./features/forum/AttachmentViewerPage'))
 
 export type AppSection = 'home' | 'zitouna' | 'forum' | 'roadmaps' | 'about' | 'admin'
 
@@ -326,6 +328,14 @@ function App() {
             navigateZitounaToTab('forum')
           }}
         />
+      ) : forumRoute === 'attachment' && forumPostId && getAttachmentIdFromHash(hash) !== null ? (
+        <Suspense fallback={<main className="section-shell mt-8"><p className="empty-state">Loading viewer…</p></main>}>
+          <AttachmentViewerPage
+            postId={forumPostId}
+            attachmentId={getAttachmentIdFromHash(hash)!}
+            onBack={() => navigateForum('post', forumPostId)}
+          />
+        </Suspense>
       ) : forumRoute === 'post' && forumPostId ? (
         <ForumPostPage
           postId={forumPostId}

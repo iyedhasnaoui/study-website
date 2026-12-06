@@ -104,7 +104,7 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
 
                   <PostContent key={`${post.id}:${post.content}`} content={post.content} />
 
-                  <AttachmentGallery attachments={post.attachments} />
+                  <AttachmentGallery attachments={post.attachments} postId={post.id} />
 
                   <div className="flex flex-wrap items-center gap-2">
                     {post.tags.length > 0 ? (
