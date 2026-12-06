@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} fr
 import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
-import {ClampedText} from './components/ClampedText'
+import {MaterialCard} from './components/MaterialCard'
 import {ContentSearchBar} from './components/ContentSearchBar'
 import {formatShortDate} from '../../lib/formatDate'
 import {useContentFilters, type ContentFilters} from './hooks/useContentFilters'
@@ -938,56 +938,7 @@ function MaterialsPanel({
                 {loading ? <p className="empty-state">Loading materials…</p> : null}
                 <div className="material-grid">
                     {materials.map((material) => (
-                        <article key={material.id}>
-                            <span className="material-type">{material.type}</span>
-                            <h3>{material.title}</h3>
-                            <ClampedText text={material.description || 'Shared learning material'} />
-                            {(() => {
-                                const fields = ([
-                                    ['Grade', material.gradeNote],
-                                    ['Solution approach', material.solutionApproach],
-                                    ['Method used', material.methodUsed],
-                                    ['Roadmap followed', material.roadmapFollowed],
-                                ] as const).filter(([, value]) => value?.trim())
-                                return fields.length > 0 ? (
-                                    <dl className="material-meta">
-                                        {fields.map(([label, value]) => <div key={label} className={label === 'Grade' ? 'flex items-baseline gap-2' : undefined}><dt>{label}</dt><dd>{value}</dd></div>)}
-                                    </dl>
-                                ) : null
-                            })()}
-                            <div className="tag-row">{material.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
-                            <div className="mt-auto flex flex-col items-start gap-2 pt-4">
-                            {material.authorUsername ? (
-                                <small className="text-slate-500 dark:text-zinc-400">{material.authorUsername}</small>
-                            ) : null}
-                            <div className="flex min-h-6 items-center">
-                            {material.moderationStatus === 'PENDING' ? (
-                                <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                                    Awaiting admin approval
-                                </span>
-                            ) : material.moderationStatus === 'NEEDS_FIXING' ? (
-                                <span className="inline-flex items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900/40 dark:text-orange-300">
-                                    Needs fixing{material.moderationNote ? ` — ${material.moderationNote}` : ''}
-                                </span>
-                            ) : material.moderationStatus === 'REJECTED' ? (
-                                <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
-                                    Rejected{material.moderationNote ? ` — ${material.moderationNote}` : ''}
-                                </span>
-                            ) : (
-                                <a href={resolveApiUrl(material.contentUrl)} target="_blank" rel="noreferrer">Open material →</a>
-                            )}
-                            </div>
-                            {isAdmin ? (
-                                <button
-                                    type="button"
-                                    className="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
-                                    onClick={() => handleDelete(material.id)}
-                                >
-                                    Delete
-                                </button>
-                            ) : null}
-                            </div>
-                        </article>
+                        <MaterialCard key={material.id} material={material} isAdmin={isAdmin} onDelete={handleDelete} />
                     ))}
                 </div>
                 {!loading && materials.length === 0 ?

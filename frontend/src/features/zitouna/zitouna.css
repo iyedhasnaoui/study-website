@@ -84,7 +84,7 @@
 .file-field { padding: 14px; border: 1px dashed rgba(195,149,56,.55); border-radius: 15px; }
 .form-error { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: .75rem; }
 .material-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 15px; }
-.material-grid article { padding: 23px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); box-shadow: 0 15px 40px rgba(6,25,54,.055); }
+.material-grid article:not(.material-card) { padding: 23px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); box-shadow: 0 15px 40px rgba(6,25,54,.055); }
 .material-type { align-self: flex-start; padding: 5px 8px; border-radius: 8px; background: var(--navy-900); color: var(--gold-400); font-size: .62rem; font-weight: 900; }
 .material-grid h3 { margin: 8px 0 9px; color: var(--navy-900); font: 400 1.35rem Georgia,serif; }
 .material-grid p { margin: 0; flex: 1; color: var(--muted); font-size: .78rem; line-height: 1.6; }
@@ -166,7 +166,7 @@
 .dark .material-form { border-color: rgba(195,149,56,.2); }
 .dark .material-form input,.dark .material-form textarea { border-color: rgba(255,255,255,.12); background: #06152f; color: white; }
 .dark .file-field { border-color: rgba(195,149,56,.3); }
-.dark .material-grid article { border-color: rgba(221,181,91,.16); }
+.dark .material-grid article:not(.material-card) { border-color: rgba(221,181,91,.16); }
 .dark .material-type { background: var(--navy-800); color: var(--gold-400); }
 .dark .material-grid p { color: #94a3b8; }
 .dark .material-grid a,.dark .material-grid small { color: var(--gold-400); }
@@ -182,3 +182,37 @@
 .dark .admin-tools button { background: var(--gold-500); color: var(--navy-950); }
 
 @media (max-width: 640px) { .zitouna-page { padding-top: 34px; } .zitouna-hero { min-height: 370px; padding: 36px 25px; align-items: flex-start; flex-direction: column; } .zitouna-hero__mark { width: 92px; height: 92px; border-radius: 28px; } .zitouna-tabs { border-radius: 18px; } .zitouna-global-filters { padding: 18px; } .zitouna-global-filters__heading { align-items: flex-start; } .tag-filter-fields { grid-template-columns: 1fr; gap: 12px; } .area-toolbar,.materials-heading { align-items: stretch; flex-direction: column; } .post-button { width: 100%; } .material-form { grid-template-columns: 1fr; } .material-form__wide { grid-column: auto; } .material-grid { grid-template-columns: 1fr; } }
+
+/* Learning materials card */
+.material-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); box-shadow: 0 15px 40px rgba(6,25,54,.055); transition: transform .2s ease, box-shadow .2s ease; }
+.material-card:hover,.material-card:focus-within { transform: translateY(-4px); }
+.material-card__thumb { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--navy-800); }
+.material-card[data-type="AUDIO"] .material-card__thumb { background: var(--gold-500); }
+.material-card[data-type="VIDEO"] .material-card__thumb { background: var(--navy-700); }
+.material-card__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gold-400); font-size: 3rem; }
+.material-card[data-type="AUDIO"] .material-card__placeholder { color: var(--navy-950); }
+.material-card__badge { position: absolute; top: 10px; left: 10px; }
+.material-card__body { flex: 1; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 8px; }
+.material-grid .material-card__title { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 1.2rem; line-height: 1.3; }
+.material-card__link { color: inherit; text-decoration: none; font: inherit; }
+.material-card__link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.material-card__link:focus-visible { outline: none; }
+.material-card:has(.material-card__link:focus-visible) { outline: 2px solid var(--gold-500); outline-offset: 2px; }
+.material-card__byline { color: var(--muted); font-weight: 600; }
+.material-card__footer { margin-top: auto; padding-top: 4px; display: grid; gap: 8px; }
+.material-card__tags { margin-top: 0; flex-wrap: nowrap; overflow: hidden; }
+.material-card__tags span { position: relative; z-index: 2; flex: 0 0 auto; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.material-card__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.material-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--navy-900); font-size: .68rem; font-weight: 750; }
+.card-menu { position: absolute; top: 8px; right: 8px; z-index: 3; }
+.card-menu__toggle { width: 32px; height: 28px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--navy-900); font-size: .6rem; letter-spacing: .1em; cursor: pointer; }
+.card-menu__panel { position: absolute; right: 0; margin-top: 4px; min-width: 120px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 10px 30px rgba(6,25,54,.12); }
+.card-menu__item { width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: .75rem; font-weight: 750; cursor: pointer; }
+.card-menu__item--danger { color: #e11d48; }
+.card-menu__item:hover { background: rgba(195,149,56,.12); }
+.dark .material-card { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
+.dark .material-card__thumb,.dark .material-chip,.dark .card-menu__toggle,.dark .card-menu__panel { border-color: rgba(221,181,91,.16); }
+.dark .material-card__byline { color: #94a3b8; }
+.dark .material-chip,.dark .card-menu__toggle { color: #f7f1e2; }
+.dark .card-menu__toggle,.dark .card-menu__panel { background: var(--navy-900); }
+@media (prefers-reduced-motion: reduce) { .material-card { transition: none; } .material-card:hover,.material-card:focus-within { transform: none; } }

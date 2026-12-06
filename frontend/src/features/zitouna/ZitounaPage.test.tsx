@@ -248,7 +248,7 @@ it('paginates learning materials from page 1 with a single set of controls', asy
     await waitFor(() => expect(apiMocks.getLearningMaterials).toHaveBeenLastCalledWith(expect.objectContaining({page: 2})))
 })
 
-it('shows optional learning material fields only when they have a value', async () => {
+it('shows optional fields as compact chips only when they have a value', async () => {
     window.history.replaceState(null, '', '/#zitouna/materials')
     apiMocks.getLearningMaterials.mockResolvedValue([
         material({id: 1, title: 'Full', gradeNote: '1.7', solutionApproach: 'Induction', methodUsed: 'Flashcards', roadmapFollowed: 'Math basics'}),
@@ -257,9 +257,32 @@ it('shows optional learning material fields only when they have a value', async 
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
 
     await screen.findByText('Full')
-    for (const text of ['1.7', 'Induction', 'Flashcards', 'Math basics']) expect(screen.getByText(text)).toBeInTheDocument()
-    expect(screen.getAllByText('Grade')).toHaveLength(1)
-    expect(screen.getAllByText('Method used')).toHaveLength(1)
+    expect(screen.getByText('★ 1.7')).toBeInTheDocument()
+    expect(screen.getByLabelText('Method used: Flashcards')).toBeInTheDocument()
+    expect(screen.getByLabelText('Roadmap followed: Math basics')).toBeInTheDocument()
+    expect(screen.getAllByLabelText(/^Grade:/)).toHaveLength(1)
+})
+
+it('shows at most three tags with a +N overflow and keeps the card link keyboard reachable', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials')
+    const tags = [1, 2, 3, 4, 5].map((id) => ({id, name: `t${id}`}))
+    apiMocks.getLearningMaterials.mockResolvedValue([material({tags})])
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    const link = await screen.findByRole('link', {name: 'Calculus notes'})
+    expect(link).toHaveAttribute('href', expect.stringContaining('/api/learning-materials/1/content'))
+    expect(screen.getByText('#t3')).toBeInTheDocument()
+    expect(screen.queryByText('#t4')).not.toBeInTheDocument()
+    expect(screen.getByText('+2')).toBeInTheDocument()
+})
+
+it('does not link pending materials', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials')
+    apiMocks.getLearningMaterials.mockResolvedValue([material({moderationStatus: 'PENDING'})])
+    render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    await screen.findByText('Awaiting admin approval')
+    expect(screen.queryByRole('link', {name: 'Calculus notes'})).not.toBeInTheDocument()
 })
 
 it.each([
