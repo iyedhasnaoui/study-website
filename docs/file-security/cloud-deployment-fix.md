@@ -26,6 +26,7 @@ browser sends Keycloak's cookies (relevant when Keycloak is on a different hostn
 | `FileUrlSigner.java` | startup warning when `app.files.base-url` points at a loopback address |
 | `.env.example` | lists the file-serving, ClamAV, thumbnail and `KC_HOSTNAME` variables |
 | `application.properties` | imports the root `.env`, so the backend and docker compose share one file; `APP_UPLOAD_THUMBNAIL_DIRECTORY` is now referenced |
+| `frontend/vite.config.ts` | `envDir: '..'`; `.env.development` moved to the root and the frontend template merged into `.env.example` |
 | `docker-compose.yml` | passes `KC_HOSTNAME` to Keycloak only when it is set |
 
 No change was needed for the `/files/**` security rules or CORS: `CORS_ALLOWED_ORIGINS` also covers the file
@@ -44,8 +45,9 @@ instance.
 
 | Used by | Where the values go | Read when |
 | --- | --- | --- |
-| docker compose **and** the Spring Boot backend | one `.env` in the repository root, next to `docker-compose.yml` | `docker compose up`, backend start |
-| Frontend | `frontend/.env.production.local` | `npm run build` (baked into the bundle) |
+| docker compose, the Spring Boot backend and the frontend build | one `.env` in the repository root | `docker compose up`, backend start, `npm run build` |
+
+Vite reads the root through `envDir` in `frontend/vite.config.ts`; only `VITE_*` variables reach the browser.
 
 The backend imports the file through `spring.config.import` in `application.properties`. It looks for `.env` in
 its **working directory**. If it is started elsewhere, set `APP_ENV_FILE=/absolute/path/.env` as a real
@@ -111,16 +113,14 @@ replace `localhost` with the service names.
 
 ### Frontend build
 
-`frontend/.env.production.local`:
+Add to the same `.env` (values are baked into the bundle, so rebuild after changing them):
 
 ```dotenv
 VITE_API_BASE_URL=https://152-67-66-214.sslip.io
 VITE_KEYCLOAK_URL=<keycloak-url>
-VITE_KEYCLOAK_REALM=iac
-VITE_KEYCLOAK_CLIENT_ID=iac-frontend
 ```
 
-Then `npm run build` and deploy `frontend/dist`.
+Then `npm run build` in `frontend/` and deploy `frontend/dist`.
 
 ## Reverse proxy
 

@@ -69,7 +69,7 @@ All environment-specific values are read from environment variables. Every varia
 
 ### Frontend (Vite, build-time)
 
-Vite inlines these when building, so rebuild after changing them. See `frontend/.env.example`; `frontend/.env.development` holds the local values.
+Vite inlines these when building, so rebuild after changing them. They are read from the env files in the repository root: see `.env.example`; `.env.development` holds the local values.
 
 | Variable | Purpose | Local default | Test deployment |
 | --- | --- | --- | --- |

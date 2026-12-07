@@ -1,5 +1,5 @@
 /**
- * Central runtime configuration. Every value comes from a Vite env var (see .env.example) and
+ * Central runtime configuration. Every value comes from a Vite env var (see .env.example in the repository root) and
  * falls back to the local-development default, so nothing needs to be set locally.
  */
 const read = (value: string | undefined, fallback: string): string => value?.trim() || fallback
