@@ -27,7 +27,7 @@ const apiMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./api', () => ({...apiMocks, TAGS_UPDATED_EVENT: 'zitouna-tags-updated'}))
-const authState = vi.hoisted(() => ({session: null as unknown, isAdmin: false}))
+const authState = vi.hoisted(() => ({session: null as unknown, isAdmin: false, isReady: true, isAuthenticated: true}))
 vi.mock('../../auth/AuthContext', () => ({useAuth: () => authState}))
 vi.mock('../forum/components/PostFeed', () => ({
     PostFeed: ({reloadKey, query, tagIds, page, onTotalPages}: {reloadKey?: number; query?: string; tagIds?: number[]; page?: number; onTotalPages?: (totalPages: number) => void}) => (
@@ -396,8 +396,8 @@ it('opens the viewer route with a hardened pdf.js and the labeled details', asyn
     await screen.findByTestId('pdf-document')
     expect(get).toHaveBeenCalledWith('/api/learning-materials/7/file-access')
     expect(viewerProps.document).toMatchObject({file: 'http://files.test/files/material/7?d=inline&exp=1&sig=a', options: {enableXfa: false}, suspense: false})
-    expect(viewerProps.page).toMatchObject({suspense: false, renderAnnotationLayer: false, renderTextLayer: false, renderForms: false})
     await waitFor(() => expect(screen.getAllByTestId('pdf-page')).toHaveLength(3))
+    expect(viewerProps.page).toMatchObject({suspense: false, renderAnnotationLayer: false, renderTextLayer: false, renderForms: false})
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}))
     expect(screen.getByText('125%')).toBeInTheDocument()

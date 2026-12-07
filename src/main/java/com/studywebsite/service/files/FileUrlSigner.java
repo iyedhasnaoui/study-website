@@ -46,6 +46,14 @@ public class FileUrlSigner {
         }
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.ttl = ttl;
+        if (isLoopback(this.baseUrl)) {
+            log.warn("app.files.base-url is {}: file links only work on this machine. On a server set APP_FILES_BASE_URL, "
+                    + "APP_FILES_HOST and APP_FILES_SIGNING_KEY.", this.baseUrl);
+        }
+    }
+
+    private static boolean isLoopback(String url) {
+        return url.matches("(?i)https?://(localhost|127\\.[0-9.]+|\\[::1])(:\\d+)?(/.*)?");
     }
 
     public Instant expiryFromNow() {

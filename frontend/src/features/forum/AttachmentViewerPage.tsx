@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { useAuth } from '../../auth/AuthContext'
 import DocumentViewer from '../../components/viewer/DocumentViewer'
 import { getApiErrorMessage } from '../../lib/apiClient'
 import { formatShortDate } from '../../lib/formatDate'
@@ -16,8 +17,11 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
   const [post, setPost] = useState<ForumPostResponseDto | null>(null)
   const [attachment, setAttachment] = useState<ForumAttachmentResponseDto | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { isReady, isAuthenticated } = useAuth()
 
   useEffect(() => {
+    // Unapproved posts are only visible with a token, so wait until sign-in has been restored.
+    if (!isReady) return
     let cancelled = false
     setPost(null)
     setAttachment(null)
@@ -41,7 +45,7 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
     }
     void load()
     return () => { cancelled = true }
-  }, [postId, attachmentId])
+  }, [postId, attachmentId, isReady, isAuthenticated])
 
   const isPdf = attachment?.type === 'PDF'
   const { access, error: accessError } = useFileAccess(isPdf ? `/api/forum/attachments/${attachmentId}/file-access` : null)

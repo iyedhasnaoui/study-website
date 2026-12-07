@@ -39,6 +39,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_ADMIN_USER:-admin}'
       KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_ADMIN_PASSWORD:-admin}'
       KC_PROXY_HEADERS: '${KC_PROXY_HEADERS:-xforwarded}'
+      # Passed through only when set (public Keycloak URL on a server).
+      KC_HOSTNAME:
       KC_HEALTH_ENABLED: 'true'
       # Seeds the application's own ADMIN account on first import.
       IAC_ADMIN_USERNAME: '${IAC_ADMIN_USERNAME:-iac-admin}'

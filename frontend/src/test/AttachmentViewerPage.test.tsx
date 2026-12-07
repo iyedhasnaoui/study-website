@@ -13,6 +13,7 @@ vi.mock('react-pdf', () => ({
   Page: () => null,
 }))
 
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ isReady: true, isAuthenticated: true }) }))
 afterEach(() => vi.restoreAllMocks())
 
 const attachment = { id: 5, filename: 'notes.pdf', mimeType: 'application/pdf', type: 'PDF', sizeBytes: 2048, createdAt: null }

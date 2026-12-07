@@ -18,9 +18,10 @@ covers the Keycloak-based architecture; nothing here applies to the removed sess
 ## 1. Secrets and configuration
 
 Every setting has a local-development default, so nothing is required to run locally. Copy
-[`.env.example`](../.env.example) to `.env` (git-ignored) for docker compose, and export backend
-variables into the backend process: **Spring does not read `.env`**. Leave unused variables unset —
-for Spring, an empty value overrides the default with an empty string.
+[`.env.example`](../.env.example) to `.env` (git-ignored): docker compose and the backend both read it
+(the backend from its working directory, or from `APP_ENV_FILE`). Real environment variables override
+it. Use plain `KEY=value` lines without quotes, and leave unused variables unset — for Spring, an empty
+value overrides the default with an empty string.
 
 Before any shared or production deployment, replace every default secret:
 

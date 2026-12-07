@@ -5,6 +5,7 @@ import { apiClient } from '../lib/apiClient'
 import { AttachmentGallery } from '../features/forum/components/AttachmentGallery'
 import { getAttachmentIdFromHash, getForumAttachmentHash, getForumRouteFromHash, getPostIdFromHash } from '../features/forum/forumRoutes'
 
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ isReady: true, isAuthenticated: true }) }))
 afterEach(() => vi.restoreAllMocks())
 
 const base = { mimeType: 'x', sizeBytes: 2048, createdAt: null }

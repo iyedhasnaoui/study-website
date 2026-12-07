@@ -76,6 +76,18 @@ database, which takes a few minutes; uploads are refused until it is ready.
 | `app.clamav.host` / `.port` / `.timeout` | `APP_CLAMAV_HOST` / `_PORT` / `_TIMEOUT` | `localhost` / `3310` / `60s` | clamd endpoint and read timeout |
 | `app.upload.thumbnail-directory` | `APP_UPLOAD_THUMBNAIL_DIRECTORY` | `uploads/thumbnails` | persistent, backed up with the other upload folders |
 
+## Behind a reverse proxy
+
+- `server.forward-headers-strategy` is `native` (override with `SERVER_FORWARD_HEADERS_STRATEGY`): scheme and
+  host come from `X-Forwarded-Proto`/`-Host`, trusted only from loopback or private addresses. The file-host
+  check therefore sees the public host name.
+- A loopback `app.files.base-url` logs a startup warning; on a server it means `APP_FILES_BASE_URL` is unset.
+- The browser requests a signed link only after sign-in has been restored (`useFileAccess`); anonymous
+  visitors get the sign-in message without a request.
+
+Server setup, including the environment files, is described in
+[cloud-deployment-fix.md](cloud-deployment-fix.md).
+
 ## Outside the code
 
 - DNS and TLS for the files host (for example `files.<domain>`), routed to the same backend.

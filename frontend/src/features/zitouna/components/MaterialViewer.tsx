@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react'
+import {useAuth} from '../../../auth/AuthContext'
 import {getApiErrorMessage} from '../../../lib/apiClient'
 import {useFileAccess} from '../../../lib/useFileAccess'
 import {formatShortDate} from '../../../lib/formatDate'
@@ -10,8 +11,11 @@ import type {LearningMaterial} from '../types'
 export default function MaterialViewer({id, onBack}: {id: number, onBack: () => void}) {
     const [material, setMaterial] = useState<LearningMaterial | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const {isReady, isAuthenticated} = useAuth()
 
     useEffect(() => {
+        // Unapproved materials are only visible with a token, so wait until sign-in has been restored.
+        if (!isReady) return
         let cancelled = false
         setMaterial(null)
         setError(null)
@@ -19,7 +23,7 @@ export default function MaterialViewer({id, onBack}: {id: number, onBack: () => 
             .then((result) => { if (!cancelled) setMaterial(result) })
             .catch((reason) => { if (!cancelled) setError(getApiErrorMessage(reason, 'This material could not be found.')) })
         return () => { cancelled = true }
-    }, [id])
+    }, [id, isReady, isAuthenticated])
 
     const isPdf = material?.type === 'PDF'
 
