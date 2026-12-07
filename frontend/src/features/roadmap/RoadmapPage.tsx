@@ -49,7 +49,7 @@ export function RoadmapPage({ onBackToFeed, sharedFilters, page, size, onTotalPa
 
   const handleBackToFeed = onBackToFeed ?? (() => navigate({ name: 'feed' }))
 
-  if (route.name === 'detail' || route.name === 'node') {
+  if (route.name === 'detail' || route.name === 'node' || route.name === 'edit') {
     const roadmapId = route.roadmapId
 
     return (
@@ -57,6 +57,7 @@ export function RoadmapPage({ onBackToFeed, sharedFilters, page, size, onTotalPa
         key={roadmapId}
         roadmapId={roadmapId}
         focusNodeId={route.name === 'node' ? route.nodeId : null}
+        isEditing={route.name === 'edit'}
         onBackToFeed={handleBackToFeed}
       />
     )
@@ -76,7 +77,7 @@ export function RoadmapPage({ onBackToFeed, sharedFilters, page, size, onTotalPa
         </div>
         {canContribute ? (
           <CreateRoadmapForm
-            onCreated={(roadmapId) => navigate({ name: 'detail', roadmapId })}
+            onCreated={(roadmapId) => navigate({ name: 'edit', roadmapId })}
           />
         ) : (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 dark:border-amber-900/50 dark:bg-amber-950/20">

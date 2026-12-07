@@ -4,8 +4,6 @@ import {
   BackgroundVariant,
   ConnectionMode,
   Controls,
-  MarkerType,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -15,7 +13,6 @@ import {
   useReactFlow,
   type Connection,
   type Edge,
-  type Node,
   type NodeChange,
   type OnBeforeDelete,
 } from '@xyflow/react'
@@ -28,52 +25,20 @@ import {
 } from '../api/roadmapApi'
 import { checkGraph, exclusiveBranchSize, MAX_NODES, MIN_NODES } from '../graphRules'
 import type { RoadmapGraphResponseDto, RoadmapGraphSaveDto, RoadmapNodeType } from '../types'
-import { NODE_TYPE_LABELS, RoadmapFlowNode, type RoadmapFlowNodeData } from './RoadmapFlowNode'
-import { RoadmapFloatingEdge } from './RoadmapFloatingEdge'
+import {
+  EDGE_DEFAULTS,
+  edgeId,
+  edgeTypes,
+  nodeId,
+  nodeTypes,
+  toFlowEdges,
+  toFlowNodes,
+  type FlowNode,
+} from './flowGraph'
+import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { RoadmapNodeInspector } from './RoadmapNodeInspector'
 
 import '@xyflow/react/dist/style.css'
-
-type FlowNode = Node<RoadmapFlowNodeData>
-
-const nodeTypes = { roadmapNode: RoadmapFlowNode }
-const edgeTypes = { floating: RoadmapFloatingEdge }
-
-const EDGE_DEFAULTS = {
-  type: 'floating',
-  sourceHandle: 'right',
-  targetHandle: 'left',
-  markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: '#64748b' },
-} as const
-
-const nodeId = (dbId: number) => `n${dbId}`
-const edgeId = (source: string, target: string) => `${source}->${target}`
-
-function toFlowNodes(graph: RoadmapGraphResponseDto): FlowNode[] {
-  return graph.nodes.map((node) => ({
-    id: nodeId(node.id),
-    type: 'roadmapNode',
-    position: { x: node.positionX, y: node.positionY },
-    data: {
-      dbId: node.id,
-      title: node.title,
-      description: node.description,
-      content: node.content,
-      nodeType: node.nodeType,
-      gate: node.gate,
-      linkedRoadmapId: node.linkedRoadmapId,
-    },
-  }))
-}
-
-function toFlowEdges(graph: RoadmapGraphResponseDto): Edge[] {
-  return graph.edges.map((edge) => ({
-    ...EDGE_DEFAULTS,
-    id: edgeId(nodeId(edge.sourceNodeId), nodeId(edge.targetNodeId)),
-    source: nodeId(edge.sourceNodeId),
-    target: nodeId(edge.targetNodeId),
-  }))
-}
 
 interface RoadmapGraphEditorProps {
   roadmapId: number
@@ -324,7 +289,9 @@ function GraphCanvas({
 
     try {
       const extracted = await extractRoadmapNode(roadmapId, selectedNode.data.dbId)
-      applyGraph(await getRoadmapGraph(roadmapId))
+      const next = await getRoadmapGraph(roadmapId)
+      applyGraph(next)
+      onSave?.(next)
       setSelectedId(null)
       setNotice(`"${extracted.title}" is now its own roadmap.`)
     } catch (splitError) {
@@ -332,13 +299,13 @@ function GraphCanvas({
     } finally {
       setIsExtracting(false)
     }
-  }, [applyGraph, roadmapId, selectedNode])
+  }, [applyGraph, onSave, roadmapId, selectedNode])
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div
         ref={canvasRef}
-        className="h-[640px] w-full overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
+        className="roadmap-board h-[640px] w-full overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
       >
         <ReactFlow<FlowNode>
           nodes={nodes}
@@ -364,12 +331,10 @@ function GraphCanvas({
           deleteKeyCode={['Delete', 'Backspace']}
           minZoom={0.2}
           maxZoom={2.5}
-          colorMode="system"
           proOptions={{ hideAttribution: false }}
         >
           <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
           <Controls showInteractive={false} />
-          <MiniMap pannable zoomable className="hidden! sm:block!" />
 
           {canEdit ? (
             <Panel

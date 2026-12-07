@@ -1,0 +1,47 @@
+/* Roadmap nodes, shared by every board. Dark values are the ones listed in STYLE.md. */
+.roadmap-node--root { border-color: var(--navy-900); background: var(--navy-900); color: var(--paper); }
+.roadmap-node--primary { border-color: var(--gold-500); background: var(--gold-400); color: var(--navy-950); }
+.roadmap-node--secondary { border-color: var(--line); background: var(--cream); color: var(--ink); }
+.roadmap-node--optional { border-style: dashed; border-color: var(--muted); background: var(--paper); color: var(--ink); }
+.roadmap-node--note { border-color: transparent; background: transparent; color: var(--muted); }
+.roadmap-node.is-selected { outline: 2px solid var(--navy-900); outline-offset: 2px; }
+
+.roadmap-pill { border: 1px solid var(--gold-400); border-radius: 999px; background: var(--navy-900); color: var(--paper); }
+
+.roadmap-node .react-flow__handle { border: 2px solid var(--paper); background: var(--navy-900); }
+
+.dark .roadmap-node--root { border-color: var(--gold-400); }
+.dark .roadmap-node--secondary { border-color: rgba(221,181,91,.16); background: var(--navy-800); color: #f7f1e2; }
+.dark .roadmap-node--optional { border-color: #aebbd0; background: var(--navy-950); color: #f7f1e2; }
+.dark .roadmap-node--note { color: #aebbd0; }
+.dark .roadmap-node.is-selected { outline-color: var(--gold-400); }
+.dark .roadmap-node .react-flow__handle { border-color: var(--navy-950); background: var(--gold-400); }
+
+/* Cards, text and links around the boards. */
+.roadmap-card { border: 1px solid var(--line); border-radius: 28px; background: var(--paper); box-shadow: 0 20px 50px rgba(6,25,54,.07); }
+.roadmap-panel__title { margin: 0; font: 400 2rem/1.2 Georgia, "Times New Roman", serif; }
+.roadmap-muted { color: var(--muted); }
+.roadmap-link { padding: 0; border: 0; background: transparent; color: var(--navy-900); font-size: .78rem; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+.dark .roadmap-card { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
+.dark .roadmap-muted { color: #aebbd0; }
+.dark .roadmap-link { color: #f7f1e2; }
+
+/* Boards: paper with a faint dot grid. */
+.roadmap-board .react-flow {
+  --xy-background-color: var(--paper);
+  --xy-background-pattern-color: var(--line);
+}
+/* The read-only board has no connection dots. */
+.roadmap-preview .react-flow__node { cursor: pointer; }
+.roadmap-preview .react-flow__handle { opacity: 0; pointer-events: none; }
+.dark .roadmap-board .react-flow {
+  --xy-background-color: rgba(8,25,52,.92);
+  --xy-background-pattern-color: rgba(221,181,91,.16);
+  --xy-controls-button-background-color: var(--navy-900);
+  --xy-controls-button-background-color-hover: var(--navy-800);
+  --xy-controls-button-color: #f7f1e2;
+  --xy-controls-button-color-hover: #f7f1e2;
+  --xy-controls-button-border-color: rgba(221,181,91,.16);
+  --xy-attribution-background-color: transparent;
+}

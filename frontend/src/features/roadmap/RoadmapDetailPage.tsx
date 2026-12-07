@@ -3,12 +3,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
+import { RoadmapPreview } from './components/RoadmapPreview'
+import { getRoadmapHash } from './roadmapRoutes'
 import type { RoadmapGraphResponseDto } from './types'
 import { formatDateTime } from './utils'
+
+import './roadmap.css'
+
+const UNSAVED_MESSAGE = 'You have unsaved changes. Leave this roadmap anyway?'
 
 interface RoadmapDetailPageProps {
   roadmapId: number
   focusNodeId?: number | null
+  /** The edit route; ignored for anyone who cannot edit. */
+  isEditing?: boolean
   onBackToFeed: () => void
 }
 
@@ -53,6 +61,7 @@ function ModerationNotice({
 export function RoadmapDetailPage({
   roadmapId,
   focusNodeId,
+  isEditing = false,
   onBackToFeed,
 }: RoadmapDetailPageProps) {
   const { session, isAdmin } = useAuth()
@@ -85,10 +94,18 @@ export function RoadmapDetailPage({
     }
   }, [roadmapId])
 
+  // Only a mounted editor can hold unsaved changes.
+  const hasUnsavedChanges = isEditing && isDirty
+
   const leaveToFeed = useCallback(() => {
-    if (isDirty && !window.confirm('You have unsaved changes. Leave this roadmap anyway?')) return
+    if (hasUnsavedChanges && !window.confirm(UNSAVED_MESSAGE)) return
     onBackToFeed()
-  }, [isDirty, onBackToFeed])
+  }, [hasUnsavedChanges, onBackToFeed])
+
+  const leaveToPreview = useCallback(() => {
+    if (hasUnsavedChanges && !window.confirm(UNSAVED_MESSAGE)) return
+    window.location.hash = getRoadmapHash({ name: 'detail', roadmapId })
+  }, [hasUnsavedChanges, roadmapId])
 
   const handleDelete = useCallback(async () => {
     if (!window.confirm('Are you sure you want to delete this roadmap? This action cannot be undone.')) return
@@ -130,6 +147,7 @@ export function RoadmapDetailPage({
   }
 
   const canEdit = Boolean(session && session.user.id === graph.authorId && graph.moderationStatus !== 'REJECTED')
+  const showEditor = isEditing && canEdit
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -148,13 +166,28 @@ export function RoadmapDetailPage({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={leaveToFeed}
-            className="inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
-          >
-            Back to roadmaps
-          </button>
+          <div className="flex shrink-0 items-center gap-4">
+            <button
+              type="button"
+              onClick={leaveToFeed}
+              className="inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
+            >
+              Back to roadmaps
+            </button>
+            {showEditor ? (
+              <button type="button" onClick={leaveToPreview} className="roadmap-link">
+                View
+              </button>
+            ) : canEdit ? (
+              <button
+                type="button"
+                onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
+                className="button button--gold"
+              >
+                Edit
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <dl className="mt-5 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
@@ -190,14 +223,18 @@ export function RoadmapDetailPage({
         )}
       </section>
 
-      <RoadmapGraphEditor
-        roadmapId={roadmapId}
-        graph={graph}
-        canEdit={canEdit}
-        focusNodeId={focusNodeId}
-        onDirtyChange={setIsDirty}
-        onSave={setGraph}
-      />
+      {showEditor ? (
+        <RoadmapGraphEditor
+          roadmapId={roadmapId}
+          graph={graph}
+          canEdit={canEdit}
+          focusNodeId={focusNodeId}
+          onDirtyChange={setIsDirty}
+          onSave={setGraph}
+        />
+      ) : (
+        <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />
+      )}
     </main>
   )
 }

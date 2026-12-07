@@ -78,7 +78,14 @@ export function RoadmapFloatingEdge({ id, source, target, markerEnd, style, sele
       markerEnd={markerEnd}
       style={{
         strokeWidth: selected ? 3 : 2,
-        stroke: selected ? '#0284c7' : '#94a3b8',
+        stroke: selected ? 'var(--gold-600)' : 'var(--muted)',
+        // Solid along the core path, dotted wherever a branch leaves it.
+        strokeDasharray: [sourceNode, targetNode].every((node) =>
+          ['ROOT', 'PRIMARY'].includes(node.data.nodeType as string),
+        )
+          ? undefined
+          : '2 6',
+        strokeLinecap: 'round',
         ...style,
       }}
     />

@@ -18,6 +18,10 @@ vi.mock('../features/roadmap/components/RoadmapGraphEditor', () => ({
   RoadmapGraphEditor: () => <div data-testid="roadmap-graph-editor" />,
 }))
 
+vi.mock('../features/roadmap/components/RoadmapPreview', () => ({
+  RoadmapPreview: () => <div data-testid="roadmap-preview" />,
+}))
+
 const graph: RoadmapGraphResponseDto = {
   roadmapId: 42,
   title: 'Linear Algebra Roadmap',
@@ -51,7 +55,43 @@ it('renders the roadmap after the loading state completes', async () => {
 
   expect(screen.getByRole('heading', { name: graph.title })).toBeVisible()
   expect(screen.getByText('Algebra')).toBeVisible()
-  expect(screen.getByTestId('roadmap-graph-editor')).toBeVisible()
+  expect(screen.getByTestId('roadmap-preview')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+})
+
+const signInAsAuthor = () =>
+  vi.mocked(useAuth).mockReturnValue(
+    { session: { user: { id: 7 } }, isAdmin: false } as ReturnType<typeof useAuth>,
+  )
+
+it('shows the author the preview with a way into the editor', async () => {
+  signInAsAuthor()
+  vi.mocked(getRoadmapGraph).mockResolvedValue(graph)
+
+  render(<RoadmapDetailPage roadmapId={42} onBackToFeed={backToFeed} />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  expect(window.location.hash).toBe('#roadmaps/42/edit')
+})
+
+it('opens the editor on the edit route for the author', async () => {
+  signInAsAuthor()
+  vi.mocked(getRoadmapGraph).mockResolvedValue(graph)
+
+  render(<RoadmapDetailPage roadmapId={42} isEditing onBackToFeed={backToFeed} />)
+
+  expect(await screen.findByTestId('roadmap-graph-editor')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'View' }))
+  expect(window.location.hash).toBe('#roadmaps/42')
+})
+
+it('keeps the preview on the edit route for anyone who cannot edit', async () => {
+  vi.mocked(getRoadmapGraph).mockResolvedValue(graph)
+
+  render(<RoadmapDetailPage roadmapId={42} isEditing onBackToFeed={backToFeed} />)
+
+  expect(await screen.findByTestId('roadmap-preview')).toBeVisible()
+  expect(screen.queryByTestId('roadmap-graph-editor')).not.toBeInTheDocument()
 })
 
 it('shows a load error and lets the user return to the feed', async () => {

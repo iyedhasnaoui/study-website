@@ -2,6 +2,7 @@ export type RoadmapRoute =
   | { name: 'feed' }
   | { name: 'create' }
   | { name: 'detail'; roadmapId: number }
+  | { name: 'edit'; roadmapId: number }
   | { name: 'node'; roadmapId: number; nodeId: number }
 
 export const ROADMAP_FEED_HASH = '#roadmaps'
@@ -15,6 +16,11 @@ export function getRoadmapRouteFromHash(hash: string): RoadmapRoute {
   const roadmapDetailMatch = hash.match(/^#roadmaps\/(\d+)$/)
   if (roadmapDetailMatch) {
     return { name: 'detail', roadmapId: Number(roadmapDetailMatch[1]) }
+  }
+
+  const roadmapEditMatch = hash.match(/^#roadmaps\/(\d+)\/edit$/)
+  if (roadmapEditMatch) {
+    return { name: 'edit', roadmapId: Number(roadmapEditMatch[1]) }
   }
 
   const nodeDetailMatch = hash.match(/^#roadmaps\/(\d+)\/nodes\/(\d+)$/)
@@ -35,6 +41,8 @@ export function getRoadmapHash(route: RoadmapRoute): string {
       return ROADMAP_CREATE_HASH
     case 'detail':
       return `#roadmaps/${route.roadmapId}`
+    case 'edit':
+      return `#roadmaps/${route.roadmapId}/edit`
     case 'node':
       return `#roadmaps/${route.roadmapId}/nodes/${route.nodeId}`
     case 'feed':
