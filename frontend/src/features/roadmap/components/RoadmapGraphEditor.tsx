@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -37,6 +37,7 @@ import {
 } from './flowGraph'
 import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { RoadmapNodeInspector } from './RoadmapNodeInspector'
+import { RoadmapOverlayPanel } from './RoadmapOverlayPanel'
 
 import '@xyflow/react/dist/style.css'
 
@@ -48,6 +49,8 @@ interface RoadmapGraphEditorProps {
   focusNodeId?: number | null
   onDirtyChange?: (dirty: boolean) => void
   onSave?: (graph: RoadmapGraphResponseDto) => void
+  /** Page header content; the save button is placed after it. */
+  topBar?: ReactNode
 }
 
 export function RoadmapGraphEditor(props: RoadmapGraphEditorProps) {
@@ -65,6 +68,7 @@ function GraphCanvas({
   focusNodeId,
   onDirtyChange,
   onSave,
+  topBar,
 }: RoadmapGraphEditorProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
@@ -132,6 +136,8 @@ function GraphCanvas({
     () => nodes.find((node) => node.id === selectedId) ?? null,
     [nodes, selectedId],
   )
+
+  const closePanel = useCallback(() => setSelectedId(null), [])
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowNode>[]) => {
@@ -301,165 +307,171 @@ function GraphCanvas({
     }
   }, [applyGraph, onSave, roadmapId, selectedNode])
 
+  const saveStatus = isDirty
+    ? 'Unsaved changes — press Save graph to store them.'
+    : savedAt
+      ? `All changes saved at ${savedAt}.`
+      : 'Everything is saved.'
+  const hasNotes = Boolean(error || notice || (canEdit && (errors.length > 0 || advisories.length > 0)))
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div
-        ref={canvasRef}
-        className="roadmap-board h-[640px] w-full overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
-      >
-        <ReactFlow<FlowNode>
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodesChange={handleNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={handleConnect}
-          onConnectStart={(_, { nodeId }) => {
-            connectStartNode.current = nodeId
-          }}
-          onConnectEnd={() => {
-            connectStartNode.current = null
-          }}
-          onBeforeDelete={handleBeforeDelete}
-          onNodeClick={(_, node) => setSelectedId(node.id)}
-          onPaneClick={() => setSelectedId(null)}
-          connectionMode={ConnectionMode.Loose}
-          nodesDraggable={canEdit}
-          nodesConnectable={canEdit}
-          elementsSelectable
-          deleteKeyCode={['Delete', 'Backspace']}
-          minZoom={0.2}
-          maxZoom={2.5}
-          proOptions={{ hideAttribution: false }}
-        >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-          <Controls showInteractive={false} />
-
-          {canEdit ? (
-            <Panel
-              position="top-left"
-              className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white/95 p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/90"
-            >
-              {(['PRIMARY', 'SECONDARY', 'OPTIONAL', 'NOTE'] as RoadmapNodeType[]).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => handleAddNode(type)}
-                  className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-amber-500/60 dark:hover:text-amber-200"
-                >
-                  + {NODE_TYPE_LABELS[type]}
-                </button>
-              ))}
-
-              <span className="mx-1 h-5 w-px bg-slate-200 dark:bg-zinc-700" />
-
-              <span
-                className={[
-                  'rounded-full px-2 py-1 text-[11px] font-semibold',
-                  nodes.length > MAX_NODES
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
-                    : 'text-slate-500 dark:text-zinc-400',
-                ].join(' ')}
-              >
-                {nodes.length}/{MAX_NODES} nodes
-              </span>
-
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={isSaving || !isDirty || errors.length > 0}
-                title={errors.length > 0 ? 'Fix the listed problems before saving' : undefined}
-                className="rounded-full bg-amber-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isSaving ? 'Saving…' : isDirty ? 'Save graph' : 'Saved'}
-              </button>
-            </Panel>
-          ) : null}
-
-          <Panel
-            position="bottom-center"
-            className="rounded-full border border-gray-200 bg-white/90 px-3 py-1 text-[11px] text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-400"
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="min-w-0 flex-1">{topBar}</div>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving || !isDirty || errors.length > 0}
+            title={errors.length > 0 ? 'Fix the listed problems before saving' : saveStatus}
+            className="button button--gold disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {canEdit
-              ? 'Drag from a node edge to connect · drag nodes to move · Delete removes selection'
-              : 'Scroll to zoom · drag to pan · click a node to read its notes'}
-          </Panel>
-        </ReactFlow>
+            {isSaving ? 'Saving…' : isDirty ? 'Save graph' : 'Saved'}
+          </button>
+        ) : null}
       </div>
 
-      <div className="flex flex-col gap-3">
-        {error ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-            {error}
-          </div>
-        ) : null}
+      <div
+        ref={canvasRef}
+        className={`roadmap-board relative min-h-120 w-full flex-1 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950 ${selectedNode ? 'roadmap-board--panel-open' : ''}`}
+      >
+        <div className="absolute inset-0">
+          <ReactFlow<FlowNode>
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodesChange={handleNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={handleConnect}
+            onConnectStart={(_, { nodeId }) => {
+              connectStartNode.current = nodeId
+            }}
+            onConnectEnd={() => {
+              connectStartNode.current = null
+            }}
+            onBeforeDelete={handleBeforeDelete}
+            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onPaneClick={() => setSelectedId(null)}
+            connectionMode={ConnectionMode.Loose}
+            nodesDraggable={canEdit}
+            nodesConnectable={canEdit}
+            elementsSelectable
+            deleteKeyCode={['Delete', 'Backspace']}
+            minZoom={0.2}
+            maxZoom={2.5}
+            proOptions={{ hideAttribution: false }}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+            <Controls showInteractive={false} />
 
-        {notice ? (
-          <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200">
-            {notice}
-          </div>
-        ) : null}
+            {/* Toolbar, then any messages. Only the boxes themselves take the pointer. */}
+            <Panel position="top-left" className="pointer-events-none! flex flex-col items-start gap-2">
+              {canEdit ? (
+                <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white/95 p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/90">
+                  {(['PRIMARY', 'SECONDARY', 'OPTIONAL', 'NOTE'] as RoadmapNodeType[]).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => handleAddNode(type)}
+                      className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-amber-500/60 dark:hover:text-amber-200"
+                    >
+                      + {NODE_TYPE_LABELS[type]}
+                    </button>
+                  ))}
 
-        {canEdit && errors.length > 0 ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 dark:border-rose-900/60 dark:bg-rose-950/40">
-            <p className="text-xs font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300">
-              Fix before saving
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-rose-700 dark:text-rose-200">
-              {errors.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+                  <span className="mx-1 h-5 w-px bg-slate-200 dark:bg-zinc-700" />
 
-        {canEdit && advisories.length > 0 ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-            {advisories.map((advice) => (
-              <p key={advice}>{advice}</p>
-            ))}
-            <p className="mt-1 text-xs opacity-80">
-              Select a step with a branch below it and use “Turn into its own roadmap”.
-            </p>
-          </div>
-        ) : null}
+                  <span
+                    className={[
+                      'rounded-full px-2 py-1 text-[11px] font-semibold',
+                      nodes.length > MAX_NODES
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                        : 'text-slate-500 dark:text-zinc-400',
+                    ].join(' ')}
+                  >
+                    {nodes.length}/{MAX_NODES} nodes
+                  </span>
+                </div>
+              ) : null}
 
-        {canEdit ? (
-          <div className="rounded-xl border border-gray-200 bg-white/95 px-4 py-3 text-xs text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80 dark:text-zinc-400">
-            {isDirty
-              ? 'Unsaved changes — press Save graph to store them.'
-              : savedAt
-                ? `All changes saved at ${savedAt}.`
-                : 'Everything is saved.'}
-          </div>
-        ) : null}
+              {hasNotes ? (
+                // `nowheel` lets the list scroll instead of zooming the board.
+                <div className="nowheel pointer-events-auto flex max-h-48 max-w-sm flex-col gap-2 overflow-y-auto text-xs">
+                  {error ? (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                      {error}
+                    </div>
+                  ) : null}
+
+                  {notice ? (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200">
+                      {notice}
+                    </div>
+                  ) : null}
+
+                  {canEdit && errors.length > 0 ? (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                      <p className="font-bold uppercase tracking-wide">Fix before saving</p>
+                      <ul className="mt-1 list-disc space-y-1 pl-4">
+                        {errors.map((problem) => (
+                          <li key={problem}>{problem}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {canEdit && advisories.length > 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                      {advisories.map((advice) => (
+                        <p key={advice}>{advice}</p>
+                      ))}
+                      <p className="mt-1 opacity-80">
+                        Select a step with a branch below it and use “Turn into its own roadmap”.
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </Panel>
+
+            <Panel
+              position="bottom-center"
+              className="rounded-full border border-gray-200 bg-white/90 px-3 py-1 text-[11px] text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-400"
+            >
+              {canEdit
+                ? 'Drag from a node edge to connect · drag nodes to move · Delete removes selection'
+                : 'Scroll to zoom · drag to pan · click a node to read its notes'}
+            </Panel>
+          </ReactFlow>
+        </div>
 
         {selectedNode ? (
-          <RoadmapNodeInspector
-            node={selectedNode}
-            canEdit={canEdit}
-            outgoingCount={outgoingCount}
-            branchSize={branchSize}
-            canExtract={
-              !isDirty &&
-              selectedNode.data.nodeType !== 'ROOT' &&
-              branchSize + 1 >= MIN_NODES &&
-              nodes.length - branchSize >= MIN_NODES
-            }
-            nodeCount={nodes.length}
-            isDirty={isDirty}
-            isExtracting={isExtracting}
-            onChange={patchSelectedNode}
-            onDelete={() => removeNode(selectedNode.id)}
-            onExtract={handleExtract}
-            onClose={() => setSelectedId(null)}
-          />
-        ) : (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-white/70 px-4 py-6 text-sm text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-400">
-            Select a node to {canEdit ? 'edit it' : 'read its notes'}.
-          </div>
-        )}
+          <RoadmapOverlayPanel
+            key={selectedNode.id}
+            label={NODE_TYPE_LABELS[selectedNode.data.nodeType]}
+            onClose={closePanel}
+          >
+            <RoadmapNodeInspector
+              node={selectedNode}
+              canEdit={canEdit}
+              outgoingCount={outgoingCount}
+              branchSize={branchSize}
+              canExtract={
+                !isDirty &&
+                selectedNode.data.nodeType !== 'ROOT' &&
+                branchSize + 1 >= MIN_NODES &&
+                nodes.length - branchSize >= MIN_NODES
+              }
+              nodeCount={nodes.length}
+              isDirty={isDirty}
+              isExtracting={isExtracting}
+              onChange={patchSelectedNode}
+              onDelete={() => removeNode(selectedNode.id)}
+              onExtract={handleExtract}
+            />
+          </RoadmapOverlayPanel>
+        ) : null}
       </div>
     </div>
   )

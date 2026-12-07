@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../auth/AuthContext'
@@ -15,7 +16,9 @@ vi.mock('../features/roadmap/api/roadmapApi', () => ({
 }))
 
 vi.mock('../features/roadmap/components/RoadmapGraphEditor', () => ({
-  RoadmapGraphEditor: () => <div data-testid="roadmap-graph-editor" />,
+  RoadmapGraphEditor: ({ topBar }: { topBar?: ReactNode }) => (
+    <div data-testid="roadmap-graph-editor">{topBar}</div>
+  ),
 }))
 
 vi.mock('../features/roadmap/components/RoadmapPreview', () => ({

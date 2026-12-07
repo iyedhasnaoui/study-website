@@ -1,24 +1,12 @@
 import { MarkdownViewer } from './MarkdownViewer'
-import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
-
-interface RoadmapNodePanelProps {
-  data: RoadmapFlowNodeData
-  onClose: () => void
-}
+import type { RoadmapFlowNodeData } from './RoadmapFlowNode'
 
 /** Read-only details of the node picked in the preview. */
-export function RoadmapNodePanel({ data, onClose }: RoadmapNodePanelProps) {
-  const { title, description, content, nodeType, linkedRoadmapId } = data
+export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
+  const { title, description, content, linkedRoadmapId } = data
 
   return (
-    <aside className="roadmap-card flex flex-col gap-4 overflow-y-auto p-6">
-      <div className="flex items-center justify-between gap-4">
-        <p className="eyebrow">{NODE_TYPE_LABELS[nodeType]}</p>
-        <button type="button" onClick={onClose} className="roadmap-link">
-          Close
-        </button>
-      </div>
-
+    <div className="flex flex-col gap-4">
       <h3 className="roadmap-panel__title">{title}</h3>
 
       {description ? <p className="roadmap-muted text-sm">{description}</p> : null}
@@ -34,6 +22,6 @@ export function RoadmapNodePanel({ data, onClose }: RoadmapNodePanelProps) {
       ) : (
         <p className="roadmap-muted text-sm">No notes for this step yet.</p>
       )}
-    </aside>
+    </div>
   )
 }

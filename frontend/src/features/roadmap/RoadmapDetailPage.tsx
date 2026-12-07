@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
+import { NodeCount } from '../../components/NodeCount'
+import { formatShortDate } from '../../lib/formatDate'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
 import { RoadmapPreview } from './components/RoadmapPreview'
 import { getRoadmapHash } from './roadmapRoutes'
 import type { RoadmapGraphResponseDto } from './types'
-import { formatDateTime } from './utils'
 
 import './roadmap.css'
 
@@ -148,80 +149,51 @@ export function RoadmapDetailPage({
 
   const canEdit = Boolean(session && session.user.id === graph.authorId && graph.moderationStatus !== 'REJECTED')
   const showEditor = isEditing && canEdit
+  const deleteLink = isAdmin ? (
+    <button type="button" onClick={handleDelete} className="roadmap-link roadmap-link--muted">
+      Delete roadmap
+    </button>
+  ) : null
+  const backLink = (
+    <button type="button" onClick={leaveToFeed} className="roadmap-link">
+      ← Roadmaps
+    </button>
+  )
+  // The meta line and tags, shared by the preview header and the editor's top bar.
+  const details = (
+    <>
+      <p className="roadmap-muted flex flex-wrap items-center gap-2 text-xs">
+        <span>{graph.authorUsername ?? `User #${graph.authorId ?? '?'}`}</span>
+        <span aria-hidden="true">·</span>
+        <NodeCount count={graph.nodes.length} />
+        <span aria-hidden="true">·</span>
+        <span>{graph.edges.length} {graph.edges.length === 1 ? 'connection' : 'connections'}</span>
+        {graph.updatedAt ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>Updated {formatShortDate(graph.updatedAt)}</span>
+          </>
+        ) : null}
+      </p>
+
+      {graph.tags && graph.tags.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {graph.tags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  )
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="roadmap-page mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} />
-      <section className="mb-6 rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-2">
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-amber-600 dark:text-amber-300">
-              Study Roadmaps
-            </p>
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
-              {graph.title}
-            </h1>
-            <p className="max-w-3xl text-sm text-slate-500 dark:text-zinc-400">
-              {graph.description || 'No description provided.'}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-4">
-            <button
-              type="button"
-              onClick={leaveToFeed}
-              className="inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
-            >
-              Back to roadmaps
-            </button>
-            {showEditor ? (
-              <button type="button" onClick={leaveToPreview} className="roadmap-link">
-                View
-              </button>
-            ) : canEdit ? (
-              <button
-                type="button"
-                onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
-                className="button button--gold"
-              >
-                Edit
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
-          <Stat label="Author" value={graph.authorUsername ?? `User #${graph.authorId ?? '?'}`} />
-          <Stat label="Nodes" value={String(graph.nodes.length)} />
-          <Stat label="Connections" value={String(graph.edges.length)} />
-          <Stat label="Updated" value={formatDateTime(graph.updatedAt)} />
-        </dl>
-
-        {graph.tags && graph.tags.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {graph.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {isAdmin && (
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200 dark:hover:bg-rose-900/40"
-            >
-              Delete roadmap
-            </button>
-          </div>
-        )}
-      </section>
 
       {showEditor ? (
         <RoadmapGraphEditor
@@ -231,21 +203,53 @@ export function RoadmapDetailPage({
           focusNodeId={focusNodeId}
           onDirtyChange={setIsDirty}
           onSave={setGraph}
+          topBar={
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="materials-heading">
+                <h2>{graph.title}</h2>
+              </div>
+              {details}
+              <div className="ml-auto flex flex-wrap items-center gap-4">
+                {backLink}
+                <button type="button" onClick={leaveToPreview} className="roadmap-link">
+                  View
+                </button>
+                {deleteLink}
+              </div>
+            </div>
+          }
         />
       ) : (
-        <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />
+        <>
+          <header className="mb-6">
+            <div className="materials-heading">
+              <div>
+                <p className="eyebrow">Study Roadmaps</p>
+                <h2>{graph.title}</h2>
+                <p>{graph.description || 'No description provided.'}</p>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-4">
+                {backLink}
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
+                    className="button button--gold"
+                  >
+                    Edit
+                  </button>
+                ) : null}
+                {deleteLink}
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-4">{details}</div>
+          </header>
+
+          <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />
+        </>
       )}
     </main>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-        {label}
-      </dt>
-      <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">{value}</dd>
-    </div>
   )
 }

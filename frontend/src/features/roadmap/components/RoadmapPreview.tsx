@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Background, BackgroundVariant, Controls, ReactFlow, useNodesState } from '@xyflow/react'
 
 import type { RoadmapGraphResponseDto } from '../types'
 import { edgeTypes, nodeId, nodeTypes, toFlowEdges, toFlowNodes, type FlowNode } from './flowGraph'
+import { NODE_TYPE_LABELS } from './RoadmapFlowNode'
 import { RoadmapNodePanel } from './RoadmapNodePanel'
+import { RoadmapOverlayPanel } from './RoadmapOverlayPanel'
 
 import '@xyflow/react/dist/style.css'
 import '../roadmap.css'
@@ -25,10 +27,15 @@ export function RoadmapPreview({ graph, focusNodeId }: RoadmapPreviewProps) {
     [graph],
   )
   const selectedNode = nodes.find((node) => node.selected)
+  const closePanel = useCallback(
+    () => setNodes((current) => current.map((node) => ({ ...node, selected: false }))),
+    [setNodes],
+  )
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="roadmap-card roadmap-board roadmap-preview h-160 w-full overflow-hidden">
+    <div className="roadmap-card roadmap-board roadmap-preview relative min-h-120 w-full flex-1 overflow-hidden">
+      {/* Out of flow, so React Flow gets a definite height from a flexible parent. */}
+      <div className="absolute inset-0">
         <ReactFlow<FlowNode>
           nodes={nodes}
           edges={edges}
@@ -59,18 +66,15 @@ export function RoadmapPreview({ graph, focusNodeId }: RoadmapPreviewProps) {
         </ReactFlow>
       </div>
 
-      <div className="flex flex-col">
-        {selectedNode ? (
-          <RoadmapNodePanel
-            data={selectedNode.data}
-            onClose={() =>
-              setNodes((current) => current.map((node) => ({ ...node, selected: false })))
-            }
-          />
-        ) : (
-          <p className="empty-state">Select a node to read its notes.</p>
-        )}
-      </div>
+      {selectedNode ? (
+        <RoadmapOverlayPanel
+          key={selectedNode.id}
+          label={NODE_TYPE_LABELS[selectedNode.data.nodeType]}
+          onClose={closePanel}
+        >
+          <RoadmapNodePanel data={selectedNode.data} />
+        </RoadmapOverlayPanel>
+      ) : null}
     </div>
   )
 }

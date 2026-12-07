@@ -19,7 +19,6 @@ interface RoadmapNodeInspectorProps {
   onChange: (patch: Partial<RoadmapFlowNodeData>) => void
   onDelete: () => void
   onExtract: () => void
-  onClose: () => void
 }
 
 const fieldClass =
@@ -37,7 +36,6 @@ export function RoadmapNodeInspector({
   onChange,
   onDelete,
   onExtract,
-  onClose,
 }: RoadmapNodeInspectorProps) {
   const isRoot = node.data.nodeType === 'ROOT'
   const gateRequired = outgoingCount > 1
@@ -56,24 +54,10 @@ export function RoadmapNodeInspector({
             : null
 
   return (
-    <aside className="flex h-full w-full flex-col gap-4 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-600 dark:text-amber-300">
-            {NODE_TYPE_LABELS[node.data.nodeType]}
-          </p>
-          <p className="mt-1 text-xs text-slate-400 dark:text-zinc-500">
-            {node.data.dbId ? `Node #${node.data.dbId}` : 'Not saved yet'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-        >
-          Close
-        </button>
-      </div>
+    <div className="flex flex-col gap-4">
+      <p className="text-xs text-slate-400 dark:text-zinc-500">
+        {node.data.dbId ? `Node #${node.data.dbId}` : 'Not saved yet'}
+      </p>
 
       {canEdit ? (
         <div className="space-y-3">
@@ -215,6 +199,6 @@ export function RoadmapNodeInspector({
           </div>
         </div>
       )}
-    </aside>
+    </div>
   )
 }
