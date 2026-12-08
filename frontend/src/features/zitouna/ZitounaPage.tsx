@@ -47,9 +47,8 @@ import type {
     TagTypePayload,
     ZitounaTag,
 } from './types'
+import {ZitounaTabs, type ZitounaTab} from './ZitounaTabs'
 import './zitouna.css'
-
-type ZitounaTab = 'discover' | 'materials' | 'faq' | 'admin' | 'roadmaps' | 'forum'
 
 const validTabs: ZitounaTab[] = ['discover', 'materials', 'faq', 'admin', 'roadmaps', 'forum']
 
@@ -553,32 +552,25 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
 
     return (
         <main className="zitouna-page">
-            <section className="zitouna-hero section-shell">
-                <div>
-                    <p className="eyebrow">IAC set of tools</p>
-                    <h1>Zitouna</h1>
-                    <p>One searchable circle for roadmaps, discussions, learning materials, and answers — organised by
-                        tags, never buried in folders.</p>
-                </div>
-                <div className="zitouna-hero__mark"><img src="/assets/iac-logo.jpeg" alt="IAC palm tree"/></div>
-            </section>
+            {tab === 'discover' && viewerId === null ? (
+                <section className="zitouna-hero section-shell">
+                    <div>
+                        <p className="eyebrow">IAC set of tools</p>
+                        <h1>Zitouna</h1>
+                        <p>One searchable circle for roadmaps, discussions, learning materials, and answers — organised by
+                            tags, never buried in folders.</p>
+                    </div>
+                    <div className="zitouna-hero__mark"><img src="/assets/iac-logo.jpeg" alt="IAC palm tree"/></div>
+                </section>
+            ) : null}
 
-            {tab !== 'admin' ? (
+            {tab !== 'admin' && viewerId === null ? (
                 <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell"
                                   eyebrow="Explore Zitouna" heading="Find the right resource"
                                   label="Search and filter Zitouna content"/>
             ) : null}
 
-            <nav className="zitouna-tabs section-shell" aria-label="Zitouna sections">
-                {(['discover', 'materials', 'roadmaps', 'forum', 'faq'] as ZitounaTab[]).map((name) => (
-                    <button key={name} className={tab === name ? 'is-active' : ''} type="button"
-                            onClick={() => navigateToTab(name)}>
-                        {name === 'discover' ? 'Discover' : name === 'materials' ? 'Learning materials' : name === 'roadmaps' ? 'Roadmaps' : name === 'forum' ? 'Forum' : 'FAQ'}
-                    </button>
-                ))}
-                {isAdmin ? <button className={tab === 'admin' ? 'is-active' : ''} type="button"
-                                   onClick={() => navigateToTab('admin')}>Admin queue</button> : null}
-            </nav>
+            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab}/>
 
             {notice ? (
                 <div className="zitouna-notice section-shell flex items-center justify-between" role="status">

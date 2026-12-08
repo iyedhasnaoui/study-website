@@ -7,9 +7,10 @@ import { getRoadmapHash, getRoadmapRouteFromHash, type RoadmapRoute } from './ro
 
 export interface RoadmapPageProps {
   onBackToFeed: () => void
+  onUnsavedChange?: (hasUnsavedChanges: boolean) => void
 }
 
-export function RoadmapPage({ onBackToFeed }: RoadmapPageProps) {
+export function RoadmapPage({ onBackToFeed, onUnsavedChange }: RoadmapPageProps) {
   const { canContribute } = useAuth()
   const [route, setRoute] = useState<RoadmapRoute | null>(() => getRoadmapRouteFromHash(window.location.hash))
 
@@ -38,6 +39,7 @@ export function RoadmapPage({ onBackToFeed }: RoadmapPageProps) {
         focusNodeId={route.name === 'node' ? route.nodeId : null}
         isEditing={route.name === 'edit'}
         onBackToFeed={onBackToFeed}
+        onUnsavedChange={onUnsavedChange}
       />
     )
   }

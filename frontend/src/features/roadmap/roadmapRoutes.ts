@@ -45,3 +45,5 @@ export function getRoadmapHash(route: RoadmapRoute): string {
       return `#zitouna/roadmaps/${route.roadmapId}/nodes/${route.nodeId}`
   }
 }
+
+export const UNSAVED_MESSAGE = 'You have unsaved changes. Leave this roadmap anyway?'

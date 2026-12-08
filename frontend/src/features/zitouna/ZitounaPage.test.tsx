@@ -449,3 +449,24 @@ it('opens a learning material from Discover in the viewer instead of the file', 
     open.mockRestore()
     get.mockRestore()
 })
+
+it('shows the hero on Discover only, and neither it nor the search card over a material', async () => {
+    const {container} = render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+    expect(container.querySelector('.zitouna-hero')).toBeInTheDocument()
+
+    act(() => {
+        window.history.replaceState(null, '', '/#zitouna/forum')
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(container.querySelector('.zitouna-hero')).not.toBeInTheDocument()
+    expect(container.querySelector('.zitouna-global-filters')).toBeInTheDocument()
+
+    apiMocks.getLearningMaterial.mockReturnValue(new Promise(() => {}))
+    act(() => {
+        window.history.replaceState(null, '', '/#zitouna/materials/5')
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(container.querySelector('.zitouna-global-filters')).not.toBeInTheDocument()
+    expect(container.querySelector('.zitouna-hero')).not.toBeInTheDocument()
+})
+

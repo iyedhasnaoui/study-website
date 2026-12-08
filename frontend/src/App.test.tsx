@@ -8,8 +8,11 @@ vi.mock('./auth/AuthContext', () => ({
   useAuth: () => ({session: null, logout: vi.fn(), login: vi.fn(), register: vi.fn(), isAdmin: false}),
 }))
 vi.mock('./components/Navbar', () => ({
-  Navbar: ({onNavigateZitouna}: {onNavigateZitouna: () => void}) => (
-    <button type="button" onClick={onNavigateZitouna}>Visit Zitouna</button>
+  Navbar: ({onNavigateZitouna, onNavigateHome}: {onNavigateZitouna: () => void; onNavigateHome: () => void}) => (
+    <>
+      <button type="button" onClick={onNavigateZitouna}>Visit Zitouna</button>
+      <button type="button" onClick={onNavigateHome}>Back to Home</button>
+    </>
   ),
 }))
 vi.mock('./features/zitouna/ZitounaPage', async () => {
@@ -42,9 +45,10 @@ vi.mock('./features/forum/CreatePostPage', () => ({
   CreatePostPage: () => <div>Create post</div>,
 }))
 vi.mock('./features/roadmap/RoadmapPage', () => ({
-  RoadmapPage: ({onBackToFeed}: {onBackToFeed: () => void}) => (
+  RoadmapPage: ({onBackToFeed, onUnsavedChange}: {onBackToFeed: () => void; onUnsavedChange?: (value: boolean) => void}) => (
     <>
       <div>Roadmap detail</div>
+      <button type="button" onClick={() => onUnsavedChange?.(true)}>Make a change</button>
       <button type="button" onClick={() => { window.location.hash = '#zitouna/roadmaps/30' }}>Open another roadmap</button>
       <button type="button" onClick={onBackToFeed}>Back to Roadmaps</button>
     </>
@@ -255,4 +259,34 @@ it('redirects an old link followed while the app is open', async () => {
 
   expect(await screen.findByText('Forum post detail')).toBeInTheDocument()
   expect(window.location.hash).toBe('#zitouna/forum/42')
+})
+
+it('moves from a detail page to the tab chosen in the muted tab bar', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  window.history.replaceState(null, '', '/#zitouna/forum/42')
+  render(<App />)
+
+  fireEvent.click(screen.getByRole('button', {name: 'FAQ'}))
+
+  expect(window.location.hash).toBe('#zitouna/faq')
+  expect(await screen.findByTestId('zitouna-state')).toBeInTheDocument()
+})
+
+it.each([
+  ['FAQ', '#zitouna/faq'],
+  ['Back to Home', '#home'],
+])('asks before %s drops unsaved roadmap changes', (button, nextHash) => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  window.history.replaceState(null, '', '/#zitouna/roadmaps/29/edit')
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', {name: 'Make a change'}))
+
+  fireEvent.click(screen.getByRole('button', {name: button}))
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(window.location.hash).toBe('#zitouna/roadmaps/29/edit')
+
+  confirm.mockReturnValue(true)
+  fireEvent.click(screen.getByRole('button', {name: button}))
+  expect(window.location.hash).toBe(nextHash)
 })

@@ -18,6 +18,8 @@ interface NavbarProps {
   onLogout: () => Promise<void>
   onNavigateAdmin: () => void
   isAdmin: boolean
+  /** The low Zitouna variant: no section links, only a way back home. */
+  compact?: boolean
 }
 
 export function Navbar({
@@ -32,6 +34,7 @@ export function Navbar({
   onLogout,
   onNavigateAdmin,
   isAdmin,
+  compact = false,
 }: NavbarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isProfileOpen, setIsProfileOpen] = useState(false)
@@ -88,9 +91,9 @@ export function Navbar({
   }
 
   return (
-    <header className="nav-wrap">
-      <nav className="iac-nav" aria-label="Main navigation">
-        <button className="brand" type="button" onClick={() => navigate(onNavigateHome)}>
+    <header className={`nav-wrap${compact ? ' nav-wrap--compact' : ''}`}>
+      <nav className={`iac-nav${compact ? ' iac-nav--compact' : ''}`} aria-label="Main navigation">
+        <button className="brand" type="button" onClick={() => navigate(onNavigateHome)} aria-label={compact ? 'Ifriqiya Academic Circle home' : undefined}>
           <span className="brand__mark"><img src="/assets/iac-logo.jpeg" alt="" /></span>
           <span className="brand__name">Ifriqiya <b>Academic Circle</b></span>
         </button>
@@ -117,6 +120,10 @@ export function Navbar({
             {activeSection === 'forum' && activeForumRoute === 'create' ? <span className="nav-context">Writing a post</span> : null}
           </div>
 
+          {compact ? (
+            <button className="roadmap-link roadmap-link--muted nav-back" type="button" onClick={() => navigate(onNavigateHome)}>← Back to Home</button>
+          ) : null}
+
           <div className="nav-actions">
             <button className="theme-toggle" type="button" onClick={toggleTheme} aria-label={`Use ${isDark ? 'light' : 'dark'} theme`}>
               <span>{isDark ? '☀' : '☾'}</span>
@@ -124,7 +131,7 @@ export function Navbar({
 
             {user ? (
               <div ref={profileRef} className="profile-menu">
-                <button ref={profileToggleRef} className="profile-trigger" type="button" onClick={() => setIsProfileOpen((current) => !current)} aria-expanded={isProfileOpen}>
+                <button ref={profileToggleRef} className="profile-trigger" type="button" onClick={() => setIsProfileOpen((current) => !current)} aria-expanded={isProfileOpen} aria-label={compact ? `Account menu for ${user.username}` : undefined}>
                   <span>{user.username.slice(0, 1).toUpperCase()}</span>
                   <div><small>Signed in as</small><strong>{user.username}</strong></div>
                   <RoleBadge role={user.role} title={ROLE_DESCRIPTIONS[user.role]} />

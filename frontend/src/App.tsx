@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import './App.css'
 import { useAuth } from './auth/AuthContext'
@@ -7,8 +7,9 @@ import { CreatePostPage } from './features/forum/CreatePostPage'
 import { ForumPostPage } from './features/forum/ForumPostPage'
 import { getAttachmentIdFromHash, getForumHash, getForumRouteFromHash, getPostIdFromHash, type ForumRoute } from './features/forum/forumRoutes'
 import { RoadmapPage } from './features/roadmap/RoadmapPage'
-import { getRoadmapRouteFromHash } from './features/roadmap/roadmapRoutes'
+import { getRoadmapRouteFromHash, UNSAVED_MESSAGE } from './features/roadmap/roadmapRoutes'
 import { ZitounaPage } from './features/zitouna/ZitounaPage'
+import { ZitounaTabs, type ZitounaTab } from './features/zitouna/ZitounaTabs'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
 import { AdminUsersPage } from './features/admin/AdminUsersPage'
@@ -50,6 +51,8 @@ function App() {
   const [forumRoute, setForumRoute] = useState<ForumRoute | null>(() => getForumRouteFromHash(window.location.hash))
   const [forumPostId, setForumPostId] = useState<number | null>(() => getPostIdFromHash(window.location.hash))
   const [toast, setToast] = useState<string | null>(null)
+  const hasUnsavedRoadmap = useRef(false)
+  const handleUnsavedChange = useCallback((value: boolean) => { hasUnsavedRoadmap.current = value }, [])
   const pendingScrollY = useRef<number | null>(null)
   const isTraversingHistory = useRef(false)
   const isProgrammaticHashChange = useRef(false)
@@ -255,7 +258,7 @@ function App() {
     setSection('zitouna')
   }
 
-  const navigateZitounaToTab = (tab: 'forum' | 'roadmaps') => {
+  const navigateZitounaToTab = (tab: ZitounaTab) => {
     syncCurrentHashEntryRef.current()
     isProgrammaticHashChange.current = true
     window.location.hash = `#zitouna/${tab}`
@@ -297,13 +300,18 @@ function App() {
     navigateHome()
   }
 
+  const confirmLeave = () => !hasUnsavedRoadmap.current || window.confirm(UNSAVED_MESSAGE)
+
+  // Every #zitouna/ page: the feeds plus the roadmap and forum pages.
+  const isInZitouna = section === 'zitouna' || section === 'roadmaps' || section === 'forum'
+
   return (
     <div className="iac-app">
       <Navbar
         activeSection={section}
         activeForumRoute={forumRoute}
         user={session?.user ?? null}
-        onNavigateHome={navigateHome}
+        onNavigateHome={() => { if (confirmLeave()) navigateHome() }}
         onNavigateZitouna={navigateZitouna}
         onNavigateAbout={navigateAbout}
         onOpenLogin={() => openAuth('login')}
@@ -311,6 +319,7 @@ function App() {
         onLogout={handleLogout}
         onNavigateAdmin={navigateAdmin}
         isAdmin={isAdmin}
+        compact={isInZitouna}
       />
 
       {hasVisitedZitouna ? (
@@ -321,6 +330,10 @@ function App() {
             onOpenPost={(postId) => navigateForum('post', postId)}
           />
         </div>
+      ) : null}
+
+      {section === 'roadmaps' || section === 'forum' ? (
+        <ZitounaTabs active={section} isAdmin={isAdmin} onSelect={(tab) => { if (confirmLeave()) navigateZitounaToTab(tab) }} muted />
       ) : null}
 
       {section === 'zitouna' ? null : section === 'home' ? (
@@ -334,7 +347,7 @@ function App() {
       ) : section === 'admin' ? (
         <AdminUsersPage />
       ) : section === 'roadmaps' ? (
-        <RoadmapPage onBackToFeed={() => returnToZitouna('roadmaps')} />
+        <RoadmapPage onBackToFeed={() => returnToZitouna('roadmaps')} onUnsavedChange={handleUnsavedChange} />
       ) : forumRoute === 'create' ? (
         <CreatePostPage
           onBackToFeed={() => navigateZitounaToTab('forum')}

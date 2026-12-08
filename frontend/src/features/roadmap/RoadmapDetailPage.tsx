@@ -6,12 +6,10 @@ import { formatShortDate } from '../../lib/formatDate'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
 import { RoadmapPreview } from './components/RoadmapPreview'
-import { getRoadmapHash } from './roadmapRoutes'
+import { getRoadmapHash, UNSAVED_MESSAGE } from './roadmapRoutes'
 import type { RoadmapGraphResponseDto } from './types'
 
 import './roadmap.css'
-
-const UNSAVED_MESSAGE = 'You have unsaved changes. Leave this roadmap anyway?'
 
 interface RoadmapDetailPageProps {
   roadmapId: number
@@ -19,6 +17,8 @@ interface RoadmapDetailPageProps {
   /** The edit route; ignored for anyone who cannot edit. */
   isEditing?: boolean
   onBackToFeed: () => void
+  /** Lets controls outside this page ask before leaving unsaved changes. */
+  onUnsavedChange?: (hasUnsavedChanges: boolean) => void
 }
 
 function ModerationNotice({
@@ -64,6 +64,7 @@ export function RoadmapDetailPage({
   focusNodeId,
   isEditing = false,
   onBackToFeed,
+  onUnsavedChange,
 }: RoadmapDetailPageProps) {
   const { session, isAdmin } = useAuth()
   const [graph, setGraph] = useState<RoadmapGraphResponseDto | null>(null)
@@ -97,6 +98,11 @@ export function RoadmapDetailPage({
 
   // Only a mounted editor can hold unsaved changes.
   const hasUnsavedChanges = isEditing && isDirty
+
+  useEffect(() => {
+    onUnsavedChange?.(hasUnsavedChanges)
+    return () => onUnsavedChange?.(false)
+  }, [hasUnsavedChanges, onUnsavedChange])
 
   const leaveToFeed = useCallback(() => {
     if (hasUnsavedChanges && !window.confirm(UNSAVED_MESSAGE)) return

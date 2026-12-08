@@ -1954,3 +1954,42 @@
   }
   .dark .nav-toggle span { background: #f7f1e2; }
 }
+
+/* Zitouna's compact navbar: lower, without section links, and exactly as wide as .section-shell. */
+.iac-nav { transition: min-height 240ms ease, padding 240ms ease; }
+/* Links fade in on the way out of Zitouna; on the way in they leave at once, so nothing overlaps. */
+.nav-links { transition: opacity 240ms ease, visibility 240ms; }
+
+.nav-wrap.nav-wrap--compact { padding: 12px 20px 0; }
+.iac-nav.iac-nav--compact { min-height: 52px; padding: 6px 8px; gap: 16px; border-radius: 18px; }
+.iac-nav--compact .brand__mark { width: 36px; height: 36px; border-radius: 12px; }
+.iac-nav--compact .brand__name,
+.iac-nav--compact .nav-toggle { display: none; }
+.iac-nav--compact .nav-panel { position: static; min-width: 0; padding: 0; display: flex; flex-direction: row; align-items: center; gap: 12px; border: 0; background: transparent; box-shadow: none; }
+.iac-nav--compact .nav-links { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: none; }
+.iac-nav--compact .nav-back { min-width: 0; text-align: left; }
+.iac-nav--compact .nav-actions { flex-shrink: 0; gap: 8px; padding: 0; border: 0; }
+.iac-nav--compact .theme-toggle { width: 36px; height: 36px; }
+.iac-nav--compact .profile-menu,
+.iac-nav--compact .profile-trigger { flex: 0 0 auto; width: auto; }
+.iac-nav--compact .profile-trigger > span:first-child { width: 28px; height: 28px; }
+.iac-nav--compact .profile-popover { right: 0; left: auto; }
+.iac-nav--compact .nav-login { padding: 8px 12px; }
+.iac-nav--compact .nav-join { padding: 8px 16px; gap: 8px; }
+
+@media (max-width: 640px) {
+  .nav-wrap.nav-wrap--compact { padding-inline: 14px; }
+  .iac-nav.iac-nav--compact,
+  .iac-nav--compact .nav-panel { gap: 8px; }
+  .iac-nav--compact .profile-trigger { padding: 4px; }
+  /* Avatar initial only. */
+  .iac-nav--compact .profile-trigger > :not(:first-child) { display: none; }
+  .iac-nav--compact .nav-login { padding-inline: 4px; }
+  .iac-nav--compact .nav-join { padding-inline: 12px; }
+  .iac-nav--compact .nav-join span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iac-nav,
+  .nav-links { transition: none; }
+}
