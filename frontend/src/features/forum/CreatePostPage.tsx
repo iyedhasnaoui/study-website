@@ -14,7 +14,7 @@ export function CreatePostPage({ onBackToFeed, onCreated }: CreatePostPageProps)
     }
 
     return (
-        <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+        <main className="section-shell py-4">
             <section className="mb-8 rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div className="space-y-2">

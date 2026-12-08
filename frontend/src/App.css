@@ -1955,13 +1955,26 @@
   .dark .nav-toggle span { background: #f7f1e2; }
 }
 
+/* Height of Zitouna's chrome (compact navbar, then muted tabs), for pages that fill the rest of the screen. */
+.iac-app {
+  --nav-offset: 12px;
+  --nav-height: 52px;
+  --tabs-gap: 24px;
+  /* 28px buttons, 2px padding and a 1px border. */
+  --tabs-height: 34px;
+  --chrome-height: calc(var(--nav-offset) + var(--nav-height) + var(--tabs-gap) + var(--tabs-height));
+}
+@media (max-width: 640px) {
+  .iac-app { --tabs-gap: 16px; }
+}
+
 /* Zitouna's compact navbar: lower, without section links, and exactly as wide as .section-shell. */
 .iac-nav { transition: min-height 240ms ease, padding 240ms ease; }
 /* Links fade in on the way out of Zitouna; on the way in they leave at once, so nothing overlaps. */
 .nav-links { transition: opacity 240ms ease, visibility 240ms; }
 
-.nav-wrap.nav-wrap--compact { padding: 12px 20px 0; }
-.iac-nav.iac-nav--compact { min-height: 52px; padding: 6px 8px; gap: 16px; border-radius: 18px; }
+.nav-wrap.nav-wrap--compact { padding: var(--nav-offset) 20px 0; }
+.iac-nav.iac-nav--compact { min-height: var(--nav-height); padding: 6px 8px; gap: 16px; border-radius: 18px; }
 .iac-nav--compact .brand__mark { width: 36px; height: 36px; border-radius: 12px; }
 .iac-nav--compact .brand__name,
 .iac-nav--compact .nav-toggle { display: none; }

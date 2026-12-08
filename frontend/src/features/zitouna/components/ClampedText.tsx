@@ -1,7 +1,12 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 
-/** Clamps text to three lines and offers "Show more" only when something is actually hidden. */
-export function ClampedText({text}: {text: string}) {
+import '../../roadmap/roadmap.css'
+
+// Spelled out so Tailwind can find the class names.
+const CLAMP_CLASSES = {1: 'line-clamp-1', 2: 'line-clamp-2', 3: 'line-clamp-3'}
+
+/** Clamps text to a few lines and offers "Show more" only when something is actually hidden. */
+export function ClampedText({text, lines = 3}: {text: string, lines?: 1 | 2 | 3}) {
     const ref = useRef<HTMLParagraphElement>(null)
     const [expanded, setExpanded] = useState(false)
     const [overflows, setOverflows] = useState(false)
@@ -15,16 +20,16 @@ export function ClampedText({text}: {text: string}) {
         const observer = new ResizeObserver(measure)
         observer.observe(element)
         return () => observer.disconnect()
-    }, [text, expanded])
+    }, [text, expanded, lines])
 
     return (
         <div className="min-w-0 overflow-hidden">
-            <p ref={ref} className={`break-all ${expanded ? '' : 'line-clamp-3'}`} style={{maxWidth: '100%', wordBreak: 'break-word'}}>
+            <p ref={ref} className={`break-all ${expanded ? '' : CLAMP_CLASSES[lines]}`} style={{maxWidth: '100%', wordBreak: 'break-word'}}>
                 {text}
             </p>
             {overflows ? (
-                <div className="mt-1 text-xs font-semibold">
-                    <button type="button" className="text-amber-700 underline dark:text-amber-200"
+                <div className="mt-1">
+                    <button type="button" className="roadmap-link"
                             aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
                         {expanded ? 'Show less' : 'Show more'}
                     </button>

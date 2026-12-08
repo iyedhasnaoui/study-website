@@ -63,3 +63,10 @@ it('shows an error when the download fails', async () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to download this file.')
 })
+
+it('shows header details without a side panel', () => {
+    render(<DocumentViewer fileUrl={null} title="Notes" header={<p>Week one</p>} onBack={vi.fn()} />)
+
+    expect(screen.getByText('Week one')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+})

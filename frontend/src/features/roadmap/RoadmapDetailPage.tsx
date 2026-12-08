@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
 import { NodeCount } from '../../components/NodeCount'
+import { ClampedText } from '../zitouna/components/ClampedText'
 import { formatShortDate } from '../../lib/formatDate'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
@@ -126,7 +127,7 @@ export function RoadmapDetailPage({
 
   if (isLoading) {
     return (
-      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <main className="section-shell py-4">
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
           Loading roadmap…
         </div>
@@ -136,7 +137,7 @@ export function RoadmapDetailPage({
 
   if (error || !graph) {
     return (
-      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <main className="section-shell py-4">
         <div className="space-y-4">
           <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
             {error ?? 'Roadmap not found.'}
@@ -198,7 +199,7 @@ export function RoadmapDetailPage({
   )
 
   return (
-    <main className="roadmap-page mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="roadmap-page section-shell py-4">
       <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} />
 
       {showEditor ? (
@@ -227,12 +228,14 @@ export function RoadmapDetailPage({
         />
       ) : (
         <>
-          <header className="mb-6">
-            <div className="materials-heading">
-              <div>
+          <header className="mb-4">
+            <div className="materials-heading materials-heading--compact">
+              <div className="min-w-0 flex-1">
                 <p className="eyebrow">Study Roadmaps</p>
                 <h2>{graph.title}</h2>
-                <p>{graph.description || 'No description provided.'}</p>
+                <div className="roadmap-muted max-w-170 text-sm">
+                  <ClampedText text={graph.description || 'No description provided.'} lines={1} />
+                </div>
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-4">
@@ -250,7 +253,7 @@ export function RoadmapDetailPage({
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-4">{details}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-4">{details}</div>
           </header>
 
           <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />

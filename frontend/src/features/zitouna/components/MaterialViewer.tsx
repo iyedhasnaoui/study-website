@@ -6,8 +6,9 @@ import {formatShortDate} from '../../../lib/formatDate'
 import DocumentViewer from '../../../components/viewer/DocumentViewer'
 import {getLearningMaterial} from '../api'
 import type {LearningMaterial} from '../types'
+import {ClampedText} from './ClampedText'
 
-/** Material page at #zitouna/materials/:id: the PDF with the full labeled details beside it. */
+/** Material page at #zitouna/materials/:id: the full labeled details above a full-width PDF. */
 export default function MaterialViewer({id, onBack}: {id: number, onBack: () => void}) {
     const [material, setMaterial] = useState<LearningMaterial | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -30,8 +31,8 @@ export default function MaterialViewer({id, onBack}: {id: number, onBack: () => 
     // Signed, short-lived links; the API only issues them to signed-in users who may see this material.
     const {access, error: accessError} = useFileAccess(material && isPdf ? `/api/learning-materials/${material.id}/file-access` : null)
 
-    if (error) return <section className="section-shell mt-8"><p className="empty-state">{error}</p></section>
-    if (!material) return <section className="section-shell mt-8"><p className="empty-state">Loading material…</p></section>
+    if (error) return <section className="section-shell mt-4"><p className="empty-state">{error}</p></section>
+    if (!material) return <section className="section-shell mt-4"><p className="empty-state">Loading material…</p></section>
 
     const fields = ([
         ['Grade', material.gradeNote],
@@ -40,10 +41,12 @@ export default function MaterialViewer({id, onBack}: {id: number, onBack: () => 
         ['Roadmap followed', material.roadmapFollowed],
     ] as const).filter(([, value]) => value?.trim())
 
-    const side = (
+    const header = (
         <>
             <p className="eyebrow">{material.type}</p>
-            {material.description ? <p className="doc-viewer__description">{material.description}</p> : null}
+            {material.description ? (
+                <div className="doc-viewer__description"><ClampedText key={material.id} text={material.description} lines={1} /></div>
+            ) : null}
             <dl className="material-meta">
                 {material.authorUsername ? <div><dt>Author</dt><dd>{material.authorUsername}</dd></div> : null}
                 {material.createdAt ? <div><dt>Added</dt><dd>{formatShortDate(material.createdAt)}</dd></div> : null}
@@ -56,13 +59,13 @@ export default function MaterialViewer({id, onBack}: {id: number, onBack: () => 
     )
 
     return (
-        <section className="section-shell mt-8">
+        <section className="section-shell viewer-page">
             <DocumentViewer
                 fileUrl={isPdf ? access?.url ?? null : null}
                 downloadUrl={access?.downloadUrl ?? null}
                 title={material.title}
                 downloadName={material.originalFilename || `${material.title}.pdf`}
-                side={side}
+                header={header}
                 onBack={onBack}
                 notice={!isPdf ? 'Preview is available for PDF files only.'
                     : accessError ?? 'Loading your file…'}

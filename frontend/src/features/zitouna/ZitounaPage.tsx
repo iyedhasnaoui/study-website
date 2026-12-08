@@ -550,8 +550,10 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
         setTab(nextTab)
     }
 
+    const isViewingMaterial = tab === 'materials' && viewerId !== null
+
     return (
-        <main className="zitouna-page">
+        <main className={`zitouna-page${isViewingMaterial ? ' zitouna-page--viewer' : ''}`}>
             {tab === 'discover' && viewerId === null ? (
                 <section className="zitouna-hero section-shell">
                     <div>
@@ -570,7 +572,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                                   label="Search and filter Zitouna content"/>
             ) : null}
 
-            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab}/>
+            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial}/>
 
             {notice ? (
                 <div className="zitouna-notice section-shell flex items-center justify-between" role="status">
@@ -626,7 +628,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             ) : null}
 
             {tab === 'materials' && viewerId !== null ? (
-                <Suspense fallback={<section className="section-shell mt-8"><p className="empty-state">Loading viewer…</p></section>}>
+                <Suspense fallback={<section className="section-shell mt-4"><p className="empty-state">Loading viewer…</p></section>}>
                     <MaterialViewer id={viewerId} onBack={() => { window.location.hash = '#zitouna/materials' }} />
                 </Suspense>
             ) : null}
@@ -655,7 +657,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             {tab === 'faq' ? (
                 <section className="zitouna-workspace zitouna-workspace--single section-shell">
                     <div className="discovery-panel">
-                        <header className="materials-heading mb-10">
+                        <header className="materials-heading materials-heading--compact mb-4">
                             <div>
                                 <p className="eyebrow">Curated from the forum</p>
                                 <h2>Frequently asked questions</h2>
@@ -678,7 +680,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             {tab === 'roadmaps' ? (
                 <section className="zitouna-workspace zitouna-workspace--single section-shell">
                     <div className="discovery-panel">
-                        <header className="materials-heading mb-10">
+                        <header className="materials-heading materials-heading--compact mb-4">
                             <div>
                                 <p className="eyebrow">Study Roadmaps</p>
                                 <h2>Learning paths</h2>
@@ -709,8 +711,8 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
 
             {tab === 'forum' ? (
                 <section className="zitouna-workspace zitouna-workspace--single section-shell">
-                    <div className="discovery-panel mx-auto w-full max-w-240">
-                        <header className="materials-heading mb-10">
+                    <div className="discovery-panel">
+                        <header className="materials-heading materials-heading--compact mb-4">
                             <div>
                                 <p className="eyebrow">Community discussions</p>
                                 <h2>Forum</h2>
@@ -719,16 +721,19 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                             <button className="button button--gold" type="button" onClick={startPost}>+ New post</button>
                         </header>
 
-                        <PostFeed
-                            reloadKey={forumReloadKey}
-                            query={query || undefined}
-                            tagIds={selectedTags.length > 0 ? selectedTags : undefined}
-                            page={forumPage}
-                            size={PAGE_SIZE}
-                            onTotalPages={setForumTotalPages}
-                            onOpenPost={onOpenPost}
-                        />
-                        <Pagination currentPage={forumPage} totalPages={forumTotalPages} onPageChange={(p) => setForumPage(p)} />
+                        {/* The heading spans the shell; the posts keep a narrower reading width. */}
+                        <div className="mx-auto w-full max-w-240">
+                            <PostFeed
+                                reloadKey={forumReloadKey}
+                                query={query || undefined}
+                                tagIds={selectedTags.length > 0 ? selectedTags : undefined}
+                                page={forumPage}
+                                size={PAGE_SIZE}
+                                onTotalPages={setForumTotalPages}
+                                onOpenPost={onOpenPost}
+                            />
+                            <Pagination currentPage={forumPage} totalPages={forumTotalPages} onPageChange={(p) => setForumPage(p)} />
+                        </div>
                     </div>
                 </section>
             ) : null}
@@ -905,7 +910,7 @@ function MaterialsPanel({
     return (
         <section className="zitouna-workspace zitouna-workspace--single section-shell">
             <div className="discovery-panel">
-                <header className="materials-heading mb-10">
+                <header className="materials-heading materials-heading--compact mb-4">
                     <div>
                         <p className="eyebrow">Learning materials</p>
                         <h2>Study resources with context.</h2>

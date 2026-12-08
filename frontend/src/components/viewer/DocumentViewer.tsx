@@ -18,6 +18,8 @@ interface DocumentViewerProps {
     /** URL of the PDF (http(s) or blob:), or null when the file cannot be shown. */
     fileUrl: string | null
     title: string
+    /** Details shown under the title, above a full-width document. */
+    header?: ReactNode
     /** Side panel content (metadata, tags). Omit for a single-column viewer. */
     side?: ReactNode
     onBack: () => void
@@ -30,8 +32,8 @@ interface DocumentViewerProps {
     notice?: string
 }
 
-/** Reusable PDF viewer with a side panel. Lazy-load it: it pulls in pdf.js. */
-export default function DocumentViewer({fileUrl, title, side, onBack, backLabel = '← Back', downloadName, downloadUrl, notice}: DocumentViewerProps) {
+/** Reusable PDF viewer with an optional header or side panel. Lazy-load it: it pulls in pdf.js. */
+export default function DocumentViewer({fileUrl, title, header, side, onBack, backLabel = '← Back', downloadName, downloadUrl, notice}: DocumentViewerProps) {
     const [pageCount, setPageCount] = useState(0)
     const [pageNumber, setPageNumber] = useState(1)
     const [failed, setFailed] = useState(false)
@@ -153,6 +155,7 @@ export default function DocumentViewer({fileUrl, title, side, onBack, backLabel 
                     ) : null}
                 </div>
                 <h2 className="doc-viewer__title">{title}</h2>
+                {header ? <div className="doc-viewer__header">{header}</div> : null}
                 {downloadError ? <p className="form-error" role="alert">{downloadError}</p> : null}
             </div>
             <div className={`doc-viewer__body${side ? ' doc-viewer__body--side' : ''}`}>

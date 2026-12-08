@@ -39,11 +39,8 @@
   .roadmap-board--panel-open .react-flow__panel.top.left { max-width: calc(100% - 388px); }
 }
 
-/* Fills the screen under the sticky nav (90px, or 74px once the nav compacts). */
-.roadmap-page { display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
-@media (max-width: 1100px) {
-  .roadmap-page { min-height: calc(100dvh - 74px); }
-}
+/* Fills the screen below the compact navbar and muted tabs. */
+.roadmap-page { display: flex; flex-direction: column; min-height: calc(100dvh - var(--chrome-height)); }
 
 /* Boards: paper with a faint dot grid. */
 .roadmap-board .react-flow {

@@ -1,5 +1,7 @@
-.zitouna-page { min-height: 78vh; padding: 24px 0 110px; animation: zitouna-enter 240ms ease; }
+.zitouna-page { min-height: 78vh; padding: var(--tabs-gap) 0 110px; animation: zitouna-enter 240ms ease; }
 .zitouna-page > :first-child { margin-top: 0; }
+/* The material viewer sizes itself. */
+.zitouna-page--viewer { min-height: 0; padding-bottom: 0; }
 /* No fill mode: a lasting transform would trap fixed-position children. */
 @keyframes zitouna-enter { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .zitouna-page { animation: none; } }
@@ -14,7 +16,7 @@
 .zitouna-tabs button { min-height: 32px; padding: 0 16px; flex: 0 0 auto; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .78rem; font-weight: 800; }
 .zitouna-tabs button.is-active { background: var(--navy-900); color: white; }
 /* Above detail pages, where there is no .zitouna-page to supply the top spacing. */
-.zitouna-tabs--muted { margin-top: 24px; padding: 2px; background: transparent; box-shadow: none; }
+.zitouna-tabs--muted { margin-top: var(--tabs-gap); padding: 2px; background: transparent; box-shadow: none; }
 .zitouna-tabs--muted button { min-height: 28px; padding: 0 12px; font-size: .72rem; }
 .zitouna-tabs--muted button.is-active { background: var(--line); color: var(--ink); }
 .zitouna-global-filters { margin-top: 16px; padding: 16px 24px; border: 1px solid var(--line); border-radius: 25px; background: var(--paper); box-shadow: 0 20px 55px rgba(6,25,54,.07); }
@@ -84,6 +86,9 @@
 .simple-panel header > p:not(.eyebrow),.materials-heading > div > p:not(.eyebrow) { max-width: 680px; margin: 0; color: var(--muted); line-height: 1.7; }
 .materials-heading { display: flex; align-items: end; justify-content: space-between; gap: 30px; }
 .materials-heading h2 { margin: 4px 0; font: 400 1.65rem/1.2 Georgia, "Times New Roman", serif; }
+.materials-heading--compact .eyebrow { margin: 0; }
+.materials-heading--compact h2 { margin: 0; }
+.materials-heading--compact > div > p:not(.eyebrow) { font-size: .85rem; line-height: 1.5; }
 .material-form { margin: 0 0 30px; padding: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border: 1px solid rgba(195,149,56,.26); border-radius: 24px; background: var(--paper); box-shadow: 0 20px 50px rgba(6,25,54,.07); }
 .material-form label { display: grid; gap: 7px; color: var(--navy-900); font-size: .72rem; font-weight: 800; }
 .material-form input,.material-form textarea { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; outline: 0; background: white; color: var(--navy-900); font: inherit; }
@@ -191,7 +196,7 @@
 .dark .admin-tools input,.dark .admin-tools textarea,.dark .admin-tools select { border-color: rgba(255,255,255,.12); background: #06152f; color: white; }
 .dark .admin-tools button { background: var(--gold-500); color: var(--navy-950); }
 
-@media (max-width: 640px) { .zitouna-page { padding-top: 16px; } .zitouna-tabs--muted { margin-top: 16px; } .zitouna-hero { min-height: 370px; padding: 36px 25px; align-items: flex-start; flex-direction: column; } .zitouna-hero__mark { width: 92px; height: 92px; border-radius: 28px; } .zitouna-tabs { border-radius: 18px; } .zitouna-global-filters { padding: 16px; } .zitouna-global-filters__heading { align-items: flex-start; } .tag-filter-fields { grid-template-columns: 1fr; gap: 12px; } .area-toolbar,.materials-heading { align-items: stretch; flex-direction: column; } .post-button { width: 100%; } .material-form { grid-template-columns: 1fr; } .material-form__wide { grid-column: auto; } .material-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .zitouna-hero { min-height: 370px; padding: 36px 25px; align-items: flex-start; flex-direction: column; } .zitouna-hero__mark { width: 92px; height: 92px; border-radius: 28px; } .zitouna-tabs { border-radius: 18px; } .zitouna-global-filters { padding: 16px; } .zitouna-global-filters__heading { align-items: flex-start; } .tag-filter-fields { grid-template-columns: 1fr; gap: 12px; } .area-toolbar,.materials-heading { align-items: stretch; flex-direction: column; } .post-button { width: 100%; } .material-form { grid-template-columns: 1fr; } .material-form__wide { grid-column: auto; } .material-grid { grid-template-columns: 1fr; } }
 
 /* Learning materials card */
 .material-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); box-shadow: 0 15px 40px rgba(6,25,54,.055); transition: transform .2s ease, box-shadow .2s ease; }
@@ -233,7 +238,7 @@
 .doc-viewer__body { display: grid; gap: 24px; align-items: start; }
 .doc-viewer__body--side { grid-template-columns: minmax(0, 1fr) 320px; }
 .doc-viewer__main { min-width: 0; display: grid; gap: 16px; }
-.doc-viewer__bar { display: grid; gap: 16px; }
+.doc-viewer__bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .doc-viewer__actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .doc-viewer__btn { min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--navy-900); font-size: .78rem; font-weight: 800; cursor: pointer; }
 .doc-viewer__btn:disabled { opacity: .45; cursor: default; }
@@ -247,7 +252,20 @@
 .doc-viewer__side { padding: 23px; display: grid; gap: 14px; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); box-shadow: 0 15px 40px rgba(6,25,54,.055); }
 .doc-viewer__description { margin: 0; color: var(--muted); font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
 .doc-viewer__side .tag-row { margin-top: 0; }
+.doc-viewer__header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.doc-viewer__header .eyebrow,.doc-viewer__header .tag-row { margin: 0; }
+.doc-viewer__header .material-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.doc-viewer__header .material-meta > div { min-width: 0; }
 .dark .doc-viewer__btn,.dark .doc-viewer__stage,.dark .doc-viewer__side { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
 .dark .doc-viewer__btn,.dark .doc-viewer__title { color: #f7f1e2; }
 .dark .doc-viewer__description,.dark .doc-viewer__pager { color: #94a3b8; }
 @media (max-width: 900px) { .doc-viewer__body--side { grid-template-columns: 1fr; } }
+
+/* Material and attachment pages fill the screen below the chrome; ReviewFileViewer keeps the fixed stage height. */
+.viewer-page { min-height: calc(100dvh - var(--chrome-height)); padding-block: 16px; display: flex; flex-direction: column; }
+.viewer-page .doc-viewer,.viewer-page .doc-viewer__main { flex: 1; display: flex; flex-direction: column; }
+.viewer-page .doc-viewer__body { flex: 1; align-items: stretch; }
+.viewer-page .doc-viewer__side { align-self: start; }
+/* Size containment: the pages scroll inside the stage instead of stretching it. */
+.viewer-page .doc-viewer__stage { height: auto; flex: 1 1 0; contain: size; }
+@media (max-width: 900px) { .viewer-page .doc-viewer__body--side { grid-template-rows: 1fr auto; } }

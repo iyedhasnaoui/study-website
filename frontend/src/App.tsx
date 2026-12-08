@@ -357,7 +357,7 @@ function App() {
           }}
         />
       ) : forumRoute === 'attachment' && forumPostId && getAttachmentIdFromHash(hash) !== null ? (
-        <Suspense fallback={<main className="section-shell mt-8"><p className="empty-state">Loading viewer…</p></main>}>
+        <Suspense fallback={<main className="section-shell mt-4"><p className="empty-state">Loading viewer…</p></main>}>
           <AttachmentViewerPage
             postId={forumPostId}
             attachmentId={getAttachmentIdFromHash(hash)!}

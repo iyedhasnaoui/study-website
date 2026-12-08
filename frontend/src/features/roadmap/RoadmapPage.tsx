@@ -45,7 +45,7 @@ export function RoadmapPage({ onBackToFeed, onUnsavedChange }: RoadmapPageProps)
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="section-shell py-4">
       <div className="mb-6">
         <button
           type="button"

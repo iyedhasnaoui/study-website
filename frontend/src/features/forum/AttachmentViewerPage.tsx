@@ -50,8 +50,8 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
   const isPdf = attachment?.type === 'PDF'
   const { access, error: accessError } = useFileAccess(isPdf ? `/api/forum/attachments/${attachmentId}/file-access` : null)
 
-  if (error) return <main className="section-shell mt-8"><p className="empty-state">{error}</p></main>
-  if (!post || !attachment) return <main className="section-shell mt-8"><p className="empty-state">Loading attachment…</p></main>
+  if (error) return <main className="section-shell mt-4"><p className="empty-state">{error}</p></main>
+  if (!post || !attachment) return <main className="section-shell mt-4"><p className="empty-state">Loading attachment…</p></main>
 
   const side = (
     <>
@@ -67,7 +67,7 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
   )
 
   return (
-    <main className="section-shell mt-8">
+    <main className="section-shell viewer-page">
       <DocumentViewer
         fileUrl={isPdf ? access?.url ?? null : null}
         downloadUrl={access?.downloadUrl ?? null}
