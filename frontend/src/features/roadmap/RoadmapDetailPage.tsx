@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { NodeCount } from '../../components/NodeCount'
 import { ClampedText } from '../zitouna/components/ClampedText'
+import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
+import { extractYouTubeIds } from '../../lib/youtube'
 import { formatShortDate } from '../../lib/formatDate'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
@@ -229,7 +231,13 @@ export function RoadmapDetailPage({
                 <p className="eyebrow">Study Roadmaps</p>
                 <h2>{graph.title}</h2>
                 <div className="roadmap-muted max-w-170 text-sm">
-                  <ClampedText text={graph.description || 'No description provided.'} lines={1} />
+                  <ClampedText
+                    text={graph.description || 'No description provided.'}
+                    lines={1}
+                    extra={extractYouTubeIds(graph.description ?? '').length > 0
+                      ? <YouTubeEmbeds text={graph.description ?? ''} className="mt-2" />
+                      : null}
+                  />
                 </div>
               </div>
 

@@ -94,8 +94,8 @@ Server setup, including the environment files, is described in
 - The reverse proxy must forward the `Host` header unchanged and allow request bodies up to 200 MB.
 - clamd with signature updates (`freshclam`) enabled; about 1 to 2 GB of RAM.
 - Content-Security-Policy for the application page, for example:
-  `default-src 'self'; script-src 'self'; object-src 'none'; worker-src 'self' blob:; img-src 'self' data: <files-origin>; media-src <files-origin>; connect-src 'self' <api-origin> <files-origin> <keycloak-origin>; frame-ancestors 'none'; base-uri 'self'`
-  (no `unsafe-eval`). Start in report-only mode and check the Keycloak login flow. This repository
+  `default-src 'self'; script-src 'self'; object-src 'none'; worker-src 'self' blob:; img-src 'self' data: <files-origin>; media-src <files-origin>; frame-src https://www.youtube-nocookie.com; connect-src 'self' <api-origin> <files-origin> <keycloak-origin>; frame-ancestors 'none'; base-uri 'self'`
+  (no `unsafe-eval`; `frame-src` is for the YouTube players). Start in report-only mode and check the Keycloak login flow. This repository
   does not set it.
 - Dependency updates for `react-pdf`/`pdfjs-dist` and PDFBox (Dependabot or Renovate).
 

@@ -1,12 +1,15 @@
-import {useLayoutEffect, useRef, useState} from 'react'
+import {type ReactNode, useLayoutEffect, useRef, useState} from 'react'
 
 import '../../roadmap/roadmap.css'
 
 // Spelled out so Tailwind can find the class names.
 const CLAMP_CLASSES = {1: 'line-clamp-1', 2: 'line-clamp-2', 3: 'line-clamp-3'}
 
-/** Clamps text to a few lines and offers "Show more" only when something is actually hidden. */
-export function ClampedText({text, lines = 3}: {text: string, lines?: 1 | 2 | 3}) {
+/**
+ * Clamps text to a few lines and offers "Show more" only when something is actually hidden.
+ * `extra` is only rendered once expanded, so it counts as hidden.
+ */
+export function ClampedText({text, lines = 3, extra}: {text: string, lines?: 1 | 2 | 3, extra?: ReactNode}) {
     const ref = useRef<HTMLParagraphElement>(null)
     const [expanded, setExpanded] = useState(false)
     const [overflows, setOverflows] = useState(false)
@@ -27,7 +30,8 @@ export function ClampedText({text, lines = 3}: {text: string, lines?: 1 | 2 | 3}
             <p ref={ref} className={`break-all ${expanded ? '' : CLAMP_CLASSES[lines]}`} style={{maxWidth: '100%', wordBreak: 'break-word'}}>
                 {text}
             </p>
-            {overflows ? (
+            {expanded ? extra : null}
+            {overflows || extra ? (
                 <div className="mt-1">
                     <button type="button" className="roadmap-link"
                             aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>

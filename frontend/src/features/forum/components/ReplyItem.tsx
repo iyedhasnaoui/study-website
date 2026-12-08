@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '../../../auth/AuthContext'
+import { YouTubeEmbeds } from '../../../components/YouTubeEmbeds'
 import { deleteReply, updateReply } from '../api/forumApi'
 import type { ForumReplyResponseDto, ForumReplyUpdateDto } from '../types'
 import { AttachmentGallery } from './AttachmentGallery'
@@ -179,6 +180,8 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
             {reply.content ? (
               <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-zinc-300">{reply.content}</p>
             ) : null}
+
+            <YouTubeEmbeds text={reply.content} className="mt-3" />
 
             <AttachmentGallery attachments={reply.attachments} postId={reply.postId} compact />
 

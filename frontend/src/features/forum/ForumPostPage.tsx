@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
 import { getApiErrorMessage } from '../../lib/apiClient'
 import { getForumPostById } from './api/forumApi'
 import { AttachmentGallery } from './components/AttachmentGallery'
@@ -99,6 +100,8 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
               </div>
 
               <PostContent key={`${post.id}:${post.content}`} content={post.content} />
+
+              <YouTubeEmbeds text={post.content} />
 
               <AttachmentGallery attachments={post.attachments} postId={post.id} />
 

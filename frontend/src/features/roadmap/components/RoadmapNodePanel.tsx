@@ -1,3 +1,4 @@
+import { YouTubeEmbeds } from '../../../components/YouTubeEmbeds'
 import { MarkdownViewer } from './MarkdownViewer'
 import type { RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { getRoadmapHash } from '../roadmapRoutes'
@@ -23,6 +24,8 @@ export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
       ) : (
         <p className="roadmap-muted text-sm">No notes for this step yet.</p>
       )}
+
+      <YouTubeEmbeds text={`${description ?? ''}\n${content ?? ''}`} />
     </div>
   )
 }
