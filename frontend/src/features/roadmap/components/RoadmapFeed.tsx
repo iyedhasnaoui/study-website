@@ -5,6 +5,7 @@ import { NodeCount } from '../../../components/NodeCount'
 import { formatShortDate } from '../../../lib/formatDate'
 import { deleteRoadmap, getRoadmaps } from '../api/roadmapApi'
 import type { RoadmapResponseDto } from '../types'
+import { getRoadmapHash } from '../roadmapRoutes'
 
 const getErrorMessage = (error: unknown): string =>
     error instanceof Error ? error.message : 'Unable to load roadmaps.'
@@ -81,7 +82,7 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
     if (onSelectRoadmap) {
       onSelectRoadmap(roadmapId)
     } else {
-      window.location.hash = `#roadmaps/${roadmapId}`
+      window.location.hash = getRoadmapHash({ name: 'detail', roadmapId })
     }
   }
 

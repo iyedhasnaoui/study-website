@@ -16,7 +16,7 @@ it('opens PDFs in the viewer route of their post, without fetching anything', ()
   const get = vi.spyOn(apiClient, 'get')
   render(<AttachmentGallery attachments={[pdf]} postId={12} />)
 
-  expect(screen.getByRole('link', { name: /notes\.pdf/ })).toHaveAttribute('href', '#forum/12/attachments/5')
+  expect(screen.getByRole('link', { name: /notes\.pdf/ })).toHaveAttribute('href', '#zitouna/forum/12/attachments/5')
   expect(get).not.toHaveBeenCalled()
 })
 
@@ -40,11 +40,12 @@ it('tells anonymous visitors to sign in instead of playing media', async () => {
 
 it('parses the attachment route without disturbing the post route', () => {
   const hash = getForumAttachmentHash(12, 5)
-  expect(hash).toBe('#forum/12/attachments/5')
+  expect(hash).toBe('#zitouna/forum/12/attachments/5')
   expect(getForumRouteFromHash(hash)).toBe('attachment')
   expect(getPostIdFromHash(hash)).toBe(12)
   expect(getAttachmentIdFromHash(hash)).toBe(5)
-  expect(getForumRouteFromHash('#forum/12')).toBe('post')
-  expect(getAttachmentIdFromHash('#forum/12')).toBeNull()
-  expect(getForumRouteFromHash('#forum/12/attachments/x')).toBe('feed')
+  expect(getForumRouteFromHash('#zitouna/forum/12')).toBe('post')
+  expect(getAttachmentIdFromHash('#zitouna/forum/12')).toBeNull()
+  expect(getForumRouteFromHash('#zitouna/forum/12/attachments/x')).toBeNull()
+  expect(getForumRouteFromHash('#zitouna/forum')).toBeNull()
 })

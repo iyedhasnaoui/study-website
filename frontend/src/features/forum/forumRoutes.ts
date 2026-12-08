@@ -1,10 +1,9 @@
-export type ForumRoute = 'feed' | 'create' | 'post' | 'attachment'
+export type ForumRoute = 'create' | 'post' | 'attachment'
 
-export const FORUM_FEED_HASH = '#forum'
-export const FORUM_CREATE_HASH = '#forum/new'
-export const FORUM_POST_HASH_PREFIX = '#forum/'
+export const FORUM_CREATE_HASH = '#zitouna/forum/new'
+export const FORUM_POST_HASH_PREFIX = '#zitouna/forum/'
 
-const ATTACHMENT_HASH = /^#forum\/(\d+)\/attachments\/(\d+)$/
+const ATTACHMENT_HASH = /^#zitouna\/forum\/(\d+)\/attachments\/(\d+)$/
 
 export const getForumAttachmentHash = (postId: number, attachmentId: number): string =>
   `${FORUM_POST_HASH_PREFIX}${postId}/attachments/${attachmentId}`
@@ -19,7 +18,7 @@ export interface ForumPostRoute {
   postId: number
 }
 
-export const getForumRouteFromHash = (hash: string): ForumRoute => {
+export const getForumRouteFromHash = (hash: string): ForumRoute | null => {
   if (hash === FORUM_CREATE_HASH) return 'create'
   if (ATTACHMENT_HASH.test(hash)) return 'attachment'
   if (hash.startsWith(FORUM_POST_HASH_PREFIX)) {
@@ -27,7 +26,7 @@ export const getForumRouteFromHash = (hash: string): ForumRoute => {
     const id = Number(idPart)
     if (!Number.isNaN(id) && id > 0) return 'post'
   }
-  return 'feed'
+  return null
 }
 
 export const getPostIdFromHash = (hash: string): number | null => {
@@ -41,9 +40,6 @@ export const getPostIdFromHash = (hash: string): number | null => {
   return null
 }
 
-export const getForumHash = (route: ForumRoute, postId?: number): string => {
-  if (route === 'create') return FORUM_CREATE_HASH
-  if (route === 'post' && postId) return `${FORUM_POST_HASH_PREFIX}${postId}`
-  return FORUM_FEED_HASH
-}
+export const getForumHash = (route: 'create' | 'post', postId?: number): string =>
+  route === 'create' ? FORUM_CREATE_HASH : `${FORUM_POST_HASH_PREFIX}${postId}`
 

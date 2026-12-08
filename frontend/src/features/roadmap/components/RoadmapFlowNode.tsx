@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 
 import type { RoadmapNodeType } from '../types'
+import { getRoadmapHash } from '../roadmapRoutes'
 
 import '../roadmap.css'
 
@@ -62,7 +63,7 @@ function RoadmapFlowNodeComponent({ data, selected }: NodeProps) {
 
       {linkedRoadmapId ? (
         <a
-          href={`#roadmaps/${linkedRoadmapId}`}
+          href={getRoadmapHash({ name: 'detail', roadmapId: linkedRoadmapId })}
           onClick={(event) => event.stopPropagation()}
           className="mt-1 block text-[10px] font-semibold underline underline-offset-2 opacity-80 hover:opacity-100"
         >

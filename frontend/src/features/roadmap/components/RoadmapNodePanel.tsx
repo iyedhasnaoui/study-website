@@ -1,5 +1,6 @@
 import { MarkdownViewer } from './MarkdownViewer'
 import type { RoadmapFlowNodeData } from './RoadmapFlowNode'
+import { getRoadmapHash } from '../roadmapRoutes'
 
 /** Read-only details of the node picked in the preview. */
 export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
@@ -12,7 +13,7 @@ export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
       {description ? <p className="roadmap-muted text-sm">{description}</p> : null}
 
       {linkedRoadmapId ? (
-        <a href={`#roadmaps/${linkedRoadmapId}`} className="roadmap-link self-start">
+        <a href={getRoadmapHash({ name: 'detail', roadmapId: linkedRoadmapId })} className="roadmap-link self-start">
           Open its own roadmap
         </a>
       ) : null}

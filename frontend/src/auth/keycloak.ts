@@ -20,6 +20,8 @@ export function initKeycloak(): Promise<boolean> {
       .init({
         onLoad: 'check-sso',
         pkceMethod: 'S256',
+        // The default (fragment) appends the OAuth parameters to our hash route and breaks routing.
+        responseMode: 'query',
         checkLoginIframe: false,
         silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
       })

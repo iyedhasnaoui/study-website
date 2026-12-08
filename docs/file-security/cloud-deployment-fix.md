@@ -121,7 +121,7 @@ VITE_KEYCLOAK_URL=<keycloak-url>
 ```
 
 Then `npm run build` in `frontend/` and deploy `frontend/dist`.
-
+   
 ## Reverse proxy
 
 ```caddy

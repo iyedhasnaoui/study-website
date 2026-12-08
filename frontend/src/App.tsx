@@ -4,10 +4,10 @@ import './App.css'
 import { useAuth } from './auth/AuthContext'
 import { Navbar } from './components/Navbar'
 import { CreatePostPage } from './features/forum/CreatePostPage'
-import { ForumFeedPage } from './features/forum/ForumFeedPage'
 import { ForumPostPage } from './features/forum/ForumPostPage'
 import { getAttachmentIdFromHash, getForumHash, getForumRouteFromHash, getPostIdFromHash, type ForumRoute } from './features/forum/forumRoutes'
 import { RoadmapPage } from './features/roadmap/RoadmapPage'
+import { getRoadmapRouteFromHash } from './features/roadmap/roadmapRoutes'
 import { ZitounaPage } from './features/zitouna/ZitounaPage'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
@@ -18,24 +18,36 @@ const AttachmentViewerPage = lazy(() => import('./features/forum/AttachmentViewe
 export type AppSection = 'home' | 'zitouna' | 'forum' | 'roadmaps' | 'about' | 'admin'
 
 const getSectionFromHash = (hash: string): AppSection => {
-  if (hash.startsWith('#roadmaps')) return 'roadmaps'
-  if (hash.startsWith('#forum')) return 'forum'
+  // Roadmap and forum pages live under #zitouna/, so they must be matched before the Zitouna feeds.
+  if (getRoadmapRouteFromHash(hash)) return 'roadmaps'
+  if (getForumRouteFromHash(hash)) return 'forum'
   if (hash.startsWith('#zitouna')) return 'zitouna'
   if (hash.startsWith('#about')) return 'about'
   if (hash.startsWith('#admin')) return 'admin'
   return 'home'
 }
 
-const isZitounaHash = (hash: string) => hash.startsWith('#zitouna')
-const isDetailHash = (hash: string) => /^#(?:forum\/\d+|roadmaps\/\d+)/.test(hash)
+const isZitounaHash = (hash: string) => getSectionFromHash(hash) === 'zitouna'
+const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps)\/\d+/.test(hash)
+
+// Links shared before roadmaps and the forum moved under #zitouna/ keep working.
+const redirectLegacyHash = () => {
+  const { hash } = window.location
+  const nextHash = hash.replace(/^#(roadmaps|forum)(?=\/|$)/, '#zitouna/$1')
+  if (nextHash !== hash) window.history.replaceState(window.history.state, '', nextHash)
+}
 const HISTORY_ENTRY_ID = '__studyWebsiteHistoryEntryId'
 
 function App() {
   const { session, logout, login, register, isAdmin } = useAuth()
+  // First, so that everything below reads the redirected hash.
+  const [hash, setHash] = useState(() => {
+    redirectLegacyHash()
+    return window.location.hash
+  })
   const [section, setSection] = useState<AppSection>(() => getSectionFromHash(window.location.hash))
-  const [hash, setHash] = useState(() => window.location.hash)
-  const [hasVisitedZitouna, setHasVisitedZitouna] = useState(() => window.location.hash.startsWith('#zitouna'))
-  const [forumRoute, setForumRoute] = useState<ForumRoute>(() => getForumRouteFromHash(window.location.hash))
+  const [hasVisitedZitouna, setHasVisitedZitouna] = useState(() => isZitounaHash(window.location.hash))
+  const [forumRoute, setForumRoute] = useState<ForumRoute | null>(() => getForumRouteFromHash(window.location.hash))
   const [forumPostId, setForumPostId] = useState<number | null>(() => getPostIdFromHash(window.location.hash))
   const [toast, setToast] = useState<string | null>(null)
   const pendingScrollY = useRef<number | null>(null)
@@ -164,7 +176,7 @@ function App() {
         setSection(getSectionFromHash(nextHash))
         setForumRoute(getForumRouteFromHash(nextHash))
         setForumPostId(getPostIdFromHash(nextHash))
-        if (nextHash.startsWith('#zitouna')) setHasVisitedZitouna(true)
+        if (isZitounaHash(nextHash)) setHasVisitedZitouna(true)
         return
       }
       entryIdBeforeTransition.current = currentEntryId.current
@@ -177,17 +189,20 @@ function App() {
       setSection(getSectionFromHash(nextHash))
       setForumRoute(getForumRouteFromHash(nextHash))
       setForumPostId(getPostIdFromHash(nextHash))
-      if (nextHash.startsWith('#zitouna')) setHasVisitedZitouna(true)
+      if (isZitounaHash(nextHash)) setHasVisitedZitouna(true)
     }
 
     if (!window.location.hash) window.location.hash = '#home'
     initializeCurrentEntry()
     window.addEventListener('scroll', saveScrollPosition, {passive: true})
     window.addEventListener('popstate', handlePopState)
+    // Capture, so the redirect runs before any other hashchange listener reads the hash.
+    window.addEventListener('hashchange', redirectLegacyHash, true)
     window.addEventListener('hashchange', handleHashChange)
     return () => {
       window.removeEventListener('scroll', saveScrollPosition)
       window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('hashchange', redirectLegacyHash, true)
       window.removeEventListener('hashchange', handleHashChange)
       window.history.scrollRestoration = previousScrollRestoration
     }
@@ -214,7 +229,7 @@ function App() {
     setSection('home')
   }
 
-  const navigateForum = (nextRoute: ForumRoute, postId?: number) => {
+  const navigateForum = (nextRoute: 'create' | 'post', postId?: number) => {
     if (nextRoute === 'create' && !session) {
       openAuth('login')
       return
@@ -341,12 +356,7 @@ function App() {
           postId={forumPostId}
           onBack={() => returnToZitouna('forum')}
         />
-      ) : (
-        <ForumFeedPage
-          onCreateNew={() => navigateForum('create')}
-          onOpenPost={(postId) => navigateForum('post', postId)}
-        />
-      )}
+      ) : null}
 
       <footer className="site-footer">
         <div className="section-shell site-footer__inner">

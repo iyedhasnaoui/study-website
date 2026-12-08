@@ -12,7 +12,7 @@ import '../zitouna/zitouna.css'
 const formatBytes = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
-/** Forum attachment page at #forum/:postId/attachments/:attachmentId: the shared viewer with the file's details beside it. */
+/** Forum attachment page at #zitouna/forum/:postId/attachments/:attachmentId: the shared viewer with the file's details beside it. */
 export default function AttachmentViewerPage({ postId, attachmentId, onBack }: { postId: number; attachmentId: number; onBack: () => void }) {
   const [post, setPost] = useState<ForumPostResponseDto | null>(null)
   const [attachment, setAttachment] = useState<ForumAttachmentResponseDto | null>(null)

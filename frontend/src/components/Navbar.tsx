@@ -8,7 +8,7 @@ import type { AppSection } from '../App'
 
 interface NavbarProps {
   activeSection: AppSection
-  activeForumRoute: ForumRoute
+  activeForumRoute: ForumRoute | null
   user: AuthUser | null
   onNavigateHome: () => void
   onNavigateZitouna: () => void

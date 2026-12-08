@@ -24,7 +24,7 @@ vi.mock('./features/zitouna/ZitounaPage', async () => {
         <div data-testid="zitouna-state">{count}
           <button type="button" onClick={() => setCount((value) => value + 1)}>Change list state</button>
           <button type="button" onClick={() => onOpenPost?.(42)}>Open forum post</button>
-          <button type="button" onClick={() => { window.location.hash = '#roadmaps/29' }}>Open roadmap</button>
+          <button type="button" onClick={() => { window.location.hash = '#zitouna/roadmaps/29' }}>Open roadmap</button>
         </div>
       )
     },
@@ -38,9 +38,6 @@ vi.mock('./features/forum/ForumPostPage', () => ({
     </>
   ),
 }))
-vi.mock('./features/forum/ForumFeedPage', () => ({
-  ForumFeedPage: () => <div>Forum feed</div>,
-}))
 vi.mock('./features/forum/CreatePostPage', () => ({
   CreatePostPage: () => <div>Create post</div>,
 }))
@@ -48,7 +45,7 @@ vi.mock('./features/roadmap/RoadmapPage', () => ({
   RoadmapPage: ({onBackToFeed}: {onBackToFeed: () => void}) => (
     <>
       <div>Roadmap detail</div>
-      <button type="button" onClick={() => { window.location.hash = '#roadmaps/30' }}>Open another roadmap</button>
+      <button type="button" onClick={() => { window.location.hash = '#zitouna/roadmaps/30' }}>Open another roadmap</button>
       <button type="button" onClick={onBackToFeed}>Back to Roadmaps</button>
     </>
   ),
@@ -143,7 +140,7 @@ it('returns from consecutive roadmap details to the original tab and restores it
   fireEvent.click(screen.getByRole('button', {name: 'Open roadmap'}))
   expect(await screen.findByText('Roadmap detail')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', {name: 'Open another roadmap'}))
-  await waitFor(() => expect(window.location.hash).toBe('#roadmaps/30'))
+  await waitFor(() => expect(window.location.hash).toBe('#zitouna/roadmaps/30'))
   scrollTo.mockClear()
 
   fireEvent.click(screen.getByRole('button', {name: 'Back to Roadmaps'}))
@@ -168,7 +165,7 @@ it('does not write browser history state for scroll events', async () => {
 })
 
 it('continues to render a directly opened roadmap detail without a prior Zitouna visit', () => {
-  window.history.replaceState(null, '', '/#roadmaps/29')
+  window.history.replaceState(null, '', '/#zitouna/roadmaps/29')
 
   render(<App />)
 
@@ -179,7 +176,7 @@ it('continues to render a directly opened roadmap detail without a prior Zitouna
 })
 
 it('continues to render a directly opened forum post without a prior Zitouna visit', () => {
-  window.history.replaceState(null, '', '/#forum/42')
+  window.history.replaceState(null, '', '/#zitouna/forum/42')
 
   render(<App />)
 
@@ -212,4 +209,50 @@ it('preserves scroll position when switching between Zitouna tabs', async () => 
   expect(window.location.hash).toBe('#zitouna/roadmaps')
   // Should scroll to the preserved position (500), not to 0
   expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({top: 500}))
+})
+it('routes a material link to Zitouna', () => {
+  window.history.replaceState(null, '', '/#zitouna/materials/5')
+
+  render(<App />)
+
+  expect(screen.getByTestId('zitouna-state')).toBeVisible()
+  expect(window.location.hash).toBe('#zitouna/materials/5')
+})
+
+it.each([
+  ['#roadmaps', '#zitouna/roadmaps', 'zitouna-state'],
+  ['#forum', '#zitouna/forum', 'zitouna-state'],
+])('redirects the old %s feed link', (oldHash, newHash, testId) => {
+  window.history.replaceState(null, '', `/${oldHash}`)
+
+  render(<App />)
+
+  expect(window.location.hash).toBe(newHash)
+  expect(screen.getByTestId(testId)).toBeInTheDocument()
+})
+
+it.each([
+  ['#roadmaps/29', '#zitouna/roadmaps/29', 'Roadmap detail'],
+  ['#roadmaps/29/nodes/3', '#zitouna/roadmaps/29/nodes/3', 'Roadmap detail'],
+  ['#roadmaps/new', '#zitouna/roadmaps/new', 'Roadmap detail'],
+  ['#forum/42', '#zitouna/forum/42', 'Forum post detail'],
+  ['#forum/new', '#zitouna/forum/new', 'Create post'],
+])('redirects the old %s link on load', (oldHash, newHash, text) => {
+  window.history.replaceState(null, '', `/${oldHash}`)
+
+  render(<App />)
+
+  expect(window.location.hash).toBe(newHash)
+  expect(screen.getByText(text)).toBeInTheDocument()
+  expect(mockZitounaMounted).not.toHaveBeenCalled()
+})
+
+it('redirects an old link followed while the app is open', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  render(<App />)
+
+  act(() => { window.location.hash = '#forum/42' })
+
+  expect(await screen.findByText('Forum post detail')).toBeInTheDocument()
+  expect(window.location.hash).toBe('#zitouna/forum/42')
 })

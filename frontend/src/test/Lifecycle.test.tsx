@@ -16,7 +16,8 @@ it('releases the home interval and hash listener across 30 mount/unmount cycles'
       expect(vi.getTimerCount()).toBe(initialTimers)
     }
     const hashHandlers = added.mock.calls.filter(([type]) => type === 'hashchange')
-    expect(hashHandlers).toHaveLength(30)
-    for (const [type, handler] of hashHandlers) expect(removed).toHaveBeenCalledWith(type, handler)
+    // Per mount: the old-link redirect and the router.
+    expect(hashHandlers).toHaveLength(60)
+    for (const call of hashHandlers) expect(removed).toHaveBeenCalledWith(...call)
   } finally { vi.useRealTimers() }
 })

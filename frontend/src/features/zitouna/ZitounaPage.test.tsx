@@ -206,7 +206,7 @@ it('opens forum and roadmap resources from Discover through their existing route
     expect(window.location.hash).toBe(hashBefore)
 
     fireEvent.click(screen.getByText('A learning path'))
-    expect(window.location.hash).toBe('#roadmaps/9')
+    expect(window.location.hash).toBe('#zitouna/roadmaps/9')
 })
 
 it('opens an FAQ resource from Discover through its tab history entry', async () => {
@@ -346,7 +346,7 @@ it('reloads the forum feed when returning to it from the create post page', () =
     render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
     const before = Number(screen.getByTestId('forum-reload-key').textContent)
 
-    goToHash('#forum/new')
+    goToHash('#zitouna/forum/new')
     goToHash('#zitouna/forum')
 
     expect(Number(screen.getByTestId('forum-reload-key').textContent)).toBeGreaterThan(before)
@@ -360,7 +360,7 @@ it('refetches the same Discover page when returning to it', async () => {
     await waitFor(() => expect(apiMocks.getZitounaFeed).toHaveBeenLastCalledWith(expect.objectContaining({page: 1})))
     const calls = apiMocks.getZitounaFeed.mock.calls.length
 
-    goToHash('#forum/42')
+    goToHash('#zitouna/forum/42')
     goToHash('#zitouna/discover')
 
     await waitFor(() => expect(apiMocks.getZitounaFeed.mock.calls.length).toBeGreaterThan(calls))

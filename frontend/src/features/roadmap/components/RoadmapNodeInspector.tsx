@@ -4,6 +4,7 @@ import { MarkdownViewer } from './MarkdownViewer'
 import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import type { RoadmapNodeType } from '../types'
 import { MIN_NODES } from '../graphRules'
+import { getRoadmapHash } from '../roadmapRoutes'
 
 const EDITABLE_TYPES: RoadmapNodeType[] = ['PRIMARY', 'SECONDARY', 'OPTIONAL', 'NOTE']
 
@@ -139,7 +140,7 @@ export function RoadmapNodeInspector({
 
           {node.data.linkedRoadmapId ? (
             <a
-              href={`#roadmaps/${node.data.linkedRoadmapId}`}
+              href={getRoadmapHash({ name: 'detail', roadmapId: node.data.linkedRoadmapId })}
               className="block rounded-full border border-sky-200 px-4 py-2 text-center text-sm font-semibold text-sky-700 transition hover:bg-sky-50 dark:border-sky-900/70 dark:text-sky-300 dark:hover:bg-sky-950/40"
             >
               Open its own roadmap
@@ -184,7 +185,7 @@ export function RoadmapNodeInspector({
           ) : null}
           {node.data.linkedRoadmapId ? (
             <a
-              href={`#roadmaps/${node.data.linkedRoadmapId}`}
+              href={getRoadmapHash({ name: 'detail', roadmapId: node.data.linkedRoadmapId })}
               className="inline-block rounded-full border border-sky-200 px-4 py-1.5 text-sm font-semibold text-sky-700 transition hover:bg-sky-50 dark:border-sky-900/70 dark:text-sky-300 dark:hover:bg-sky-950/40"
             >
               Open its own roadmap

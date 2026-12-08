@@ -13,6 +13,7 @@ import {PostFeed} from '../forum/components/PostFeed'
 import {ReviewFileList} from './ReviewFileList'
 import {readReviewFiles} from './reviewFiles'
 import {RoadmapFeedPage} from '../roadmap/RoadmapFeedPage'
+import {getRoadmapHash} from '../roadmap/roadmapRoutes'
 
 import {
     // createFaq,
@@ -539,7 +540,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
             if (onOpenPost) onOpenPost(item.id)
             else navigateToTab('forum')
         }
-        else if (item.area === 'ROADMAP') window.location.hash = `#roadmaps/${item.id}`
+        else if (item.area === 'ROADMAP') window.location.hash = getRoadmapHash({name: 'detail', roadmapId: item.id})
         else if (item.area === 'LEARNING_MATERIAL') window.location.hash = `#zitouna/materials/${item.id}`
         else navigateToTab('faq')
     }
@@ -693,7 +694,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                             </div>
                             {canContribute ? (
                                 <button className="button button--gold" type="button"
-                                        onClick={() => { window.location.hash = '#roadmaps/new' }}>
+                                        onClick={() => { window.location.hash = getRoadmapHash({name: 'create'}) }}>
                                     Create roadmap
                                 </button>
                             ) : null}
@@ -702,7 +703,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
                         <RoadmapFeedPage
                             key={roadmapsRefreshKey}
                             onOpenRoadmap={(roadmapId) => {
-                                window.location.hash = `#roadmaps/${roadmapId}`
+                                window.location.hash = getRoadmapHash({name: 'detail', roadmapId})
                             }}
                             sharedFilters={{query: query || undefined, tagIds: selectedTags}}
                             page={roadmapsPage}

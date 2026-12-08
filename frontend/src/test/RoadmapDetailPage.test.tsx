@@ -74,7 +74,7 @@ it('shows the author the preview with a way into the editor', async () => {
   render(<RoadmapDetailPage roadmapId={42} onBackToFeed={backToFeed} />)
 
   fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
-  expect(window.location.hash).toBe('#roadmaps/42/edit')
+  expect(window.location.hash).toBe('#zitouna/roadmaps/42/edit')
 })
 
 it('opens the editor on the edit route for the author', async () => {
@@ -85,7 +85,7 @@ it('opens the editor on the edit route for the author', async () => {
 
   expect(await screen.findByTestId('roadmap-graph-editor')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View' }))
-  expect(window.location.hash).toBe('#roadmaps/42')
+  expect(window.location.hash).toBe('#zitouna/roadmaps/42')
 })
 
 it('keeps the preview on the edit route for anyone who cannot edit', async () => {
