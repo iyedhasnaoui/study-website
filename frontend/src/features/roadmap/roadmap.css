@@ -19,24 +19,30 @@
 
 /* Cards, text and links around the boards. */
 .roadmap-card { border: 1px solid var(--line); border-radius: 28px; background: var(--paper); box-shadow: 0 20px 50px rgba(6,25,54,.07); }
-.roadmap-panel__title { margin: 0; font: 400 2rem/1.2 Georgia, "Times New Roman", serif; }
+.roadmap-panel__title { margin: 0; font: 400 1.5rem/1.2 Georgia, "Times New Roman", serif; }
 .roadmap-muted { color: var(--muted); }
+.roadmap-close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 1.5rem; line-height: 1; }
+.roadmap-close:hover { background: var(--line); }
 .roadmap-link { padding: 0; border: 0; background: transparent; color: var(--navy-900); font-size: .78rem; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
 .dark .roadmap-card { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
 .dark .roadmap-muted { color: #aebbd0; }
 .dark .roadmap-link { color: #f7f1e2; }
+.dark .roadmap-close { color: #aebbd0; }
 .roadmap-link--muted { color: var(--muted); }
 .dark .roadmap-link--muted { color: #aebbd0; }
 
 /* Node details laid over a board, clear of the React Flow attribution; a bottom sheet when narrow. */
-.roadmap-overlay { position: absolute; z-index: 10; top: 16px; right: 16px; bottom: 32px; width: 340px; max-width: calc(100% - 32px); display: flex; flex-direction: column; }
+.roadmap-overlay { position: absolute; z-index: 10; top: 16px; right: 16px; bottom: 32px; width: min(340px, 33%); max-width: calc(100% - 32px); display: flex; flex-direction: column; }
+/* Long words, links and code wrap instead of widening the panel. */
+.roadmap-overlay__body { overflow-wrap: anywhere; }
+.roadmap-overlay__body pre { white-space: pre-wrap; }
 @media (max-width: 640px) {
   .roadmap-overlay { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-width: none; max-height: 60%; border-radius: 28px 28px 0 0; }
 }
 /* Keep the editor's toolbar and messages out from under the side panel. */
 @media (min-width: 641px) {
-  .roadmap-board--panel-open .react-flow__panel.top.left { max-width: calc(100% - 388px); }
+  .roadmap-board--panel-open .react-flow__panel.top.left { max-width: calc(100% - min(340px, 33%) - 48px); }
 }
 
 /* Fills the screen below the compact navbar and muted tabs. */

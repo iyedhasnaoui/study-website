@@ -7,7 +7,7 @@ export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
   const { title, description, content, linkedRoadmapId } = data
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <h3 className="roadmap-panel__title">{title}</h3>
 
       {description ? <p className="roadmap-muted text-sm">{description}</p> : null}

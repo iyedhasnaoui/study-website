@@ -38,6 +38,7 @@ import {
 import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { RoadmapNodeInspector } from './RoadmapNodeInspector'
 import { RoadmapOverlayPanel } from './RoadmapOverlayPanel'
+import { useFocusSelectedNode } from './useFocusSelectedNode'
 
 import '@xyflow/react/dist/style.css'
 
@@ -85,7 +86,14 @@ function GraphCanvas({
   const nextTempId = useRef(0)
   const canvasRef = useRef<HTMLDivElement>(null)
   const connectStartNode = useRef<string | null>(null)
-  const { screenToFlowPosition, fitView } = useReactFlow()
+  const flow = useReactFlow<FlowNode>()
+  const { screenToFlowPosition, fitView } = flow
+  const [panelId, setPanelId] = useFocusSelectedNode(
+    flow,
+    canvasRef,
+    selectedId,
+    focusNodeId ? nodeId(focusNodeId) : null,
+  )
 
   const applyGraph = useCallback(
     (next: RoadmapGraphResponseDto) => {
@@ -124,13 +132,14 @@ function GraphCanvas({
     if (!focusNodeId) return
     const target = nodeId(focusNodeId)
     setSelectedId(target)
+    setPanelId(target)
     // Centring only works once React Flow has measured the nodes, which happens after first paint.
     const timer = window.setTimeout(
       () => void fitView({ nodes: [{ id: target }], duration: 400, maxZoom: 1.2 }),
       200,
     )
     return () => window.clearTimeout(timer)
-  }, [fitView, focusNodeId])
+  }, [fitView, focusNodeId, setPanelId])
 
   const selectedNode = useMemo(
     () => nodes.find((node) => node.id === selectedId) ?? null,
@@ -138,6 +147,7 @@ function GraphCanvas({
   )
 
   const closePanel = useCallback(() => setSelectedId(null), [])
+  const panelNode = selectedNode?.id === panelId ? selectedNode : null
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowNode>[]) => {
@@ -202,9 +212,11 @@ function GraphCanvas({
 
       setNodes((current) => [...current, node])
       setSelectedId(id)
+      // A new step is already in the middle of the board, so open it without moving.
+      setPanelId(id)
       setIsDirty(true)
     },
-    [screenToFlowPosition, setNodes],
+    [screenToFlowPosition, setNodes, setPanelId],
   )
 
   const patchSelectedNode = useCallback(
@@ -333,7 +345,7 @@ function GraphCanvas({
 
       <div
         ref={canvasRef}
-        className={`roadmap-board relative min-h-120 w-full flex-1 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950 ${selectedNode ? 'roadmap-board--panel-open' : ''}`}
+        className={`roadmap-board relative min-h-120 w-full flex-1 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950 ${panelNode ? 'roadmap-board--panel-open' : ''}`}
       >
         <div className="absolute inset-0">
           <ReactFlow<FlowNode>
@@ -446,7 +458,7 @@ function GraphCanvas({
           </ReactFlow>
         </div>
 
-        {selectedNode ? (
+        {selectedNode && panelNode ? (
           <RoadmapOverlayPanel
             key={selectedNode.id}
             label={NODE_TYPE_LABELS[selectedNode.data.nodeType]}

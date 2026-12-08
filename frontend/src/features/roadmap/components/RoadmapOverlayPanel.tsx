@@ -41,13 +41,13 @@ export function RoadmapOverlayPanel({ label, onClose, children }: RoadmapOverlay
       tabIndex={-1}
       className="roadmap-card roadmap-overlay"
     >
-      <div className="flex items-center justify-between gap-4 px-6 pt-6 pb-4">
+      <div className="flex items-center justify-between gap-4 px-6 pt-4 pb-2">
         <p className="eyebrow">{label}</p>
-        <button type="button" onClick={onClose} className="roadmap-link">
-          Close
+        <button type="button" onClick={onClose} aria-label="Close" className="roadmap-close -mr-2">
+          <span aria-hidden="true">×</span>
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
+      <div className="roadmap-overlay__body min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
     </aside>
   )
 }

@@ -1,0 +1,87 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+import { RoadmapPreview } from '../features/roadmap/components/RoadmapPreview'
+import type { RoadmapGraphResponseDto } from '../features/roadmap/types'
+
+const setCenter = vi.fn()
+
+// jsdom cannot lay a board out, so React Flow is reduced to one selecting button per node.
+vi.mock('@xyflow/react', async (importOriginal) => {
+  const { useEffect, useState } = await import('react')
+  type Node = { id: string; selected?: boolean; position: { x: number; y: number } }
+  return {
+    ...(await importOriginal<typeof import('@xyflow/react')>()),
+    Background: () => null,
+    Controls: () => null,
+    useNodesState: (initial: Node[]) => [...useState(initial), vi.fn()],
+    ReactFlow: function FakeFlow({ nodes, onInit }: {
+      nodes: Node[]
+      onInit: (flow: unknown) => void
+      children: ReactNode
+    }) {
+      const [, setSelected] = useState(0)
+      useEffect(() => {
+        onInit({ setCenter, getNode: (id: string) => nodes.find((node) => node.id === id) })
+      }, []) // eslint-disable-line react-hooks/exhaustive-deps
+      return nodes.map((node) => (
+        <button
+          key={node.id}
+          onClick={() => {
+            nodes.forEach((other) => { other.selected = other === node })
+            setSelected((count) => count + 1)
+            onInit({ setCenter, getNode: () => node })
+          }}
+        >
+          {node.id}
+        </button>
+      ))
+    },
+  }
+})
+
+const graph = {
+  nodes: [{ id: 1, title: 'Basics', nodeType: 'PRIMARY', positionX: 100, positionY: 50 }],
+  edges: [],
+} as unknown as RoadmapGraphResponseDto
+
+beforeEach(() => {
+  setCenter.mockReset()
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it('shows the panel only once the board has moved to the node', async () => {
+  let finish = () => {}
+  setCenter.mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+  render(<RoadmapPreview graph={graph} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'n1' }))
+  expect(setCenter).toHaveBeenLastCalledWith(100, 50, { zoom: 1.1, duration: 400 })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  await act(async () => finish())
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+})
+
+it('still shows the panel when the move is interrupted', async () => {
+  vi.useFakeTimers()
+  setCenter.mockReturnValue(new Promise(() => {}))
+  render(<RoadmapPreview graph={graph} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'n1' }))
+  await act(() => vi.advanceTimersByTimeAsync(500))
+
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+})
+
+it('opens a deep-linked node straight away, leaving the viewport alone', () => {
+  render(<RoadmapPreview graph={graph} focusNodeId={1} />)
+
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  expect(setCenter).not.toHaveBeenCalled()
+})

@@ -8,6 +8,7 @@ import type { RoadmapGraphResponseDto, RoadmapNodeType } from '../features/roadm
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('DOMMatrixReadOnly', class { m22 = 1 })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
 })
 afterAll(() => vi.unstubAllGlobals())
 
@@ -39,7 +40,9 @@ it('shows the top bar, save state and problems, and edits a node in the overlay'
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
   fireEvent.click(await screen.findByText('Vectors'))
-  expect(screen.getByRole('dialog', { name: 'Core step details' })).toBeInTheDocument()
+  // The panel opens once the board has moved to the node.
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Core step details' })).toBeInTheDocument()
 
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Matrices' } })
   expect(screen.getByRole('button', { name: 'Save graph' })).toBeInTheDocument()
