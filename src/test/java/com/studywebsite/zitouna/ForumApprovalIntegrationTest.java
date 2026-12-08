@@ -275,6 +275,43 @@ class ForumApprovalIntegrationTest {
         publicContent("Revised proposal");
     }
 
+    @Test void onlyContentEditsSetEditedAtAndReadersSeeItOnceApproved() throws Exception {
+        Long id = approved.getId();
+        mvc.perform(put("/api/forum/posts/{id}", id).with(as("contributor")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Published title\",\"content\":\"Published content\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.editedAt").isEmpty());
+        posts.flush();
+        decision("admin", "approve", approved.getVersion(), 204);
+        assertThat(approved.getEditedAt()).isNull();
+
+        edit("contributor", "Proposed content");
+        var editedAt = approved.getEditedAt();
+        assertThat(editedAt).isNotNull();
+        mvc.perform(get("/api/forum/posts/{id}", id).with(as("other"))).andExpect(jsonPath("$.editedAt").isEmpty());
+        mvc.perform(get("/api/forum/posts/{id}", id).with(as("contributor"))).andExpect(jsonPath("$.editedAt").isNotEmpty());
+
+        mvc.perform(put("/api/admin/moderation/FORUM/{id}", id).with(as("admin")).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title":"Admin queue title","content":"Admin queue content","tagSelection":{"institutionIds":[%d]}}
+                        """.formatted(tags.findByNormalizedNameAndParentIsNull("tum").orElseThrow().getId())))
+                .andExpect(status().is2xxSuccessful());
+        posts.flush();
+        decision("admin", "approve", approved.getVersion(), 204);
+        assertThat(approved.getEditedAt()).isEqualTo(editedAt);
+        mvc.perform(get("/api/forum/posts/{id}", id)).andExpect(jsonPath("$.editedAt").isNotEmpty());
+    }
+
+    @Test void replyEditedAtIsSetOnlyWhenTheContentChanges() throws Exception {
+        ForumReply reply = replies.saveAndFlush(ForumReply.builder()
+                .post(approved).author(owner).content("Existing reply").build());
+        for (String content : List.of("Existing reply", "Changed reply")) {
+            mvc.perform(put("/api/forum/posts/{id}/replies/{replyId}", approved.getId(), reply.getId())
+                    .with(as("contributor")).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"content\":\"" + content + "\"}")).andExpect(status().isOk());
+            assertThat(reply.getEditedAt() != null).isEqualTo(content.equals("Changed reply"));
+        }
+    }
+
     @Test void editingAnUnpublishedPostStillRequiresApproval() throws Exception {
         approved.setModerationStatus(ModerationStatus.NEEDS_FIXING);
         posts.saveAndFlush(approved);

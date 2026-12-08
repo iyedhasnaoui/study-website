@@ -21,5 +21,6 @@ public class ForumReplyResponseDto {
     private List<ForumAttachmentResponseDto> attachments;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime editedAt;
 }
 

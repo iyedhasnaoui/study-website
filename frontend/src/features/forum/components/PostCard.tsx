@@ -50,7 +50,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
   }, [post.content, post.id, post.title, canEdit, session?.user.id])
 
   const postedDate = post.createdAt ? formatShortDate(post.createdAt) : 'Unknown'
-  const editedDate = post.updatedAt ? formatShortDate(post.updatedAt) : null
+  const editedDate = post.editedAt ? formatShortDate(post.editedAt) : null
 
   const authorLabel = useMemo(() => {
     if (post.authorUsername) {
@@ -252,12 +252,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {post.tags.length > 0 ? (
               post.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-200"
-                >
-                  #{tag}
-                </span>
+                <span key={tag} className="tag-pill">#{tag}</span>
               ))
             ) : (
               <span className="text-sm text-slate-400 dark:text-zinc-500">No tags</span>

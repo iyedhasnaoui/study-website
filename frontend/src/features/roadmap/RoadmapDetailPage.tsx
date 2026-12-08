@@ -186,12 +186,7 @@ export function RoadmapDetailPage({
       {graph.tags && graph.tags.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {graph.tags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
-            >
-              {tag}
-            </span>
+            <span key={tag} className="tag-pill">#{tag}</span>
           ))}
         </div>
       )}

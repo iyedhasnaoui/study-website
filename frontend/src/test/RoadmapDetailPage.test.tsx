@@ -57,7 +57,7 @@ it('renders the roadmap after the loading state completes', async () => {
   await act(async () => resolveGraph(graph))
 
   expect(screen.getByRole('heading', { name: graph.title })).toBeVisible()
-  expect(screen.getByText('Algebra')).toBeVisible()
+  expect(screen.getByText('#Algebra')).toBeVisible()
   expect(screen.getByTestId('roadmap-preview')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
 })

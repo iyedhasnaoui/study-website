@@ -26,8 +26,10 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @RestController
@@ -164,6 +166,10 @@ public class ForumPostController {
             }
         }
 
+        if (!Objects.equals(title, baseTitle) || !Objects.equals(content, baseContent)) {
+            existing.setEditedAt(LocalDateTime.now());
+        }
+
         if (existing.getModerationStatus() == null
                 || existing.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED) {
             existing.setPendingTitle(title);
@@ -223,6 +229,8 @@ public class ForumPostController {
                         .toList())
                 .createdAt(p.getCreatedAt())
                 .updatedAt(p.getUpdatedAt())
+                // An unapproved revision is not an edit of what other readers see.
+                .editedAt(showRevision || p.getRevisionStatus() == null ? p.getEditedAt() : null)
                 .replyCount(p.getReplies() == null ? 0 : (int) p.getReplies().stream()
                         .filter(reply -> AuthorVisibility.isVisible(reply.getAuthor()))
                         .count())

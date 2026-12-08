@@ -193,8 +193,8 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
 
       <footer className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-zinc-400">
         <span>Posted {formatDateTime(reply.createdAt)}</span>
-        {reply.updatedAt && reply.updatedAt !== reply.createdAt ? (
-          <span>Updated {formatDateTime(reply.updatedAt)}</span>
+        {reply.editedAt ? (
+          <span>Updated {formatDateTime(reply.editedAt)}</span>
         ) : null}
       </footer>
     </article>

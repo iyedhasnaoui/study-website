@@ -94,9 +94,7 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
                 </h1>
                 <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                   Posted {formatDateTime(post.createdAt)}
-                  {post.updatedAt && post.updatedAt !== post.createdAt
-                    ? ` · Updated ${formatDateTime(post.updatedAt)}`
-                    : ''}
+                  {post.editedAt ? ` · Updated ${formatDateTime(post.editedAt)}` : ''}
                 </p>
               </div>
 
@@ -107,12 +105,7 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
               <div className="flex flex-wrap items-center gap-2">
                 {post.tags.length > 0 ? (
                   post.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-200"
-                    >
-                      #{tag}
-                    </span>
+                    <span key={tag} className="tag-pill">#{tag}</span>
                   ))
                 ) : (
                   <span className="text-sm text-slate-400 dark:text-zinc-500">No tags</span>

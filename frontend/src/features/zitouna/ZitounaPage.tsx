@@ -166,9 +166,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                         <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Tags</div>
                         <div className="flex flex-wrap gap-1">
                             {tagList.map((tag) => (
-                                <span key={tag} className="inline-block px-2 py-0.5 text-xs font-semibold rounded-md bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                                    #{tag}
-                                </span>
+                                <span key={tag} className="tag-pill">#{tag}</span>
                             ))}
                         </div>
                     </div>
@@ -213,9 +211,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                         <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Tags</div>
                         <div className="flex flex-wrap gap-1">
                             {tagList.map((tag) => (
-                                <span key={tag} className="inline-block px-2 py-0.5 text-xs font-semibold rounded-md bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                                    #{tag}
-                                </span>
+                                <span key={tag} className="tag-pill">#{tag}</span>
                             ))}
                         </div>
                     </div>
@@ -242,9 +238,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                         <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Tags</div>
                         <div className="flex flex-wrap gap-1">
                             {tagList.map((tag) => (
-                                <span key={tag} className="inline-block px-2 py-0.5 text-xs font-semibold rounded-md bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                                    #{tag}
-                                </span>
+                                <span key={tag} className="tag-pill">#{tag}</span>
                             ))}
                         </div>
                     </div>

@@ -78,7 +78,7 @@ export function CreateReplyForm({ postId, onCreated }: CreateReplyFormProps) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex items-center justify-center rounded-full bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
+          className="button button--gold disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? 'Posting…' : 'Post reply'}
         </button>

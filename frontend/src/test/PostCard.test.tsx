@@ -11,7 +11,7 @@ import { updatePost } from '../features/forum/api/forumApi'
 
 const post: ForumPostResponseDto = { id: 7, title: 'Local discussion', content: 'Original content', authorId: 1,
   authorUsername: 'author', tags: [], moderationStatus: 'APPROVED', moderationNote: null,
-  attachments: [], createdAt: null, updatedAt: null, replyCount: 2 }
+  attachments: [], createdAt: null, updatedAt: null, editedAt: null, replyCount: 2 }
 const onDelete = vi.fn()
 beforeEach(() => { auth.session = null; auth.role = null })
 
@@ -64,15 +64,20 @@ it('lets a viewer edit their own post while keeping Delete unavailable', () => {
 })
 
 it('shows the username without an ID and hides a same-day edit', () => {
-  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', updatedAt: '2020-11-02T17:00:00' }} />)
+  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', editedAt: '2020-11-02T17:00:00' }} />)
   expect(screen.getByText('author')).toBeInTheDocument()
   expect(screen.queryByText(/#1/)).not.toBeInTheDocument()
   expect(screen.queryByText(/edited/)).not.toBeInTheDocument()
 })
 
 it('shows the edit date when it falls on another day', () => {
-  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', updatedAt: '2020-11-06T09:00:00' }} />)
+  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', editedAt: '2020-11-06T09:00:00' }} />)
   expect(screen.getByText(/^edited /)).toBeInTheDocument()
+})
+
+it('shows no edit date when only the record changed', () => {
+  render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', updatedAt: '2020-11-06T09:00:00' }} />)
+  expect(screen.queryByText(/edited/)).not.toBeInTheDocument()
 })
 
 it('closes the editor when the session loses permission', async () => {

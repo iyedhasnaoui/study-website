@@ -40,6 +40,10 @@ public class ForumPost {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    // Set only when the author or an admin edits the content; moderation leaves it alone.
+    @Column(name = "edited_at")
+    private LocalDateTime editedAt;
+
     @Column(name = "title")
     private String title;
 

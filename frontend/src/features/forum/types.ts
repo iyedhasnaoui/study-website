@@ -56,6 +56,7 @@ export interface ForumPostResponseDto {
   attachments: ForumAttachmentResponseDto[]
   createdAt: string | null
   updatedAt: string | null
+  editedAt: string | null
   replyCount: number
 }
 
@@ -82,5 +83,6 @@ export interface ForumReplyResponseDto {
   attachments: ForumAttachmentResponseDto[]
   createdAt: string | null
   updatedAt: string | null
+  editedAt: string | null
 }
 

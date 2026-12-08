@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -111,6 +112,9 @@ public class ForumReplyController {
             if (content.isBlank() && (existing.getAttachments() == null || existing.getAttachments().isEmpty())) {
                 throw new InvalidForumContributionException("Write a reply or attach a PDF, audio, or video file");
             }
+            if (!content.equals(existing.getContent())) {
+                existing.setEditedAt(LocalDateTime.now());
+            }
             existing.setContent(content);
         }
 
@@ -167,6 +171,7 @@ public class ForumReplyController {
                         .toList())
                 .createdAt(r.getCreatedAt())
                 .updatedAt(r.getUpdatedAt())
+                .editedAt(r.getEditedAt())
                 .build();
     }
 
