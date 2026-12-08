@@ -1,10 +1,12 @@
+Testing instance is LIVE , try it now : 152-67-66-214.sslip.io
+
 # Ifriqiya Academic Circle
 
 The application is organised around three user-facing areas:
 
 - **Zitouna** — unified discovery for forum posts, roadmaps, learning materials, and FAQs.
 - **About us** — the project mission and community principles.
-- **Profile** — registration, sign-in, and account controls.
+- **Profile** — registration, sign-in (through Keycloak), and account controls.
 
 ## Zitouna model
 
@@ -16,6 +18,49 @@ Forum posts, roadmaps, and learning materials are submitted as `PENDING` and onl
 
 Learning-material uploads accept PDF, audio, and video files and capture optional context about the contributor's grade, solution approach, method, and followed roadmap. Files are stored below `uploads/materials`, which is ignored by Git.
 
+## Pages and links
+
+The frontend uses hash routes. All Zitouna pages live under `#zitouna/`.
+
+| Route | Page |
+| --- | --- |
+| `#zitouna/discover`, `/materials`, `/roadmaps`, `/forum`, `/faq`, `/admin` | Zitouna tabs (`admin` is for administrators) |
+| `#zitouna/materials/{id}` | Learning material in the document viewer |
+| `#zitouna/roadmaps/new` | Create a roadmap |
+| `#zitouna/roadmaps/{id}` | Roadmap preview |
+| `#zitouna/roadmaps/{id}/nodes/{nodeId}` | Preview with that step selected and centred |
+| `#zitouna/roadmaps/{id}/edit` | Roadmap editor |
+| `#zitouna/forum/new` | Create a post |
+| `#zitouna/forum/{id}` | Forum post and replies |
+| `#zitouna/forum/{id}/attachments/{attachmentId}` | Forum attachment viewer |
+
+Old `#roadmaps...` and `#forum...` links redirect to the matching `#zitouna/...` URL.
+
+## Roadmaps
+
+- **Preview** is read-only and open to everyone who can see the roadmap. Selecting a step centres it and opens its notes beside the board (below it on narrow screens).
+- **Edit** is for the author, unless the roadmap is rejected. The editor warns before you leave through its links, the Zitouna tabs, **Back to Home** or the logo with unsaved changes. The browser's Back button does not warn.
+
+## Document viewer
+
+PDFs open in a viewer built on `react-pdf` (pdf.js), used for learning materials, forum attachments and the administrator's review files. It scrolls continuously and has page navigation, zoom and, where allowed, download. It is loaded only when a document is opened, and the pdf.js worker is bundled with the app rather than fetched from a CDN. Unapproved materials can be viewed by their author and administrators but not downloaded from the viewer.
+
+## YouTube links
+
+YouTube links in forum posts, replies, roadmap step notes and roadmap descriptions (once expanded) get a **Play YouTube video** button. Nothing is requested from YouTube until it is clicked; the player then loads from `youtube-nocookie.com`. Links must start with `http://` or `https://`.
+
+If the web server sends a Content-Security-Policy, it needs `frame-src https://www.youtube-nocookie.com`.
+
+## File security
+
+Uploaded learning materials and forum attachments are checked before anyone can open them:
+
+1. The upload is validated (allowed types, file signature, structure, 50 MB per file, 500 pages per PDF).
+2. It is scanned by ClamAV. Infected files are rejected, and uploads are refused while the scanner is unavailable.
+3. Files are served from a separate host name through signed links that expire after 10 minutes by default. Getting a link requires sign-in. PDF thumbnails use signed links too.
+
+Details, response headers and known limits: [File security pipeline](docs/file-security/README.md).
+
 ## Main API endpoints
 
 | Method | Endpoint | Purpose |
@@ -24,6 +69,8 @@ Learning-material uploads accept PDF, audio, and video files and capture optiona
 | `GET` | `/api/tags` | List approved tags and suggestions |
 | `POST` | `/api/tags/proposals` | Propose a missing tag |
 | `GET` / `POST` | `/api/learning-materials` | Browse or submit PDF/audio/video material |
+| `GET` | `/api/learning-materials/{id}/file-access` | Get signed links to a material's file (sign-in required) |
+| `GET` | `/api/forum/attachments/{id}/file-access` | Get signed links to a forum attachment (sign-in required) |
 | `GET` | `/api/faq` | Read published FAQ entries |
 | `GET` | `/api/admin/moderation` | Review pending and needs-fixing content |
 | `POST` | `/api/admin/moderation/{area}/{id}/{decision}` | Approve, reject, or request fixes |
@@ -31,13 +78,13 @@ Learning-material uploads accept PDF, audio, and video files and capture optiona
 | `POST` / `PUT` / `DELETE` | `/api/admin/faq`, `/api/admin/faq/{id}` | Maintain one-question/one-answer FAQ entries |
 | `POST` / `DELETE` | `/api/admin/users/{id}/ban` | Ban or unban a contributor |
 
-Administrator endpoints require an authenticated account that already has the `ADMIN` role in `user_roles`. The application deliberately does not auto-promote a registered user.
+Administrator endpoints require an account that has the `ADMIN` realm role in Keycloak. The application deliberately does not auto-promote a registered user.
 
 ## Run locally
 
 Before deploying anywhere other than your own machine, follow [Deployment security](docs/DEPLOYMENT_SECURITY.md): secrets, network exposure, logging, upload limits and the release checklist.
 
-1. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available for the configured PostgreSQL service.
+1. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available: `docker-compose.yml` provides PostgreSQL, Keycloak and ClamAV. On the first start ClamAV downloads its signatures for a few minutes, and uploads are refused until it is ready.
 2. In `frontend`, run `npm install` and then `npm run dev`.
 3. Open `http://127.0.0.1:5173/#home`.
 
@@ -49,6 +96,10 @@ The backend uses Java 17. Frontend production verification is `npm run build`; l
 ## Configuration
 
 All environment-specific values are read from environment variables. Every variable has a default that matches local development, so **running locally needs no setup**.
+
+On a server, put them in a `.env` file in the repository root, starting from `.env.example`. Docker compose, the backend and the frontend build all read it. Use plain `KEY=value` lines without quotes, and no empty values. Real environment variables take precedence. The backend looks for `.env` in its working directory; set `APP_ENV_FILE` to use another path.
+
+Server setup: [Cloud deployment](docs/file-security/cloud-deployment-fix.md).
 
 ### Backend (Spring Boot)
 
@@ -66,6 +117,22 @@ All environment-specific values are read from environment variables. Every varia
 | `KEYCLOAK_ADMIN_CLIENT_ID` | Admin client id | `iac-backend` | `iac-backend` |
 | `IAC_BACKEND_SECRET` | Admin client secret (also used by the Keycloak realm import) | `backend-dev-secret` | a real secret |
 | `APP_UPLOAD_FORUM_DIRECTORY` / `APP_UPLOAD_MATERIAL_DIRECTORY` | Upload folders | `uploads/forum` / `uploads/materials` | a persistent path |
+| `APP_UPLOAD_THUMBNAIL_DIRECTORY` | Thumbnail folder | `uploads/thumbnails` | a persistent path |
+
+#### File security
+
+| Variable | Purpose | Local default | Test deployment |
+| --- | --- | --- | --- |
+| `APP_FILES_HOST` | Host name that serves files; must differ from the API host | `127.0.0.1` | e.g. `files.example.com` |
+| `APP_FILES_BASE_URL` | Origin used in signed links | `http://127.0.0.1:8080` | e.g. `https://files.example.com` |
+| `APP_FILES_SIGNING_KEY` | Signs file links; 32+ random bytes | *(random on each start)* | **required**, and kept stable |
+| `APP_FILES_TTL` | Signed link lifetime | `10m` | `10m` |
+| `APP_FILES_BACKFILL_ON_STARTUP` | Scan older, unscanned uploads at startup | `true` | `true` |
+| `APP_CLAMAV_HOST` / `APP_CLAMAV_PORT` | ClamAV (`clamd`) address | `localhost` / `3310` | your scanner |
+| `APP_CLAMAV_TIMEOUT` | Scanner read timeout | `60s` | `60s` |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | How `X-Forwarded-*` headers from a reverse proxy are applied | `native` | `native` |
+
+The files host must reach the same backend, and the reverse proxy must forward the `Host` header unchanged. ClamAV needs about 1 to 2 GB of RAM.
 
 ### Frontend (Vite, build-time)
 
