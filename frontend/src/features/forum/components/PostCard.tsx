@@ -129,7 +129,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                   value={draft.title ?? ''}
                   onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
                   maxLength={POST_TITLE_MAX_LENGTH}
-                  className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400 dark:focus:ring-amber-500/20"
+                  className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20"
                 />
               </label>
 
@@ -142,7 +142,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                   onChange={(event) => setDraft((current) => ({ ...current, content: event.target.value }))}
                   rows={8}
                   maxLength={POST_CONTENT_MAX_LENGTH}
-                  className="min-h-40 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400 dark:focus:ring-amber-500/20"
+                  className="min-h-40 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20"
                 />
               </label>
 
@@ -214,7 +214,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             <button
               type="button"
               onClick={handleStartEditing}
-              className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
+              className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 transition hover:border-(--gold-400) hover:text-(--gold-600) dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-(--gold-500)/50 dark:hover:text-(--gold-400)"
             >
               Edit
             </button>
@@ -270,7 +270,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
             {onOpenPost ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+                <span className="inline-flex items-center gap-1 font-medium text-(--gold-600) dark:text-(--gold-400)">
                   💬 {post.replyCount ?? 0} {post.replyCount === 1 ? 'reply' : 'replies'}
                 </span>
                 {post.attachments?.length ? (
@@ -287,7 +287,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
               <button
                 type="button"
                 onClick={() => setIsRepliesOpen((current) => !current)}
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
+                className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-(--gold-400) hover:text-(--gold-600) dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-(--gold-500)/50 dark:hover:text-(--gold-400)"
               >
                 <span>{isRepliesOpen ? 'Hide replies' : 'Show replies'}</span>
               </button>

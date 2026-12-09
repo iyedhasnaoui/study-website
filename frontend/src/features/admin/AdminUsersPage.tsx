@@ -9,7 +9,7 @@ import { changeRole, endSessions, listUsers, removeUser, setBanned } from './adm
 const ASSIGNABLE_ROLES: AppRole[] = ['VIEWER', 'CONTRIBUTOR']
 
 const actionButton =
-  'rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200'
+  'rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-(--gold-400) hover:text-(--gold-600) disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-(--gold-500)/50 dark:hover:text-(--gold-400)'
 
 const dangerButton =
   'rounded-full border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40'
@@ -78,7 +78,7 @@ export function AdminUsersPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <section className="mb-6 rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-amber-600 dark:text-amber-300">
+        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-(--gold-600) dark:text-(--gold-400)">
           Administration
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
@@ -145,7 +145,7 @@ export function AdminUsersPage() {
                               changeRole(user.keycloakId, event.target.value as AppRole),
                             )
                           }
-                          className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none transition focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
                         >
                           {ASSIGNABLE_ROLES.map((role) => (
                             <option key={role} value={role}>

@@ -1,4 +1,5 @@
 import {lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
+import {MembersContributeNote} from '../../components/MembersContributeNote'
 import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
@@ -126,7 +127,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
         const isExpanded = expandedBlocks.has(id)
         return (
             <div className="min-w-0 overflow-hidden">
-                <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">{label}</div>
+                <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">{label}</div>
                 <p className="break-words flex-none text-sm leading-6 overflow-hidden" style={{maxWidth: '100%', wordBreak: 'break-word', overflowWrap: 'break-word'}}>
                     {isLong && !isExpanded ? `${text.slice(0, DETAILS_PREVIEW).trimEnd()}…` : text}
                 </p>
@@ -134,7 +135,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                     <button
                         type="button"
                         onClick={() => toggleBlock(id)}
-                        className="mt-1 text-sm font-semibold text-amber-700 underline dark:text-amber-200"
+                        className="mt-1 text-sm font-semibold text-(--gold-600) underline dark:text-(--gold-400)"
                     >
                         {isExpanded ? 'Show less' : 'Show more'}
                     </button>
@@ -147,7 +148,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
         if (!value) return null
         return (
             <div className="min-w-0">
-                <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200">{label}</div>
+                <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400)">{label}</div>
                 <div className="text-sm leading-6 break-words flex-none" style={{maxWidth: '100%', wordBreak: 'break-word', overflowWrap: 'break-word'}}>{value}</div>
             </div>
         )
@@ -164,10 +165,10 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
         return (
             <div className="space-y-3">
                 {version != null ? <div className="text-xs text-slate-500 dark:text-zinc-400">Version {String(version)}</div> : null}
-                {reviewKind ? <div className="text-sm font-semibold text-amber-700 dark:text-amber-200">{reviewKind}</div> : null}
+                {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
                 {tagList.length > 0 ? (
                     <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Tags</div>
+                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
                         <div className="flex flex-wrap gap-1">
                             {tagList.map((tag) => (
                                 <span key={tag} className="tag-pill">#{tag}</span>
@@ -201,7 +202,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
             <div className="space-y-3">
                 <div className="flex flex-wrap gap-2 items-center">
                     {type ? (
-                        <span className="inline-block px-2 py-0.5 text-xs font-bold uppercase tracking-widest rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                        <span className="inline-block px-2 py-0.5 text-xs font-bold uppercase tracking-widest rounded-md bg-(--gold-500)/15 text-(--gold-600) dark:text-(--gold-400)">
                             {type}
                         </span>
                     ) : null}
@@ -212,7 +213,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                 {renderTextBlock(description, 'Description', 'lm-description')}
                 {tagList.length > 0 ? (
                     <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Tags</div>
+                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
                         <div className="flex flex-wrap gap-1">
                             {tagList.map((tag) => (
                                 <span key={tag} className="tag-pill">#{tag}</span>
@@ -239,7 +240,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                 {renderTextBlock(description, 'Description', 'roadmap-description')}
                 {tagList.length > 0 ? (
                     <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Tags</div>
+                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
                         <div className="flex flex-wrap gap-1">
                             {tagList.map((tag) => (
                                 <span key={tag} className="tag-pill">#{tag}</span>
@@ -258,7 +259,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                 if (Array.isArray(value)) {
                     return (
                         <div key={key} className="min-w-0">
-                            <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200">{key}</div>
+                            <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400)">{key}</div>
                             <div className="flex flex-wrap gap-1 mt-1">
                                 {value.map((v, i) => (
                                     <span key={i} className="inline-block px-2 py-0.5 text-xs font-semibold rounded-md bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
@@ -649,9 +650,9 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                     materials={materials}
                     selectedTags={tagSelection}
                     signedIn={Boolean(session)}
+                    canContribute={canContribute}
                     isAdmin={isAdmin}
                     loading={loading}
-                    onRequireLogin={onRequireLogin}
                     onSubmitted={(material) => {
                         setMaterials((current) => [material, ...current])
                         setNotice('Your learning material is in the admin approval queue.')
@@ -730,8 +731,18 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                                 <h2>Forum</h2>
                                 <p>Browse the most recent discussions and join any thread.</p>
                             </div>
-                            <button className="button button--gold" type="button" onClick={startPost}>+ New post</button>
+                            {canContribute ? (
+                                <button className="button button--gold" type="button" onClick={startPost}>+ New post</button>
+                            ) : null}
                         </header>
+
+                        {!canContribute ? (
+                            <MembersContributeNote>
+                                {session
+                                    ? 'Your account can browse every discussion. Ask an administrator for contributor access to start your own.'
+                                    : 'Use the sign-in button above, then start a discussion or join one.'}
+                            </MembersContributeNote>
+                        ) : null}
 
                         {/* The heading spans the shell; the posts keep a narrower reading width. */}
                         <div className="mx-auto w-full max-w-240">
@@ -821,18 +832,18 @@ function MaterialsPanel({
                             materials,
                             selectedTags,
                             signedIn,
+                            canContribute,
                             isAdmin,
                             loading,
-                            onRequireLogin,
                             onSubmitted,
                             onDelete,
                         }: {
     materials: LearningMaterial[]
     selectedTags: Record<string, unknown>
     signedIn: boolean
+    canContribute: boolean
     isAdmin: boolean
     loading: boolean
-    onRequireLogin: () => void
     onSubmitted: (material: LearningMaterial) => void
     onDelete: (id: number) => void
 }) {
@@ -928,10 +939,20 @@ function MaterialsPanel({
                         <h2>Study resources with context.</h2>
                         <p>Browse by tags, or share a PDF, audio explanation, or video walkthrough.</p>
                     </div>
-                    <button className="button button--gold" type="button" onClick={() => (signedIn ? setOpen(!open) : onRequireLogin())}>
-                        Upload material
-                    </button>
+                    {canContribute ? (
+                        <button className="button button--gold" type="button" onClick={() => setOpen(!open)}>
+                            Upload material
+                        </button>
+                    ) : null}
                 </header>
+
+                {!canContribute ? (
+                    <MembersContributeNote>
+                        {signedIn
+                            ? 'Your account can browse every learning material. Ask an administrator for contributor access to share your own.'
+                            : 'Use the sign-in button above, then share the materials that helped you.'}
+                    </MembersContributeNote>
+                ) : null}
 
                 {open ? (
                     <form className="material-form" onSubmit={submit}>

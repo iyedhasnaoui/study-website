@@ -20,7 +20,7 @@ export function CreatePostPage({ onBackToFeed, onCreated }: CreatePostPageProps)
 
             <section className="mb-8 rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
                 <div className="space-y-2">
-                    <p className="text-sm font-semibold uppercase tracking-[0.24em] text-amber-600 dark:text-amber-300">
+                    <p className="text-sm font-semibold uppercase tracking-[0.24em] text-(--gold-600) dark:text-(--gold-400)">
                         Forum
                     </p>
                     <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">

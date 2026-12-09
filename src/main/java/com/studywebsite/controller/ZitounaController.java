@@ -79,6 +79,7 @@ public class ZitounaController {
     }
 
     @PostMapping(value = "/api/learning-materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     public ResponseEntity<ZitounaDtos.LearningMaterialResponse> submitMaterial(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @Valid @RequestPart("payload") ZitounaDtos.LearningMaterialRequest request,

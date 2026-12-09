@@ -102,7 +102,7 @@ export function RoadmapAutocomplete({
                                     else if (event.key === 'ArrowUp' && nextIndex < 0) inputRef.current?.focus()
                                 }
                             }}
-                            className="cursor-pointer px-4 py-2 text-sm text-slate-700 hover:bg-amber-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                            className="cursor-pointer px-4 py-2 text-sm text-slate-700 hover:bg-(--gold-500)/10 dark:text-zinc-200 dark:hover:bg-zinc-800"
                             style={{padding: '8px 14px', fontWeight: 500}}
                         >
                             {roadmap.title}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 
 import { useAuth } from '../../../auth/AuthContext'
+import { MembersContributeNote } from '../../../components/MembersContributeNote'
 import { createReply } from '../api/forumApi'
 import type { ForumReplyResponseDto } from '../types'
 import { MediaComposer } from './MediaComposer'
@@ -14,7 +15,7 @@ interface CreateReplyFormProps {
 const REPLY_CONTENT_MAX_LENGTH = 5000
 
 export function CreateReplyForm({ postId, onCreated }: CreateReplyFormProps) {
-  const { session } = useAuth()
+  const { session, canContribute } = useAuth()
   const [content, setContent] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,6 +53,16 @@ export function CreateReplyForm({ postId, onCreated }: CreateReplyFormProps) {
     )
   }
 
+  if (!canContribute) {
+    return (
+      <div className="mt-4">
+        <MembersContributeNote>
+          Your account can read every discussion. Ask an administrator for contributor access to reply.
+        </MembersContributeNote>
+      </div>
+    )
+  }
+
   return (
     <form className="mt-4 space-y-3" onSubmit={handleSubmit} noValidate>
       <label className="block space-y-2">
@@ -62,7 +73,7 @@ export function CreateReplyForm({ postId, onCreated }: CreateReplyFormProps) {
           rows={4}
           maxLength={REPLY_CONTENT_MAX_LENGTH}
           placeholder="Share your thoughts, or leave this empty and record a voice reply"
-          className="min-h-28 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400 dark:focus:ring-amber-500/20"
+          className="min-h-28 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20"
         />
       </label>
 

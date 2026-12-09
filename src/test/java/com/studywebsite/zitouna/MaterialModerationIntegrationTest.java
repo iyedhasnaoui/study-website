@@ -60,6 +60,9 @@ class MaterialModerationIntegrationTest {
         var file = new MockMultipartFile("file", "notes.pdf", "application/pdf",
                 MediaFixtures.pdf());
         mvc.perform(multipart("/api/learning-materials").file(payload).file(file)
+                        .with(TestAuth.viewer(author.getId())))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/learning-materials").file(payload).file(file)
                         .with(TestAuth.contributor(author.getId())))
                 .andExpect(status().isCreated());
         mvc.perform(get("/api/admin/moderation")).andExpect(status().isUnauthorized());

@@ -46,13 +46,13 @@ export function ReviewFileList({files}: {files: ReviewFile[]}) {
 
     return (
         <div className="min-w-0">
-            <div className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-200 mb-1">Files for review</div>
+            <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Files for review</div>
             <ul className="space-y-1">
                 {files.map((file) => (
                     <li key={file.contentUrl} className="flex flex-wrap items-center gap-x-3">
                         {isPdf(file) ? (
                             <button type="button" onClick={() => setViewing(file)}
-                                    className="text-sm font-semibold text-amber-700 underline dark:text-amber-200">
+                                    className="text-sm font-semibold text-(--gold-600) underline dark:text-(--gold-400)">
                                 View
                             </button>
                         ) : null}
@@ -60,7 +60,7 @@ export function ReviewFileList({files}: {files: ReviewFile[]}) {
                             type="button"
                             disabled={busyUrl !== null}
                             onClick={() => void download(file)}
-                            className="text-sm font-semibold text-amber-700 underline break-all dark:text-amber-200"
+                            className="text-sm font-semibold text-(--gold-600) underline break-all dark:text-(--gold-400)"
                         >
                             {busyUrl === file.contentUrl ? 'Downloading…' : `Download ${file.filename}${formatSize(file.sizeBytes)}`}
                         </button>

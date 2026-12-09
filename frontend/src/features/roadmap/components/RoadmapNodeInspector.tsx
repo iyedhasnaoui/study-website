@@ -25,7 +25,7 @@ interface RoadmapNodeInspectorProps {
 }
 
 const fieldClass =
-  'w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400 dark:focus:ring-amber-500/20'
+  'w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20'
 
 export function RoadmapNodeInspector({
   node,
@@ -123,7 +123,7 @@ export function RoadmapNodeInspector({
             className={[
               'flex items-start gap-2 rounded-xl border p-3',
               gateRequired && !node.data.gate
-                ? 'border-amber-400 bg-amber-50 dark:border-amber-600/60 dark:bg-amber-950/30'
+                ? 'border-(--gold-400) bg-(--gold-500)/10 dark:border-(--gold-500)/60'
                 : 'border-slate-200 dark:border-zinc-800',
             ].join(' ')}
           >

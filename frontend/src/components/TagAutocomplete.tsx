@@ -191,7 +191,7 @@ export function TagAutocomplete({
                     }
                 }}
                 placeholder={placeholder}
-                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400"
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400)"
             />
 
             {/* Dropdown Options */}
@@ -219,7 +219,7 @@ export function TagAutocomplete({
                                     else if (event.key === 'ArrowUp' && nextIndex < 0) inputRef.current?.focus()
                                 }
                             }}
-                            className="cursor-pointer px-4 py-2 text-sm text-slate-700 hover:bg-amber-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                            className="cursor-pointer px-4 py-2 text-sm text-slate-700 hover:bg-(--gold-500)/10 dark:text-zinc-200 dark:hover:bg-zinc-800"
                         >
                             #{tag.name}{tag.status === 'PROPOSED' ? ' (proposed)' : ''}
                         </li>

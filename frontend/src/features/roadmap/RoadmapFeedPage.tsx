@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
 
 import {useAuth} from '../../auth/AuthContext'
+import {MembersContributeNote} from '../../components/MembersContributeNote'
 import {TagFilterFields} from '../../components/TagFilterFields'
 import {getTags, TAGS_UPDATED_EVENT} from '../../features/zitouna/api'
 import type {ZitounaTag} from '../../features/zitouna/types'
@@ -40,14 +41,11 @@ export function RoadmapFeedPage({onOpenRoadmap, sharedFilters, page, size, onTot
         <Wrapper className={sharedFilters ? undefined : 'mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8'}>
 
             {!canContribute ? (
-              <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-300">Members contribute</p>
-                  <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-zinc-300">
-                      {session
-                          ? 'Your account can browse every roadmap. Ask an administrator for contributor access to publish your own.'
-                          : 'Use the sign-in button above, then turn what you learned into a path others can follow.'}
-                  </p>
-              </div>
+                <MembersContributeNote>
+                    {session
+                        ? 'Your account can browse every roadmap. Ask an administrator for contributor access to publish your own.'
+                        : 'Use the sign-in button above, then turn what you learned into a path others can follow.'}
+                </MembersContributeNote>
             ) : null}
             <section className={sharedFilters ? undefined : 'zitouna-workspace'}>
                 {!sharedFilters ? (
@@ -93,7 +91,7 @@ export function RoadmapFeedPage({onOpenRoadmap, sharedFilters, page, size, onTot
                                     setActiveSearch(undefined)
                                     setReloadKey((value) => value + 1)
                                 }}
-                                className="text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400"
+                                className="text-xs font-semibold text-(--gold-600) hover:text-(--gold-500) dark:text-(--gold-400)"
                             >
                                 Clear
                             </button>

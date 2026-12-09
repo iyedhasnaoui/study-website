@@ -77,7 +77,7 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
           <div className="flex gap-6">
             {/* Left column — Author info */}
             <div className="flex shrink-0 flex-col items-center gap-2">
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-lg font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-(--gold-500)/15 text-lg font-bold text-(--gold-600) dark:text-(--gold-400)">
                 {post.authorUsername ? post.authorUsername.slice(0, 1).toUpperCase() : '?'}
               </span>
               <span className="text-sm font-medium text-slate-500 dark:text-zinc-400">

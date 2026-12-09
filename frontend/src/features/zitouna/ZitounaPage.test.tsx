@@ -27,7 +27,7 @@ const apiMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./api', () => ({...apiMocks, TAGS_UPDATED_EVENT: 'zitouna-tags-updated'}))
-const authState = vi.hoisted(() => ({session: null as unknown, isAdmin: false, isReady: true, isAuthenticated: true}))
+const authState = vi.hoisted(() => ({session: null as unknown, isAdmin: false, isReady: true, isAuthenticated: true, canContribute: false}))
 vi.mock('../../auth/AuthContext', () => ({useAuth: () => authState}))
 vi.mock('../forum/components/PostFeed', () => ({
     PostFeed: ({reloadKey, query, tagIds, page, onTotalPages}: {reloadKey?: number; query?: string; tagIds?: number[]; page?: number; onTotalPages?: (totalPages: number) => void}) => (
@@ -70,6 +70,7 @@ const tags = [
 beforeEach(() => {
     vi.clearAllMocks()
     authState.session = null
+    authState.canContribute = false
     window.history.replaceState(null, '', '/#zitouna')
     apiMocks.getTags.mockResolvedValue(tags)
     apiMocks.getApprovedRoadmapTitles.mockResolvedValue([{id: 1, title: 'Math basics'}])
@@ -318,6 +319,7 @@ it.each([
     ['0.9', false], ['1.0', true], ['1', true], ['2.5', true], ['4.0', true], ['4.1', false], ['abc', false], ['', true], ['2.55', false],
 ])('validates grade %j (valid: %s)', async (grade, valid) => {
     authState.session = {user: {}}
+    authState.canContribute = true
     window.history.replaceState(null, '', '/#zitouna/materials')
     apiMocks.submitLearningMaterial.mockResolvedValue(material())
     const {container} = render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)

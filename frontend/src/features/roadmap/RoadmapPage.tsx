@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
 import { BackLink } from '../../components/BackLink'
+import { MembersContributeNote } from '../../components/MembersContributeNote'
 import { CreateRoadmapForm } from './components/CreateRoadmapForm'
 import { RoadmapDetailPage } from './RoadmapDetailPage'
 import { getRoadmapHash, getRoadmapRouteFromHash, type RoadmapRoute } from './roadmapRoutes'
@@ -53,12 +54,9 @@ export function RoadmapPage({ onBackToFeed, onUnsavedChange }: RoadmapPageProps)
           onCreated={(roadmapId) => navigate({ name: 'edit', roadmapId })}
         />
       ) : (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 dark:border-amber-900/50 dark:bg-amber-950/20">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-300">Members contribute</p>
-          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-zinc-300">
-            Ask an administrator for contributor access to publish your own roadmap.
-          </p>
-        </div>
+        <MembersContributeNote>
+          Ask an administrator for contributor access to publish your own roadmap.
+        </MembersContributeNote>
       )}
     </main>
   )

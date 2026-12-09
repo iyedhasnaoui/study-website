@@ -388,7 +388,7 @@ function GraphCanvas({
                       key={type}
                       type="button"
                       onClick={() => handleAddNode(type)}
-                      className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-amber-500/60 dark:hover:text-amber-200"
+                      className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-(--gold-400) hover:text-(--gold-600) dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-(--gold-500)/60 dark:hover:text-(--gold-400)"
                     >
                       + {NODE_TYPE_LABELS[type]}
                     </button>

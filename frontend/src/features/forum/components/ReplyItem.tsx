@@ -112,10 +112,10 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
   }
 
   return (
-    <article className="rounded-2xl border-l-4 border-amber-300 bg-white/80 px-4 py-4 shadow-sm ring-1 ring-slate-200/80 transition dark:border-amber-500/40 dark:bg-zinc-950/60 dark:ring-zinc-800">
+    <article className="rounded-2xl border-l-4 border-(--gold-400) bg-white/80 px-4 py-4 shadow-sm ring-1 ring-slate-200/80 transition dark:border-(--gold-500)/40 dark:bg-zinc-950/60 dark:ring-zinc-800">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-300">Reply</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-(--gold-600) dark:text-(--gold-400)">Reply</p>
           <p className="text-sm font-medium text-slate-700 dark:text-zinc-200">{authorLabel}</p>
         </div>
 
@@ -124,7 +124,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
             <button
               type="button"
               onClick={handleStartEditing}
-              className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
+              className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-(--gold-400) hover:text-(--gold-600) dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-(--gold-500)/50 dark:hover:text-(--gold-400)"
             >
               Edit
             </button>
@@ -148,7 +148,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
               onChange={(event) => setDraftContent(event.target.value)}
               rows={4}
               maxLength={REPLY_CONTENT_MAX_LENGTH}
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400 dark:focus:ring-amber-500/20"
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20"
             />
 
             {error ? (
@@ -169,7 +169,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
                 type="button"
                 onClick={handleSave}
                 disabled={isSaving}
-                className="rounded-full bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
+                className="button button--gold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSaving ? 'Saving…' : 'Save'}
               </button>

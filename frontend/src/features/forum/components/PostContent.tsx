@@ -17,7 +17,7 @@ export function PostContent({ content }: { content: string }) {
       {isLong ? (
         <button type="button" aria-expanded={expanded} aria-controls={contentId}
           onClick={() => setExpanded((value) => !value)}
-          className="mt-2 text-sm font-semibold text-amber-700 underline dark:text-amber-200">
+          className="mt-2 text-sm font-semibold text-(--gold-600) underline dark:text-(--gold-400)">
           {expanded ? 'Show less' : 'Read more'}
         </button>
       ) : null}
