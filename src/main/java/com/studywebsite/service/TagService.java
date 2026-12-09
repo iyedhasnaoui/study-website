@@ -117,6 +117,8 @@ public class TagService {
     @Transactional
     public ZitounaDtos.TagResponse propose(ZitounaDtos.TagProposalRequest request, Long userId) {
         ZitounaTag parent = requireValidParent(request.field(), request.parentId());
+        TagTypeDefinition requestedType = request.typeId() == null
+                ? null : requireProposableType(request.typeId(), request.field());
         Optional<ZitounaTag> existing = findExisting(request.name(), parent);
         if (existing.isPresent()) {
             ZitounaTag tag = existing.get();
@@ -134,7 +136,7 @@ public class TagService {
 
         // Only proposals that create a new tag count against the budget.
         writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.TAG_PROPOSAL, userId);
-        TagTypeDefinition type = defaultType(request.field());
+        TagTypeDefinition type = requestedType == null ? defaultType(request.field()) : requestedType;
         User proposer = userId == null ? null : userRepository.findById(userId).orElse(null);
         ZitounaTag tag = ZitounaTag.builder()
                 .name(request.name().trim())
@@ -220,7 +222,7 @@ public class TagService {
 
             for (TagProposalDto proposal : safe(selection.getProposals())) {
                 ZitounaDtos.TagResponse created = propose(new ZitounaDtos.TagProposalRequest(
-                        proposal.getName(), proposal.getField(), proposal.getParentId()), userId);
+                        proposal.getName(), proposal.getField(), proposal.getParentId(), proposal.getTypeId()), userId);
                 tags.add(requireTag(created.id()));
             }
         }
@@ -463,6 +465,15 @@ public class TagService {
 
     private ZitounaTag requireTag(Long id) {
         return tagRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Tag not found"));
+    }
+
+    private TagTypeDefinition requireProposableType(Long typeId, TagField field) {
+        TagTypeDefinition type = typeRepository.findById(typeId)
+                .orElseThrow(() -> new EntityNotFoundException("Tag type not found"));
+        if (!Boolean.TRUE.equals(type.getActive()) || type.getField() != field) {
+            throw new IllegalArgumentException("A tag must be proposed with an active type in its field");
+        }
+        return type;
     }
 
     private TagTypeDefinition defaultType(TagField field) {

@@ -84,6 +84,12 @@ const areaLabels: Record<FeedArea, string> = {
     FAQ: 'FAQ',
 }
 
+/** The type a proposed tag is accepted with: its own, or another of its field if that one was deactivated. */
+function approvalType(types: TagTypeDefinition[], tag: ZitounaTag): TagTypeDefinition | undefined {
+    return types.find((type) => type.field === tag.field && type.name === tag.type)
+        ?? types.find((type) => type.field === tag.field)
+}
+
 const fieldLabels: Record<string, string> = {
     INSTITUTION: 'Institution',
     PROGRAM: 'Program / position',
@@ -817,8 +823,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                         await loadAdmin(adminPage)
                     }}
                     onTagDecision={async (tag, decision) => {
-                        const type = tagTypes.find((candidate) => candidate.field === tag.field)
-                        await decideTag(tag, decision, type?.id)
+                        await decideTag(tag, decision, approvalType(tagTypes, tag)?.id)
                         if (decision === 'approve') notifyTagsUpdated()
                         await loadAdmin()
                     }}
@@ -1242,8 +1247,10 @@ function AdminPanel({
                                 setMergeTypeId(String(tagTypes.find((type) => type.name === tag.type && type.field === tag.field)?.id ?? ''))
                             }
                         }} /> Select to merge</label>
-                        <h4>{tag.name}</h4><p>Will
-                            inherit: {tagTypes.find((type) => type.field === tag.field)?.name ?? 'matching type'}</p>
+                        <h4>{tag.name}</h4><p>Proposed type: {tag.type}
+                            {approvalType(tagTypes, tag) && approvalType(tagTypes, tag)?.name !== tag.type
+                                ? ` (inactive). Accepting uses ${approvalType(tagTypes, tag)?.name}.`
+                                : null}</p>
                         <div>
                             <button onClick={() => void onTagDecision(tag, 'approve')}>Accept</button>
                             <button className="danger" onClick={() => void onTagDecision(tag, 'reject')}>Reject</button>

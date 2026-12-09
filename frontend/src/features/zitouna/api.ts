@@ -117,7 +117,7 @@ export async function submitLearningMaterial(
             programIds?: number[]
             topicIds?: number[]
             subtopicIds?: number[]
-            proposals?: { name: string; field: TagField; parentId?: number | null }[]
+            proposals?: { name: string; field: TagField; typeId?: number; parentId?: number | null }[]
         }
     },
     file: File,

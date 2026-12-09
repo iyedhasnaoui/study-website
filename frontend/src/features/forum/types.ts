@@ -18,6 +18,7 @@ export interface ForumAttachmentResponseDto {
 export interface TagProposalDto {
   name: string
   field: 'INSTITUTION' | 'PROGRAM' | 'TOPIC' | 'SUBTOPIC'
+  typeId?: number
   parentId?: number | null
 }
 

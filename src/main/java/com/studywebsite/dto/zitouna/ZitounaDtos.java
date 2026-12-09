@@ -54,8 +54,12 @@ public final class ZitounaDtos {
     public record TagProposalRequest(
             @NotBlank @Size(max = 120) String name,
             @NotNull TagField field,
-            Long parentId
+            Long parentId,
+            Long typeId
     ) {
+        public TagProposalRequest(String name, TagField field, Long parentId) {
+            this(name, field, parentId, null);
+        }
     }
 
     public record TagCreateRequest(

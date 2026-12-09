@@ -1,15 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-import { getTags } from '../features/zitouna/api'
+import { getTags, getTagTypes } from '../features/zitouna/api'
 import { TagAutocomplete } from '../components/TagAutocomplete'
 
 vi.mock('../features/zitouna/api', () => ({
   getTags: vi.fn(),
+  getTagTypes: vi.fn(),
   TAGS_UPDATED_EVENT: 'study-website:tags-updated',
 }))
 
 beforeEach(() => {
+  vi.mocked(getTagTypes).mockResolvedValue([
+    { id: 10, name: 'Course', field: 'TOPIC', minimumInstitutions: 1, minimumPrograms: 1, active: true },
+    { id: 11, name: 'Subtopic', field: 'SUBTOPIC', minimumInstitutions: 0, minimumPrograms: 0, active: true },
+  ])
   vi.mocked(getTags).mockResolvedValue([
     { id: 1, name: 'Calculus', field: 'TOPIC', type: 'Course', parentId: null },
     { id: 2, name: 'Limits', field: 'SUBTOPIC', type: 'Subtopic', parentId: 1 },
@@ -21,7 +26,8 @@ it('allows proposing a subtopic only with an approved topic parent', async () =>
   render(<TagAutocomplete selectedTags={[]} onChange={vi.fn()} proposals={[]} onProposalsChange={onProposalsChange} allowProposals />)
 
   fireEvent.change(await screen.findByPlaceholderText('Type to search existing tags...'), { target: { value: 'Derivatives' } })
-  fireEvent.change(screen.getByLabelText('Proposed tag field'), { target: { value: 'SUBTOPIC' } })
+  await screen.findByRole('option', { name: 'Subtopic' })
+  fireEvent.change(screen.getByLabelText('Proposed tag type'), { target: { value: '11' } })
   const propose = screen.getByRole('button', { name: 'Propose “Derivatives”' })
   expect(propose).toBeDisabled()
 
@@ -29,7 +35,7 @@ it('allows proposing a subtopic only with an approved topic parent', async () =>
   fireEvent.click(propose)
 
   expect(onProposalsChange).toHaveBeenCalledWith([
-    { name: 'Derivatives', field: 'SUBTOPIC', parentId: 1 },
+    { name: 'Derivatives', field: 'SUBTOPIC', typeId: 11, parentId: 1 },
   ])
 })
 

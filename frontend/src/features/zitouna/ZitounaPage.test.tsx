@@ -73,6 +73,7 @@ beforeEach(() => {
     authState.canContribute = false
     window.history.replaceState(null, '', '/#zitouna')
     apiMocks.getTags.mockResolvedValue(tags)
+    apiMocks.getTagTypes.mockResolvedValue([])
     apiMocks.getApprovedRoadmapTitles.mockResolvedValue([{id: 1, title: 'Math basics'}])
     apiMocks.getZitounaFeed.mockResolvedValue([])
     apiMocks.getLearningMaterials.mockResolvedValue([])

@@ -1,5 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react'
-import { getTags, TAGS_UPDATED_EVENT } from '../features/zitouna/api'
+import { getTags, getTagTypes, TAGS_UPDATED_EVENT } from '../features/zitouna/api'
+import type { TagTypeDefinition } from '../features/zitouna/types'
 
 export type TagField = 'INSTITUTION' | 'PROGRAM' | 'TOPIC' | 'SUBTOPIC'
 
@@ -14,8 +15,16 @@ export interface TagItem {
 export interface TagProposalItem {
     name: string
     field: TagField
+    typeId?: number
     parentId?: number | null
 }
+
+const typeGroups: { field: TagField; label: string }[] = [
+    { field: 'INSTITUTION', label: 'Institution' },
+    { field: 'PROGRAM', label: 'Program / position' },
+    { field: 'TOPIC', label: 'Topic' },
+    { field: 'SUBTOPIC', label: 'Subtopic' },
+]
 
 interface TagAutocompleteProps {
     selectedTags: TagItem[]
@@ -44,7 +53,8 @@ export function TagAutocomplete({
     const [hasLoadedTags, setHasLoadedTags] = useState(false)
     const [tagInput, setTagInput] = useState('')
     const [isDropdownOpen, setIsDropdownOpen] = useState(false)
-    const [proposalField, setProposalField] = useState<TagField>('TOPIC')
+    const [tagTypes, setTagTypes] = useState<TagTypeDefinition[]>([])
+    const [proposalTypeId, setProposalTypeId] = useState('')
     const [proposalParentId, setProposalParentId] = useState('')
     const dropdownId = useId()
     const containerRef = useRef<HTMLDivElement>(null)
@@ -81,6 +91,26 @@ export function TagAutocomplete({
         return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
     }, [])
 
+    const canPropose = allowProposals && !!onProposalsChange
+    useEffect(() => {
+        if (!canPropose) return
+        let active = true
+        getTagTypes()
+            .then((types) => {
+                if (active) setTagTypes(types)
+            })
+            .catch((err) => console.error('Failed to load tag types', err))
+        return () => {
+            active = false
+        }
+    }, [canPropose])
+
+    // A topic type is preselected until the member picks one
+    const proposalType = tagTypes.find((type) => type.id === Number(proposalTypeId))
+        ?? tagTypes.find((type) => type.field === 'TOPIC')
+        ?? tagTypes[0]
+    const proposalField = proposalType?.field
+
     // Filter available tags matching user input, excluding already selected tag IDs
     const tags = availableTags ?? loadedTags
     const filteredTags = tags.filter(
@@ -95,7 +125,7 @@ export function TagAutocomplete({
         && tag.field === proposalField
         && (proposalField !== 'SUBTOPIC' || tag.parentId === Number(proposalParentId)))
     // Only offer a proposal when the autocomplete has no suggestions for the input (and tags have finished loading)
-    const showProposalPanel = allowProposals && !!onProposalsChange && !!tagInput.trim()
+    const showProposalPanel = canPropose && !!tagInput.trim()
         && (availableTags !== undefined || hasLoadedTags) && filteredTags.length === 0
 
     const addTag = (tagToAdd: TagItem) => {
@@ -111,13 +141,14 @@ export function TagAutocomplete({
 
     const addProposal = () => {
         const name = tagInput.trim()
-        if (!name || !onProposalsChange || proposalAlreadyExists) return
+        if (!name || !onProposalsChange || !proposalType || proposalAlreadyExists) return
         if (proposalField === 'SUBTOPIC' && !proposalParentId) return
         if (proposals.some((proposal) => proposal.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase()
-            && proposal.field === proposalField && (proposal.parentId ?? null) === (proposalField === 'SUBTOPIC' ? Number(proposalParentId) : null))) return
+            && proposal.field === proposalType.field && (proposal.parentId ?? null) === (proposalField === 'SUBTOPIC' ? Number(proposalParentId) : null))) return
         onProposalsChange([...proposals, {
             name,
-            field: proposalField,
+            field: proposalType.field,
+            typeId: proposalType.id,
             parentId: proposalField === 'SUBTOPIC' ? Number(proposalParentId) : null,
         }])
         setTagInput('')
@@ -231,18 +262,22 @@ export function TagAutocomplete({
                     <p className="text-xs text-slate-600 dark:text-zinc-300">Can’t find this tag? Propose it with your submission.</p>
                     <div className="flex flex-wrap gap-2">
                         <select
-                            aria-label="Proposed tag field"
-                            value={proposalField}
+                            aria-label="Proposed tag type"
+                            value={proposalType?.id ?? ''}
                             onChange={(event) => {
-                                setProposalField(event.target.value as TagField)
+                                setProposalTypeId(event.target.value)
                                 setProposalParentId('')
                             }}
                             className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-900"
                         >
-                            <option value="INSTITUTION">Institution</option>
-                            <option value="PROGRAM">Program / position</option>
-                            <option value="TOPIC">Topic</option>
-                            <option value="SUBTOPIC">Subtopic</option>
+                            {typeGroups.map((group) => {
+                                const types = tagTypes.filter((type) => type.field === group.field)
+                                return types.length > 0 ? (
+                                    <optgroup key={group.field} label={group.label}>
+                                        {types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+                                    </optgroup>
+                                ) : null
+                            })}
                         </select>
                         {proposalField === 'SUBTOPIC' ? (
                             <select
@@ -258,7 +293,7 @@ export function TagAutocomplete({
                         ) : null}
                         <button
                             type="button"
-                            disabled={proposalAlreadyExists || (proposalField === 'SUBTOPIC' && !proposalParentId)}
+                            disabled={!proposalType || proposalAlreadyExists || (proposalField === 'SUBTOPIC' && !proposalParentId)}
                             onClick={addProposal}
                             className="rounded-lg bg-sky-700 px-3 py-1 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
                         >Propose “{tagInput.trim()}”</button>

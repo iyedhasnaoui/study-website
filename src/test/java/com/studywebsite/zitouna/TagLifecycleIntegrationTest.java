@@ -207,6 +207,27 @@ class TagLifecycleIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void proposalKeepsTheChosenTypeWhichMustMatchTheField() throws Exception {
+        User author = user("tag.typed.author");
+        Long companyId = types.findByNameIgnoreCase("Company").orElseThrow().getId();
+        String body = """
+                {"title":"Typed proposal","content":"A proposal with a chosen type.",
+                 "tagSelection":{"proposals":[{"name":"%s","field":"%s","typeId":%d}]}}
+                """;
+
+        mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
+                        .contentType("application/json").content(body.formatted("Typed company", "INSTITUTION", companyId)))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/admin/tags/proposals").with(TestAuth.admin(user("tag.typed.admin").getId())))
+                .andExpect(jsonPath("$[?(@.name == 'Typed company')].type").value("Company"));
+
+        mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
+                        .contentType("application/json").content(body.formatted("Wrong field", "TOPIC", companyId)))
+                .andExpect(status().isBadRequest());
+        assertThat(tags.findByNormalizedNameAndParentIsNull("wrong field")).isEmpty();
+    }
+
     private User user(String username) {
         return users.saveAndFlush(User.builder()
                 .username(username)
