@@ -88,6 +88,64 @@ public class Resource {
     @EqualsAndHashCode.Exclude
     private Set<ZitounaTag> tags = new HashSet<>();
 
+    // An owner's edit of an approved material waits here; the published fields stay public until it is approved.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "revision_status", length = 24)
+    private ModerationStatus revisionStatus;
+
+    @Column(name = "revision_note", columnDefinition = "TEXT")
+    private String revisionNote;
+
+    /** When the author's last edit was rejected (and discarded); shown only to the author until their next edit. */
+    @Column(name = "edit_rejected_at")
+    private LocalDateTime editRejectedAt;
+
+    @Column(name = "edit_rejection_note", columnDefinition = "TEXT")
+    private String editRejectionNote;
+
+    /** The last change readers saw; pending or rejected edits don't move it. Null means updatedAt. */
+    @Column(name = "published_updated_at")
+    private LocalDateTime publishedUpdatedAt;
+
+    /** The date readers see as "updated": unaffected by edits still under review. */
+    public LocalDateTime publicUpdatedAt() {
+        return publishedUpdatedAt != null ? publishedUpdatedAt : updatedAt;
+    }
+
+    @Column(name = "pending_title")
+    private String pendingTitle;
+
+    @Column(name = "pending_description", columnDefinition = "TEXT")
+    private String pendingDescription;
+
+    @Column(name = "pending_grade_note")
+    private String pendingGradeNote;
+
+    @Column(name = "pending_solution_approach", columnDefinition = "TEXT")
+    private String pendingSolutionApproach;
+
+    @Column(name = "pending_method_used", columnDefinition = "TEXT")
+    private String pendingMethodUsed;
+
+    @Column(name = "pending_roadmap_followed", columnDefinition = "TEXT")
+    private String pendingRoadmapFollowed;
+
+    @ManyToMany
+    @JoinTable(
+            name = "resource_pending_tags",
+            joinColumns = @JoinColumn(name = "resource_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Set<ZitounaTag> pendingTags = new HashSet<>();
+
+    /** The tags under review: the pending revision's, or the published ones. */
+    public Set<ZitounaTag> reviewTags() {
+        return revisionStatus != null ? pendingTags : tags;
+    }
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

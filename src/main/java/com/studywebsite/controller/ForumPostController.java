@@ -166,19 +166,44 @@ public class ForumPostController {
             }
         }
 
-        if (!Objects.equals(title, baseTitle) || !Objects.equals(content, baseContent)) {
-            existing.setEditedAt(LocalDateTime.now());
-        }
+        TagService.AppliedTags selected = dto.getTagSelection() == null || tagService == null ? null
+                : tagService.resolveSelection(dto.getTagSelection(), List.of(), existing.getAuthor().getId());
+        boolean tagsChanged = selected != null && !tagIds(selected.tags()).equals(tagIds(existing.reviewTags()));
 
-        if (existing.getModerationStatus() == null
+        boolean changed = tagsChanged || !Objects.equals(title, baseTitle) || !Objects.equals(content, baseContent);
+
+        // An approved post (or one with an edit already under review) stays public as published; the edit waits for review.
+        if (existing.getRevisionStatus() != null || existing.getModerationStatus() == null
                 || existing.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED) {
+            if (existing.getRevisionStatus() == null) {
+                existing.setPendingTagsSet(false);
+                // Readers keep the published dates; a new edit also replaces the note about a rejected one.
+                if (existing.getPublishedUpdatedAt() == null) existing.setPublishedUpdatedAt(existing.getUpdatedAt());
+                existing.setEditRejectedAt(null);
+                existing.setEditRejectionNote(null);
+            }
+            if (changed) existing.setPendingEditedAt(LocalDateTime.now());
             existing.setPendingTitle(title);
             existing.setPendingContent(content);
+            if (selected != null) {
+                existing.getPendingTags().clear();
+                existing.getPendingTags().addAll(selected.tags());
+                existing.setPendingHomeInstitution(selected.homeInstitution());
+                existing.setPendingPartnerInstitution(selected.partnerInstitution());
+                existing.setPendingTagsSet(true);
+            }
             existing.setRevisionStatus(com.studywebsite.model.ModerationStatus.PENDING);
             existing.setRevisionNote(null);
         } else {
+            if (changed) existing.setEditedAt(LocalDateTime.now());
+            existing.setPublishedUpdatedAt(null);
             existing.setTitle(title);
             existing.setContent(content);
+            if (selected != null) {
+                existing.setTags(selected.tags());
+                existing.setHomeInstitution(selected.homeInstitution());
+                existing.setPartnerInstitution(selected.partnerInstitution());
+            }
             existing.setModerationStatus(com.studywebsite.model.ModerationStatus.PENDING);
             existing.setModerationNote(null);
         }
@@ -208,16 +233,18 @@ public class ForumPostController {
         }
 
         boolean showRevision = includeRevision && p.getRevisionStatus() != null;
+        java.util.Set<com.studywebsite.model.ZitounaTag> shownTags = showRevision ? p.reviewTags() : p.getTags();
         return ForumPostResponseDto.builder()
                 .id(p.getId())
                 .title(showRevision ? p.getPendingTitle() : p.getTitle())
                 .content(showRevision ? p.getPendingContent() : p.getContent())
                 .authorId(authorId)
                 .authorUsername(authorUsername)
-                .tags(p.getTags() == null ? Collections.emptyList() : p.getTags().stream()
+                .tags(shownTags == null ? Collections.emptyList() : shownTags.stream()
                         .map(com.studywebsite.model.ZitounaTag::getName)
                         .sorted()
                         .toList())
+                .tagItems(com.studywebsite.dto.RoadmapTagDto.listOf(shownTags))
                 .moderationStatus(showRevision
                         ? p.getRevisionStatus()
                         : (p.getModerationStatus() == null
@@ -228,9 +255,11 @@ public class ForumPostController {
                         .map(ForumAttachmentResponseDto::from)
                         .toList())
                 .createdAt(p.getCreatedAt())
-                .updatedAt(p.getUpdatedAt())
-                // An unapproved revision is not an edit of what other readers see.
-                .editedAt(showRevision || p.getRevisionStatus() == null ? p.getEditedAt() : null)
+                .updatedAt(showRevision ? p.getUpdatedAt() : p.publicUpdatedAt())
+                // An edit under review is not an edit of what other readers see.
+                .editedAt(showRevision && p.getPendingEditedAt() != null ? p.getPendingEditedAt() : p.getEditedAt())
+                .editRejectedAt(includeRevision ? p.getEditRejectedAt() : null)
+                .editRejectionNote(includeRevision ? p.getEditRejectionNote() : null)
                 .replyCount(p.getReplies() == null ? 0 : (int) p.getReplies().stream()
                         .filter(reply -> AuthorVisibility.isVisible(reply.getAuthor()))
                         .count())
@@ -262,6 +291,12 @@ public class ForumPostController {
         saved.getAttachments().addAll(forumAttachmentService.attachToPost(saved, files));
         ForumPostResponseDto response = toResponseDto(saved, false);
         return ResponseEntity.created(URI.create("/api/forum/posts/" + saved.getId())).body(response);
+    }
+
+    private static java.util.Set<Long> tagIds(java.util.Set<com.studywebsite.model.ZitounaTag> tags) {
+        return tags == null ? java.util.Set.of() : tags.stream()
+                .map(com.studywebsite.model.ZitounaTag::getId)
+                .collect(Collectors.toSet());
     }
 
     private void requireTextOrFiles(String content, List<MultipartFile> files) {

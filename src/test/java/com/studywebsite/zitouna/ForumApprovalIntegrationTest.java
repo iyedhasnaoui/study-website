@@ -245,7 +245,23 @@ class ForumApprovalIntegrationTest {
         edit("contributor", "Rejected proposed content");
         decision("admin", "reject", approved.getVersion(), 204);
         publicContent("Published content");
+        // The rejected edit is discarded, so its author sees the published post again.
+        assertThat(approved.getRevisionStatus()).isNull();
+        assertThat(approved.getPendingContent()).isNull();
+        // The author is told about the rejection (with the note); the published post keeps its dates.
+        mvc.perform(get("/api/forum/posts/{id}", approved.getId()).with(as("contributor")))
+                .andExpect(jsonPath("$.content").value("Published content"))
+                .andExpect(jsonPath("$.moderationStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.editRejectionNote").value("Local review"))
+                .andExpect(jsonPath("$.editRejectedAt").isNotEmpty())
+                .andExpect(jsonPath("$.editedAt").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(get("/api/forum/posts/{id}", approved.getId()))
+                .andExpect(jsonPath("$.editRejectionNote").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.editedAt").value(org.hamcrest.Matchers.nullValue()));
         edit("contributor", "Needs fixing content");
+        // A new edit replaces the note about the rejected one.
+        mvc.perform(get("/api/forum/posts/{id}", approved.getId()).with(as("contributor")))
+                .andExpect(jsonPath("$.editRejectedAt").value(org.hamcrest.Matchers.nullValue()));
         decision("admin", "needs-fixing", approved.getVersion(), 204);
         publicContent("Published content");
         assertThat(approved.getRevisionStatus()).isEqualTo(ModerationStatus.NEEDS_FIXING);
@@ -285,8 +301,10 @@ class ForumApprovalIntegrationTest {
         assertThat(approved.getEditedAt()).isNull();
 
         edit("contributor", "Proposed content");
-        var editedAt = approved.getEditedAt();
+        // The edit's date waits with the edit; the published post keeps no "edited" date until approval.
+        var editedAt = approved.getPendingEditedAt();
         assertThat(editedAt).isNotNull();
+        assertThat(approved.getEditedAt()).isNull();
         mvc.perform(get("/api/forum/posts/{id}", id).with(as("other"))).andExpect(jsonPath("$.editedAt").isEmpty());
         mvc.perform(get("/api/forum/posts/{id}", id).with(as("contributor"))).andExpect(jsonPath("$.editedAt").isNotEmpty());
 

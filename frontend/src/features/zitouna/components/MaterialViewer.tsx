@@ -8,12 +8,15 @@ import DocumentViewer from '../../../components/viewer/DocumentViewer'
 import {getLearningMaterial} from '../api'
 import type {LearningMaterial} from '../types'
 import {ClampedText} from './ClampedText'
+import {MaterialEditForm} from './MaterialEditForm'
+import {RejectedEditNote} from '../../../components/RejectedEditNote'
 
 /** Material page at #zitouna/materials/:id: compact labeled details above a full-width PDF. */
 export default function MaterialViewer({id, backLabel, onBack}: {id: number, backLabel: string, onBack: () => void}) {
     const [material, setMaterial] = useState<LearningMaterial | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const {isReady, isAuthenticated} = useAuth()
+    const [isEditing, setIsEditing] = useState(false)
+    const {isReady, isAuthenticated, session, canContribute} = useAuth()
 
     useEffect(() => {
         // Unapproved materials are only visible with a token, so wait until sign-in has been restored.
@@ -21,6 +24,7 @@ export default function MaterialViewer({id, backLabel, onBack}: {id: number, bac
         let cancelled = false
         setMaterial(null)
         setError(null)
+        setIsEditing(false)
         getLearningMaterial(id)
             .then((result) => { if (!cancelled) setMaterial(result) })
             .catch((reason) => { if (!cancelled) setError(getApiErrorMessage(reason, 'This material could not be found.')) })
@@ -35,6 +39,38 @@ export default function MaterialViewer({id, backLabel, onBack}: {id: number, bac
     const back = <BackLink label={backLabel} onClick={onBack} />
     if (error) return <section className="section-shell mt-4">{back}<p className="empty-state">{error}</p></section>
     if (!material) return <section className="section-shell mt-4">{back}<p className="empty-state">Loading material…</p></section>
+
+    const canEdit = canContribute && session?.user.id === material.authorId && material.moderationStatus !== 'REJECTED'
+    // Back on the left; the owner's edit state and action on the right of the same row.
+    const topRow = canEdit || material.pendingRevision || material.editRejectedAt ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            {back}
+            <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                {material.pendingRevision ? (
+                    <span role="status" className="roadmap-muted text-xs">
+                        Your changes are awaiting approval. Readers see the approved version.
+                    </span>
+                ) : null}
+                <RejectedEditNote rejectedAt={material.editRejectedAt} note={material.editRejectionNote} />
+                {canEdit && !isEditing ? (
+                    <button type="button" className="roadmap-link" onClick={() => setIsEditing(true)}>Edit details</button>
+                ) : null}
+            </div>
+        </div>
+    ) : back
+
+    if (isEditing) {
+        return (
+            <section className="section-shell mt-4">
+                {topRow}
+                <MaterialEditForm
+                    material={material}
+                    onCancel={() => setIsEditing(false)}
+                    onSaved={(updated) => { setMaterial(updated); setIsEditing(false) }}
+                />
+            </section>
+        )
+    }
 
     const fields = ([
         ['Grade', material.gradeNote],
@@ -64,7 +100,7 @@ export default function MaterialViewer({id, backLabel, onBack}: {id: number, bac
 
     return (
         <section className="section-shell viewer-page">
-            {back}
+            {topRow}
             <DocumentViewer
                 fileUrl={isPdf ? access?.url ?? null : null}
                 downloadUrl={access?.downloadUrl ?? null}

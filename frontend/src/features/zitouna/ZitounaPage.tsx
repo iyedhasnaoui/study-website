@@ -154,11 +154,35 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
         )
     }
 
+    const renderTagList = (tagList: string[], label: string): ReactNode => tagList.length > 0 ? (
+        <div className="min-w-0">
+            <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">{label}</div>
+            <div className="flex flex-wrap gap-1">
+                {tagList.map((tag) => (
+                    <span key={tag} className="tag-pill">#{tag}</span>
+                ))}
+            </div>
+        </div>
+    ) : null
+
+    // An edit of approved content: what readers see now, next to the pending version below it.
+    const renderPublished = (id: string, textLabel: string, textKey: string): ReactNode => {
+        const publishedTitle = str(details.publishedTitle)
+        const publishedText = str(details[textKey])
+        const publishedTags = tags(details.publishedTags)
+        if (!publishedTitle && !publishedText && publishedTags.length === 0) return null
+        return (
+            <div className="space-y-2 border-l-2 border-(--line) pl-3 dark:border-[rgba(221,181,91,.16)]">
+                {publishedTitle ? renderMetaField('Published title', publishedTitle) : null}
+                {renderTextBlock(publishedText, textLabel, id)}
+                {renderTagList(publishedTags, 'Published tags')}
+            </div>
+        )
+    }
+
     if (area === 'FORUM') {
         const reviewKind = str(details.reviewKind)
         const content = str(details.content)
-        const publishedTitle = str(details.publishedTitle)
-        const publishedContent = str(details.publishedContent)
         const version = details.version
         const tagList = tags(details.tags)
 
@@ -176,12 +200,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                         </div>
                     </div>
                 ) : null}
-                {publishedContent ? (
-                    <div className="space-y-2 border-l-2 border-slate-300 dark:border-slate-600 pl-3">
-                        {publishedTitle ? renderMetaField('Published title', publishedTitle) : null}
-                        {renderTextBlock(publishedContent, 'Published content', 'forum-published-content')}
-                    </div>
-                ) : null}
+                {reviewKind ? renderPublished('forum-published-content', 'Published content', 'publishedContent') : null}
                 {renderTextBlock(content, reviewKind ? 'Pending content' : 'Content', 'forum-content')}
                 <ReviewFileList files={readReviewFiles(details.reviewFiles)} />
             </div>
@@ -189,6 +208,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
     }
 
     if (area === 'LEARNING_MATERIAL') {
+        const reviewKind = str(details.reviewKind)
         const type = str(details.type)
         const description = str(details.description)
         const tagList = tags(details.tags)
@@ -210,7 +230,9 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                         <span className="text-xs text-slate-500 dark:text-zinc-400 italic">📎 {filename}</span>
                     ) : null}
                 </div>
-                {renderTextBlock(description, 'Description', 'lm-description')}
+                {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
+                {reviewKind ? renderPublished('lm-published-description', 'Published description', 'publishedDescription') : null}
+                {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'lm-description')}
                 {tagList.length > 0 ? (
                     <div className="min-w-0">
                         <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
@@ -233,11 +255,14 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
     }
 
     if (area === 'ROADMAP') {
+        const reviewKind = str(details.reviewKind)
         const description = str(details.description)
         const tagList = tags(details.tags)
         return (
             <div className="space-y-3">
-                {renderTextBlock(description, 'Description', 'roadmap-description')}
+                {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
+                {reviewKind ? renderPublished('roadmap-published-description', 'Published description', 'publishedDescription') : null}
+                {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'roadmap-description')}
                 {tagList.length > 0 ? (
                     <div className="min-w-0">
                         <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>

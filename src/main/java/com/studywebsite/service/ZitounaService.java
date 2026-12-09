@@ -43,6 +43,7 @@ public class ZitounaService {
     private final FileScanner fileScanner;
     private final FileUrlSigner fileUrlSigner;
     private final ThumbnailService thumbnailService;
+    private final com.studywebsite.service.roadmap.RoadmapRevisionService roadmapRevisions;
 
     @Transactional(readOnly = true)
     public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds) {
@@ -56,7 +57,7 @@ public class ZitounaService {
                 .filter(post -> matchesTags(post.getTags(), requestedTags))
                 .map(post -> new ZitounaDtos.FeedItemResponse(
                         "FORUM", post.getId(), post.getTitle(), excerpt(post.getContent()),
-                        userId(post.getAuthor()), username(post.getAuthor()), latest(post.getUpdatedAt(), post.getCreatedAt()),
+                        userId(post.getAuthor()), username(post.getAuthor()), latest(post.publicUpdatedAt(), post.getCreatedAt()),
                         effectiveStatus(post.getModerationStatus()), tags(post.getTags())));
 
         Stream<ZitounaDtos.FeedItemResponse> roadmaps = roadmapRepository.findAll().stream()
@@ -65,7 +66,7 @@ public class ZitounaService {
                 .filter(roadmap -> matchesTags(roadmap.getTags(), requestedTags))
                 .map(roadmap -> new ZitounaDtos.FeedItemResponse(
                         "ROADMAP", roadmap.getId(), roadmap.getTitle(), excerpt(roadmap.getDescription()),
-                        userId(roadmap.getAuthor()), username(roadmap.getAuthor()), latest(roadmap.getUpdatedAt(), roadmap.getCreatedAt()),
+                        userId(roadmap.getAuthor()), username(roadmap.getAuthor()), latest(roadmap.publicUpdatedAt(), roadmap.getCreatedAt()),
                         effectiveStatus(roadmap.getModerationStatus()), tags(roadmap.getTags())));
 
         Stream<ZitounaDtos.FeedItemResponse> materials = resourceRepository.findAll().stream()
@@ -74,7 +75,7 @@ public class ZitounaService {
                 .filter(resource -> matchesTags(resource.getTags(), requestedTags))
                 .map(resource -> new ZitounaDtos.FeedItemResponse(
                         "LEARNING_MATERIAL", resource.getId(), resource.getTitle(), excerpt(resource.getDescription()),
-                        userId(resource.getAuthor()), username(resource.getAuthor()), latest(resource.getUpdatedAt(), resource.getCreatedAt()),
+                        userId(resource.getAuthor()), username(resource.getAuthor()), latest(resource.publicUpdatedAt(), resource.getCreatedAt()),
                         effectiveStatus(resource.getModerationStatus()), tags(resource.getTags())));
 
         Stream<ZitounaDtos.FeedItemResponse> faq = faqEntryRepository.findByPublishedTrueOrderByUpdatedAtDesc().stream()
@@ -150,8 +151,8 @@ public class ZitounaService {
                         || (includePending && material.getAuthor() != null && Objects.equals(material.getAuthor().getId(), userId)))
                 .filter(material -> cleanQuery.isBlank() || contains(material.getTitle(), cleanQuery) || contains(material.getDescription(), cleanQuery))
                 .filter(material -> requestedTags.isEmpty() || matchesTags(material.getTags(), requestedTags))
-                .sorted(Comparator.comparing(Resource::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .map(this::materialResponse)
+                .sorted(Comparator.comparing(Resource::publicUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(material -> materialResponse(material, includePending && isOwner(material, userId)))
                 .toList();
     }
 
@@ -170,7 +171,47 @@ public class ZitounaService {
     /** One material for the viewer: published ones for everyone, unpublished only for their author or an admin. */
     @Transactional(readOnly = true)
     public ZitounaDtos.LearningMaterialResponse getMaterial(Long id, AuthenticatedUserPrincipal principal) {
-        return materialResponse(requireMaterial(id, principal));
+        Resource material = requireMaterial(id, principal);
+        return materialResponse(material, principal != null && isOwner(material, principal.userId()));
+    }
+
+    /**
+     * The owner's edit of a material (the file stays). An approved material stays public as it is and the
+     * edit waits for review; an unpublished one is changed in place and goes back to the queue.
+     */
+    @Transactional
+    public ZitounaDtos.LearningMaterialResponse editMaterial(Long id, ZitounaDtos.LearningMaterialRequest request,
+                                                             AuthenticatedUserPrincipal principal) {
+        Resource material = resourceRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+        if (!principal.isAdmin() && !isOwner(material, principal.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can change this material");
+        }
+        if (material.getModerationStatus() == ModerationStatus.REJECTED && material.getRevisionStatus() == null) {
+            throw new IllegalArgumentException("Rejected materials cannot be edited");
+        }
+        TagService.AppliedTags selected = tagService.resolveSelection(request.tags(), List.of(), userId(material.getAuthor()));
+        boolean pending = material.getRevisionStatus() != null || isPublished(material.getModerationStatus());
+        applyMaterialFields(material, request, selected.tags(), pending);
+        if (pending) {
+            if (material.getRevisionStatus() == null) {
+                // Readers keep the published date; a new edit also replaces the note about a rejected one.
+                if (material.getPublishedUpdatedAt() == null) material.setPublishedUpdatedAt(material.getUpdatedAt());
+                material.setEditRejectedAt(null);
+                material.setEditRejectionNote(null);
+            }
+            material.setRevisionStatus(ModerationStatus.PENDING);
+            material.setRevisionNote(null);
+        } else {
+            material.setPublishedUpdatedAt(null);
+            material.setModerationStatus(ModerationStatus.PENDING);
+            material.setModerationNote(null);
+        }
+        return materialResponse(resourceRepository.save(material), true);
+    }
+
+    private boolean isOwner(Resource material, Long userId) {
+        return userId != null && material.getAuthor() != null && Objects.equals(material.getAuthor().getId(), userId);
     }
 
     /**
@@ -265,39 +306,31 @@ public class ZitounaService {
         Stream<ZitounaDtos.ModerationQueueItem> forum = forumPostRepository.findAll().stream()
                 .filter(post -> needsReview(post.getModerationStatus()) || needsReview(post.getRevisionStatus()))
                 // A pending revision is searched by the text under review, not the published text.
-                .filter(post -> matchesQueueFilters(post.getTags(), requestedTags, cleanQuery,
+                .filter(post -> matchesQueueFilters(post.reviewTags(), requestedTags, cleanQuery,
                         post.getRevisionStatus() == null ? post.getTitle() : post.getPendingTitle(),
                         post.getRevisionStatus() == null ? post.getContent() : post.getPendingContent()))
                 .map(post -> queueItem("FORUM", post.getId(),
                         post.getRevisionStatus() == null ? post.getTitle() : post.getPendingTitle(), post.getAuthor(),
                         post.getRevisionStatus() == null ? post.getModerationStatus() : post.getRevisionStatus(),
-                        post.getUpdatedAt(), forumReviewDetails(post), post.getTags()));
+                        post.getUpdatedAt(), forumReviewDetails(post), post.reviewTags()));
+        // A pending revision is reviewed (and searched) by its own text and tags, not the published ones.
         Stream<ZitounaDtos.ModerationQueueItem> roadmaps = roadmapRepository.findAll().stream()
-                .filter(roadmap -> needsReview(roadmap.getModerationStatus()))
-                .filter(roadmap -> matchesQueueFilters(roadmap.getTags(), requestedTags, cleanQuery,
-                        roadmap.getTitle(), roadmap.getDescription()))
-                .map(roadmap -> queueItem("ROADMAP", roadmap.getId(), roadmap.getTitle(), roadmap.getAuthor(),
-                        roadmap.getModerationStatus(), roadmap.getCreatedAt(), Map.of("version", roadmap.getVersion(),
-                                "description", safe(roadmap.getDescription()),
-                                "tags", roadmap.getTags().stream().map(ZitounaTag::getName).sorted().toList()),
-                        roadmap.getTags()));
+                .filter(roadmap -> needsReview(roadmap.getModerationStatus()) || needsReview(roadmap.getRevisionStatus()))
+                .filter(roadmap -> matchesQueueFilters(roadmap.reviewTags(), requestedTags, cleanQuery,
+                        roadmapReviewTitle(roadmap), roadmapReviewDescription(roadmap)))
+                .map(roadmap -> queueItem("ROADMAP", roadmap.getId(), roadmapReviewTitle(roadmap), roadmap.getAuthor(),
+                        roadmap.getRevisionStatus() == null ? roadmap.getModerationStatus() : roadmap.getRevisionStatus(),
+                        roadmap.getRevisionStatus() == null ? roadmap.getCreatedAt() : roadmap.getUpdatedAt(),
+                        roadmapReviewDetails(roadmap), roadmap.reviewTags()));
         Stream<ZitounaDtos.ModerationQueueItem> materials = resourceRepository.findAll().stream()
-                .filter(material -> needsReview(material.getModerationStatus()))
-                .filter(material -> matchesQueueFilters(material.getTags(), requestedTags, cleanQuery,
-                        material.getTitle(), material.getDescription()))
-                .map(material -> queueItem("LEARNING_MATERIAL", material.getId(), material.getTitle(), material.getAuthor(),
-                        material.getModerationStatus(), material.getCreatedAt(), Map.of(
-                                "description", safe(material.getDescription()),
-                                "type", material.getType().name(),
-                                "tags", material.getTags().stream().map(ZitounaTag::getName).sorted().toList(),
-                                "grade", safe(material.getGradeNote()),
-                                "solutionApproach", safe(material.getSolutionApproach()),
-                                "method", safe(material.getMethodUsed()),
-                                "roadmap", safe(material.getRoadmapFollowed()),
-                                "filename", safe(material.getOriginalFilename()),
-                                "reviewFiles", List.of(reviewFile(material.getOriginalFilename(),
-                                        "/api/admin/previews/material-files/" + material.getId(),
-                                        material.getContentType(), material.getSizeBytes()))), material.getTags()));
+                .filter(material -> needsReview(material.getModerationStatus()) || needsReview(material.getRevisionStatus()))
+                .filter(material -> matchesQueueFilters(material.reviewTags(), requestedTags, cleanQuery,
+                        materialView(material, true).title(), materialView(material, true).description()))
+                .map(material -> queueItem("LEARNING_MATERIAL", material.getId(), materialView(material, true).title(),
+                        material.getAuthor(),
+                        material.getRevisionStatus() == null ? material.getModerationStatus() : material.getRevisionStatus(),
+                        material.getRevisionStatus() == null ? material.getCreatedAt() : material.getUpdatedAt(),
+                        materialReviewDetails(material), material.reviewTags()));
         return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
                 .filter(item -> areas.isEmpty() || areas.contains(item.area()))
                 .sorted(Comparator.comparing(ZitounaDtos.ModerationQueueItem::submittedAt,
@@ -322,20 +355,35 @@ public class ZitounaService {
             post.setTitle(dto.getTitle().strip());
             post.setContent(content);
         }
-        post.setTags(selected.tags());
-        post.setHomeInstitution(selected.homeInstitution());
-        post.setPartnerInstitution(selected.partnerInstitution());
+        if (post.getRevisionStatus() != null) {
+            post.getPendingTags().clear();
+            post.getPendingTags().addAll(selected.tags());
+            post.setPendingHomeInstitution(selected.homeInstitution());
+            post.setPendingPartnerInstitution(selected.partnerInstitution());
+            post.setPendingTagsSet(true);
+        } else {
+            post.setTags(selected.tags());
+            post.setHomeInstitution(selected.homeInstitution());
+            post.setPartnerInstitution(selected.partnerInstitution());
+        }
         forumPostRepository.save(post);
     }
 
     @Transactional
     public void editQueuedRoadmap(Long id, RoadmapCreateDto dto) {
         Roadmap roadmap = roadmapRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Roadmap not found"));
-        requireQueued(needsReview(roadmap.getModerationStatus()));
+        requireQueued(needsReview(roadmap.getModerationStatus()) || needsReview(roadmap.getRevisionStatus()));
         TagService.AppliedTags selected = tagService.resolveSelection(dto.getTagSelection(), List.of(), userId(roadmap.getAuthor()));
-        roadmap.setTitle(dto.getTitle().strip());
-        roadmap.setDescription(dto.getDescription());
-        roadmap.setTags(selected.tags());
+        if (roadmap.getRevisionStatus() != null) {
+            roadmap.setPendingTitle(dto.getTitle().strip());
+            roadmap.setPendingDescription(dto.getDescription());
+            roadmap.getPendingTags().clear();
+            roadmap.getPendingTags().addAll(selected.tags());
+        } else {
+            roadmap.setTitle(dto.getTitle().strip());
+            roadmap.setDescription(dto.getDescription());
+            roadmap.setTags(selected.tags());
+        }
         roadmapRepository.save(roadmap);
     }
 
@@ -343,15 +391,9 @@ public class ZitounaService {
     @Transactional
     public void editQueuedMaterial(Long id, ZitounaDtos.LearningMaterialRequest request) {
         Resource material = resourceRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
-        requireQueued(needsReview(material.getModerationStatus()));
+        requireQueued(needsReview(material.getModerationStatus()) || needsReview(material.getRevisionStatus()));
         TagService.AppliedTags selected = tagService.resolveSelection(request.tags(), List.of(), userId(material.getAuthor()));
-        material.setTitle(request.title().trim());
-        material.setDescription(clean(request.description()));
-        material.setGradeNote(clean(request.gradeNote()));
-        material.setSolutionApproach(clean(request.solutionApproach()));
-        material.setMethodUsed(clean(request.methodUsed()));
-        material.setRoadmapFollowed(clean(request.roadmapFollowed()));
-        material.setTags(selected.tags());
+        applyMaterialFields(material, request, selected.tags(), material.getRevisionStatus() != null);
         resourceRepository.save(material);
     }
 
@@ -384,20 +426,28 @@ public class ZitounaService {
     /** Swaps {@code fromIds} for {@code to} (or just removes them when null); a content item never gets a tag twice. */
     private void replaceTag(Set<Long> fromIds, ZitounaTag to, boolean queuedOnly) {
         for (ForumPost post : forumPostRepository.findAll()) {
-            if (queuedOnly && !(needsReview(post.getModerationStatus()) || needsReview(post.getRevisionStatus()))) continue;
-            if (swapTag(post.getTags(), fromIds, to)) {
+            boolean changed = false;
+            if ((!queuedOnly || needsReview(post.getModerationStatus())) && swapTag(post.getTags(), fromIds, to)) {
                 if (post.getHomeInstitution() != null && fromIds.contains(post.getHomeInstitution().getId())) post.setHomeInstitution(to);
                 if (post.getPartnerInstitution() != null && fromIds.contains(post.getPartnerInstitution().getId())) post.setPartnerInstitution(to);
-                forumPostRepository.save(post);
+                changed = true;
             }
+            if ((!queuedOnly || needsReview(post.getRevisionStatus())) && swapTag(post.getPendingTags(), fromIds, to)) {
+                if (post.getPendingHomeInstitution() != null && fromIds.contains(post.getPendingHomeInstitution().getId())) post.setPendingHomeInstitution(to);
+                if (post.getPendingPartnerInstitution() != null && fromIds.contains(post.getPendingPartnerInstitution().getId())) post.setPendingPartnerInstitution(to);
+                changed = true;
+            }
+            if (changed) forumPostRepository.save(post);
         }
         for (Roadmap roadmap : roadmapRepository.findAll()) {
-            if (queuedOnly && !needsReview(roadmap.getModerationStatus())) continue;
-            if (swapTag(roadmap.getTags(), fromIds, to)) roadmapRepository.save(roadmap);
+            boolean published = (!queuedOnly || needsReview(roadmap.getModerationStatus())) && swapTag(roadmap.getTags(), fromIds, to);
+            boolean pending = (!queuedOnly || needsReview(roadmap.getRevisionStatus())) && swapTag(roadmap.getPendingTags(), fromIds, to);
+            if (published || pending) roadmapRepository.save(roadmap);
         }
         for (Resource material : resourceRepository.findAll()) {
-            if (queuedOnly && !needsReview(material.getModerationStatus())) continue;
-            if (swapTag(material.getTags(), fromIds, to)) resourceRepository.save(material);
+            boolean published = (!queuedOnly || needsReview(material.getModerationStatus())) && swapTag(material.getTags(), fromIds, to);
+            boolean pending = (!queuedOnly || needsReview(material.getRevisionStatus())) && swapTag(material.getPendingTags(), fromIds, to);
+            if (published || pending) resourceRepository.save(material);
         }
         if (!queuedOnly) {
             for (FaqEntry faq : faqEntryRepository.findAll()) {
@@ -432,10 +482,32 @@ public class ZitounaService {
                     if (status == ModerationStatus.APPROVED) {
                         post.setTitle(post.getPendingTitle());
                         post.setContent(post.getPendingContent());
+                        if (post.hasRevisionTags()) {
+                            post.getTags().clear();
+                            post.getTags().addAll(post.getPendingTags());
+                            post.setHomeInstitution(post.getPendingHomeInstitution());
+                            post.setPartnerInstitution(post.getPendingPartnerInstitution());
+                        }
+                        post.getPendingTags().clear();
+                        post.setPendingHomeInstitution(null);
+                        post.setPendingPartnerInstitution(null);
+                        post.setPendingTagsSet(null);
+                        post.setModerationStatus(ModerationStatus.APPROVED);
+                        post.setModerationNote(null);
+                        if (post.getPendingEditedAt() != null) post.setEditedAt(post.getPendingEditedAt());
+                        post.setPendingEditedAt(null);
+                        post.setPublishedUpdatedAt(LocalDateTime.now());
+                        post.setEditRejectedAt(null);
+                        post.setEditRejectionNote(null);
                         post.setPendingTitle(null);
                         post.setPendingContent(null);
                         post.setRevisionStatus(null);
                         post.setRevisionNote(null);
+                    } else if (status == ModerationStatus.REJECTED) {
+                        // A rejected edit is discarded: the author sees the published post again.
+                        discardForumRevision(post);
+                        post.setEditRejectedAt(LocalDateTime.now());
+                        post.setEditRejectionNote(clean(note));
                     } else {
                         post.setRevisionStatus(status);
                         post.setRevisionNote(clean(note));
@@ -452,15 +524,45 @@ public class ZitounaService {
                 if (expectedVersion == null || expectedVersion != roadmap.getVersion()) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Roadmap changed; reload the moderation queue before reviewing it");
                 }
-                roadmap.setModerationStatus(status);
-                roadmap.setModerationNote(clean(note));
+                if (roadmap.getRevisionStatus() != null) {
+                    if (status == ModerationStatus.APPROVED) {
+                        roadmapRevisions.publish(roadmap);
+                        roadmap.setModerationStatus(ModerationStatus.APPROVED);
+                        roadmap.setModerationNote(null);
+                    } else if (status == ModerationStatus.REJECTED) {
+                        // A rejected edit is discarded: the author sees the published roadmap again.
+                        roadmapRevisions.clear(roadmap);
+                        roadmap.setEditRejectedAt(LocalDateTime.now());
+                        roadmap.setEditRejectionNote(clean(note));
+                    } else {
+                        roadmap.setRevisionStatus(status);
+                        roadmap.setRevisionNote(clean(note));
+                    }
+                } else {
+                    roadmap.setModerationStatus(status);
+                    roadmap.setModerationNote(clean(note));
+                }
                 roadmapRepository.save(roadmap);
                 entityTags = roadmap.getTags();
             }
             case "LEARNING_MATERIAL" -> {
                 Resource resource = resourceRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
-                resource.setModerationStatus(status);
-                resource.setModerationNote(clean(note));
+                if (resource.getRevisionStatus() != null) {
+                    if (status == ModerationStatus.APPROVED) {
+                        publishMaterialRevision(resource);
+                    } else if (status == ModerationStatus.REJECTED) {
+                        // A rejected edit is discarded: the author sees the published material again.
+                        clearMaterialRevision(resource);
+                        resource.setEditRejectedAt(LocalDateTime.now());
+                        resource.setEditRejectionNote(clean(note));
+                    } else {
+                        resource.setRevisionStatus(status);
+                        resource.setRevisionNote(clean(note));
+                    }
+                } else {
+                    resource.setModerationStatus(status);
+                    resource.setModerationNote(clean(note));
+                }
                 resourceRepository.save(resource);
                 entityTags = resource.getTags();
             }
@@ -517,14 +619,138 @@ public class ZitounaService {
     }
 
     private ZitounaDtos.LearningMaterialResponse materialResponse(Resource material) {
+        return materialResponse(material, false);
+    }
+
+    /** With {@code includeRevision} (the owner's own view), a pending edit is shown instead of the published fields. */
+    private ZitounaDtos.LearningMaterialResponse materialResponse(Resource material, boolean includeRevision) {
+        MaterialFields shown = materialView(material, includeRevision);
         return new ZitounaDtos.LearningMaterialResponse(
-                material.getId(), material.getTitle(), material.getDescription(), material.getType(),
+                material.getId(), shown.title(), shown.description(), material.getType(),
                 material.getOriginalFilename(), material.getContentType(), material.getSizeBytes(),
-                material.getGradeNote(), material.getSolutionApproach(), material.getMethodUsed(), material.getRoadmapFollowed(),
-                userId(material.getAuthor()), username(material.getAuthor()), effectiveStatus(material.getModerationStatus()),
-                material.getModerationNote(),
-                tags(material.getTags()), thumbnailUrl(material),
-                material.getCreatedAt(), material.getUpdatedAt());
+                shown.gradeNote(), shown.solutionApproach(), shown.methodUsed(), shown.roadmapFollowed(),
+                userId(material.getAuthor()), username(material.getAuthor()), effectiveStatus(shown.status()),
+                shown.note(),
+                tags(shown.tags()), thumbnailUrl(material),
+                material.getCreatedAt(),
+                includeRevision && material.getRevisionStatus() != null ? material.getUpdatedAt() : material.publicUpdatedAt(),
+                includeRevision && material.getRevisionStatus() != null,
+                includeRevision ? material.getEditRejectedAt() : null,
+                includeRevision ? material.getEditRejectionNote() : null);
+    }
+
+    private record MaterialFields(String title, String description, String gradeNote, String solutionApproach,
+                                  String methodUsed, String roadmapFollowed, Set<ZitounaTag> tags,
+                                  ModerationStatus status, String note) {
+    }
+
+    /** The fields under review (the pending revision, if any and wanted) or the published ones. */
+    private MaterialFields materialView(Resource m, boolean includeRevision) {
+        if (includeRevision && m.getRevisionStatus() != null) {
+            return new MaterialFields(m.getPendingTitle(), m.getPendingDescription(), m.getPendingGradeNote(),
+                    m.getPendingSolutionApproach(), m.getPendingMethodUsed(), m.getPendingRoadmapFollowed(),
+                    m.getPendingTags(), m.getRevisionStatus(), m.getRevisionNote());
+        }
+        return new MaterialFields(m.getTitle(), m.getDescription(), m.getGradeNote(), m.getSolutionApproach(),
+                m.getMethodUsed(), m.getRoadmapFollowed(), m.getTags(), m.getModerationStatus(), m.getModerationNote());
+    }
+
+    /** Writes an edit into the pending revision ({@code pending}) or straight into the material. The file never changes. */
+    private void applyMaterialFields(Resource m, ZitounaDtos.LearningMaterialRequest request, Set<ZitounaTag> tags, boolean pending) {
+        if (pending) {
+            m.setPendingTitle(request.title().trim());
+            m.setPendingDescription(clean(request.description()));
+            m.setPendingGradeNote(clean(request.gradeNote()));
+            m.setPendingSolutionApproach(clean(request.solutionApproach()));
+            m.setPendingMethodUsed(clean(request.methodUsed()));
+            m.setPendingRoadmapFollowed(clean(request.roadmapFollowed()));
+            m.getPendingTags().clear();
+            m.getPendingTags().addAll(tags);
+        } else {
+            m.setTitle(request.title().trim());
+            m.setDescription(clean(request.description()));
+            m.setGradeNote(clean(request.gradeNote()));
+            m.setSolutionApproach(clean(request.solutionApproach()));
+            m.setMethodUsed(clean(request.methodUsed()));
+            m.setRoadmapFollowed(clean(request.roadmapFollowed()));
+            m.setTags(tags);
+        }
+    }
+
+    /** Approval of an owner's edit: the revision replaces the published fields. */
+    private void publishMaterialRevision(Resource m) {
+        m.setTitle(m.getPendingTitle());
+        m.setDescription(m.getPendingDescription());
+        m.setGradeNote(m.getPendingGradeNote());
+        m.setSolutionApproach(m.getPendingSolutionApproach());
+        m.setMethodUsed(m.getPendingMethodUsed());
+        m.setRoadmapFollowed(m.getPendingRoadmapFollowed());
+        m.getTags().clear();
+        m.getTags().addAll(m.getPendingTags());
+        m.setModerationStatus(ModerationStatus.APPROVED);
+        m.setModerationNote(null);
+        m.setPublishedUpdatedAt(LocalDateTime.now());
+        m.setEditRejectedAt(null);
+        m.setEditRejectionNote(null);
+        clearMaterialRevision(m);
+    }
+
+    /** Drops an owner's edit; the published fields stay as they are. */
+    private void clearMaterialRevision(Resource m) {
+        m.setPendingTitle(null);
+        m.setPendingDescription(null);
+        m.setPendingGradeNote(null);
+        m.setPendingSolutionApproach(null);
+        m.setPendingMethodUsed(null);
+        m.setPendingRoadmapFollowed(null);
+        m.getPendingTags().clear();
+        m.setRevisionStatus(null);
+        m.setRevisionNote(null);
+    }
+
+    private Map<String, Object> materialReviewDetails(Resource material) {
+        MaterialFields shown = materialView(material, true);
+        Map<String, Object> details = new LinkedHashMap<>();
+        if (material.getRevisionStatus() != null) {
+            details.put("reviewKind", "Edited material awaiting approval");
+            details.put("publishedTitle", safe(material.getTitle()));
+            details.put("publishedDescription", safe(material.getDescription()));
+            details.put("publishedTags", material.getTags().stream().map(ZitounaTag::getName).sorted().toList());
+        }
+        details.put("description", safe(shown.description()));
+        details.put("type", material.getType().name());
+        details.put("tags", shown.tags().stream().map(ZitounaTag::getName).sorted().toList());
+        details.put("grade", safe(shown.gradeNote()));
+        details.put("solutionApproach", safe(shown.solutionApproach()));
+        details.put("method", safe(shown.methodUsed()));
+        details.put("roadmap", safe(shown.roadmapFollowed()));
+        details.put("filename", safe(material.getOriginalFilename()));
+        details.put("reviewFiles", List.of(reviewFile(material.getOriginalFilename(),
+                "/api/admin/previews/material-files/" + material.getId(),
+                material.getContentType(), material.getSizeBytes())));
+        return details;
+    }
+
+    private String roadmapReviewTitle(Roadmap roadmap) {
+        return roadmap.getRevisionStatus() == null ? roadmap.getTitle() : roadmap.getPendingTitle();
+    }
+
+    private String roadmapReviewDescription(Roadmap roadmap) {
+        return roadmap.getRevisionStatus() == null ? roadmap.getDescription() : roadmap.getPendingDescription();
+    }
+
+    private Map<String, Object> roadmapReviewDetails(Roadmap roadmap) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("version", roadmap.getVersion());
+        if (roadmap.getRevisionStatus() != null) {
+            details.put("reviewKind", "Edited roadmap awaiting approval");
+            details.put("publishedTitle", safe(roadmap.getTitle()));
+            details.put("publishedDescription", safe(roadmap.getDescription()));
+            details.put("publishedTags", roadmap.getTags().stream().map(ZitounaTag::getName).sorted().toList());
+        }
+        details.put("description", safe(roadmapReviewDescription(roadmap)));
+        details.put("tags", roadmap.reviewTags().stream().map(ZitounaTag::getName).sorted().toList());
+        return details;
     }
 
     /** Signed thumbnail link, only for signed-in callers (like every file link); anonymous visitors get a placeholder. */
@@ -548,12 +774,28 @@ public class ZitounaService {
         );
     }
 
+    /** Drops an edit of a published post; the published title, content and tags stay as they are. */
+    private void discardForumRevision(ForumPost post) {
+        post.setPendingTitle(null);
+        post.setPendingContent(null);
+        post.getPendingTags().clear();
+        post.setPendingHomeInstitution(null);
+        post.setPendingPartnerInstitution(null);
+        post.setPendingTagsSet(null);
+        post.setPendingEditedAt(null);
+        post.setRevisionStatus(null);
+        post.setRevisionNote(null);
+    }
+
     private Map<String, Object> forumReviewDetails(ForumPost post) {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("version", post.getVersion());
-        details.put("tags", post.getTags().stream().map(ZitounaTag::getName).sorted().toList());
+        details.put("tags", post.reviewTags().stream().map(ZitounaTag::getName).sorted().toList());
         if (post.getRevisionStatus() != null) {
             details.put("reviewKind", "Edited post awaiting approval");
+            if (post.hasRevisionTags()) {
+                details.put("publishedTags", post.getTags().stream().map(ZitounaTag::getName).sorted().toList());
+            }
             details.put("content", safe(post.getPendingContent()));
             details.put("publishedTitle", safe(post.getTitle()));
             details.put("publishedContent", safe(post.getContent()));

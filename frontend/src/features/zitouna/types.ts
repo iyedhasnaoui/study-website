@@ -71,6 +71,11 @@ export interface LearningMaterial {
   thumbnailUrl: string | null
   createdAt: string | null
   updatedAt: string | null
+  /** True when this is the owner's own pending edit; readers still see the approved version. */
+  pendingRevision?: boolean
+  /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
+  editRejectedAt?: string | null
+  editRejectionNote?: string | null
 }
 
 export interface FaqEntry {

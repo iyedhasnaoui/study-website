@@ -39,4 +39,11 @@ public class RoadmapGraphResponseDto {
     @Builder.Default
     private List<String> tags = new ArrayList<>();
     private List<RoadmapTagDto> tagItems;
+
+    /** True when this is the viewer's own pending edit; readers still see the approved version. */
+    private boolean pendingRevision;
+
+    /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
+    private LocalDateTime editRejectedAt;
+    private String editRejectionNote;
 }

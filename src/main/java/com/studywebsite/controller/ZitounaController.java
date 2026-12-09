@@ -89,6 +89,17 @@ public class ZitounaController {
         return ResponseEntity.created(URI.create("/api/learning-materials/" + created.id())).body(created);
     }
 
+    /** The owner edits the details and tags; an approved material stays public until the edit is approved. */
+    @PutMapping("/api/learning-materials/{id}")
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    public ZitounaDtos.LearningMaterialResponse editMaterial(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody ZitounaDtos.LearningMaterialRequest request
+    ) {
+        return zitounaService.editMaterial(id, request, principal);
+    }
+
     @GetMapping("/api/learning-materials/{id}/file-access")
     public FileAccessResponse materialFileAccess(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,

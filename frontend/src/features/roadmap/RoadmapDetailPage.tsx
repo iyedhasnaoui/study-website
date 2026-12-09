@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
 import { BackLink } from '../../components/BackLink'
+import { RejectedEditNote } from '../../components/RejectedEditNote'
 import { NodeCount } from '../../components/NodeCount'
 import { ClampedText } from '../zitouna/components/ClampedText'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
@@ -31,16 +32,21 @@ interface RoadmapDetailPageProps {
 function ModerationNotice({
                             status,
                             note,
+                            revision = false,
                           }: {
   status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | null
   note?: string | null
+  /** The status belongs to the author's edit of an approved roadmap, which readers do not see yet. */
+  revision?: boolean
 }) {
   if (!status || status === 'APPROVED') return null
 
   if (status === 'PENDING') {
     return (
         <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-          <strong className="font-semibold">Awaiting admin approval:</strong> This roadmap is currently in the moderation queue and is only visible to its author and administrators.
+          <strong className="font-semibold">Awaiting admin approval:</strong> {revision
+            ? 'Your changes are in the moderation queue. Readers see the approved version until they are approved.'
+            : 'This roadmap is currently in the moderation queue and is only visible to its author and administrators.'}
         </div>
     )
   }
@@ -48,7 +54,9 @@ function ModerationNotice({
   if (status === 'NEEDS_FIXING') {
     return (
         <div className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200">
-          <strong className="font-semibold">Action required (Needs fixing):</strong> An administrator requested changes before this roadmap can be published.
+          <strong className="font-semibold">Action required (Needs fixing):</strong> {revision
+            ? 'An administrator requested changes to your edit. Readers see the approved version.'
+            : 'An administrator requested changes before this roadmap can be published.'}
           {note ? <p className="mt-1 font-mono text-xs">{note}</p> : null}
         </div>
     )
@@ -193,6 +201,9 @@ export function RoadmapDetailPage({
           updatedAt: updated.updatedAt,
           moderationStatus: updated.moderationStatus,
           moderationNote: updated.moderationNote,
+          pendingRevision: updated.pendingRevision,
+          editRejectedAt: updated.editRejectedAt,
+          editRejectionNote: updated.editRejectionNote,
         })
         setIsEditingDetails(false)
       }}
@@ -229,7 +240,8 @@ export function RoadmapDetailPage({
   return (
     <main className="roadmap-page section-shell py-4">
       <BackLink label={backLabel} onClick={leaveToFeed} />
-      <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} />
+      <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} revision={graph.pendingRevision} />
+      <RejectedEditNote rejectedAt={graph.editRejectedAt} note={graph.editRejectionNote} className="mb-4" />
 
       {showEditor ? (
         <>

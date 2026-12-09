@@ -122,15 +122,39 @@ public class RoadmapGraphService {
     @Transactional
     public Roadmap extractNode(Roadmap roadmap, Long nodeId, User author) {
         RoadmapNode origin = getNode(roadmap.getId(), nodeId);
+        List<RoadmapNode> nodes = nodeRepository.findByRoadmap_IdOrderByIdAsc(roadmap.getId());
+        List<RoadmapEdge> edges = edgeRepository.findByRoadmap_IdOrderByIdAsc(roadmap.getId());
+        Set<Long> moving = branchToExtract(origin, nodes, edges);
+        Roadmap extracted = copyBranch(origin, moving, nodes, edges, author);
+
+        // Drop the moved branch from the original and leave the step pointing at the new roadmap.
+        List<RoadmapEdge> staleEdges = edges.stream()
+                .filter(edge -> moving.contains(edge.getSourceNode().getId())
+                        || moving.contains(edge.getTargetNode().getId()))
+                .toList();
+        edgeRepository.deleteAll(staleEdges);
+        edgeRepository.flush();
+
+        nodeRepository.deleteAll(nodes.stream().filter(node -> moving.contains(node.getId())).toList());
+        nodeRepository.flush();
+
+        origin.setLinkedRoadmapId(extracted.getId());
+        nodeRepository.save(origin);
+        nodeRepository.flush();
+
+        validator.validate(shapeOf(roadmap.getId()));
+
+        return extracted;
+    }
+
+    /** The nodes that move when {@code origin} is split off: its branch that nothing else in the graph needs. */
+    Set<Long> branchToExtract(RoadmapNode origin, List<RoadmapNode> nodes, List<RoadmapEdge> edges) {
         if (origin.getNodeType() == RoadmapNodeType.ROOT) {
             throw new InvalidRoadmapGraphException("The main node cannot be split into its own roadmap");
         }
         if (origin.getLinkedRoadmapId() != null) {
             throw new InvalidRoadmapGraphException("This step already links to a roadmap of its own");
         }
-
-        List<RoadmapNode> nodes = nodeRepository.findByRoadmap_IdOrderByIdAsc(roadmap.getId());
-        List<RoadmapEdge> edges = edgeRepository.findByRoadmap_IdOrderByIdAsc(roadmap.getId());
         RoadmapNode root = nodes.stream()
                 .filter(node -> node.getNodeType() == RoadmapNodeType.ROOT)
                 .findFirst()
@@ -141,7 +165,11 @@ public class RoadmapGraphService {
             throw new InvalidRoadmapGraphException(
                     "\"" + origin.getTitle() + "\" has no branch of its own to split off");
         }
+        return moving;
+    }
 
+    /** Creates a new roadmap from {@code origin} (as its main node) and the {@code moving} nodes below it. */
+    Roadmap copyBranch(RoadmapNode origin, Set<Long> moving, List<RoadmapNode> nodes, List<RoadmapEdge> edges, User author) {
         Roadmap extracted = new Roadmap();
         extracted.setTitle(origin.getTitle());
         extracted.setDescription(origin.getDescription());
@@ -179,29 +207,12 @@ public class RoadmapGraphService {
         edgeRepository.saveAll(copiedEdges);
         edgeRepository.flush();
 
-        // Drop the moved branch from the original and leave the step pointing at the new roadmap.
-        List<RoadmapEdge> staleEdges = edges.stream()
-                .filter(edge -> moving.contains(edge.getSourceNode().getId())
-                        || moving.contains(edge.getTargetNode().getId()))
-                .toList();
-        edgeRepository.deleteAll(staleEdges);
-        edgeRepository.flush();
-
-        nodeRepository.deleteAll(nodes.stream().filter(node -> moving.contains(node.getId())).toList());
-        nodeRepository.flush();
-
-        origin.setLinkedRoadmapId(extracted.getId());
-        nodeRepository.save(origin);
-        nodeRepository.flush();
-
         validator.validate(shapeOf(extracted.getId()));
-        validator.validate(shapeOf(roadmap.getId()));
-
         return extracted;
     }
 
     /** Nodes reachable from {@code originId} that the rest of the graph cannot reach without it. */
-    private Set<Long> exclusiveDescendants(Long originId, Long rootId, List<RoadmapEdge> edges) {
+    Set<Long> exclusiveDescendants(Long originId, Long rootId, List<RoadmapEdge> edges) {
         Map<Long, List<Long>> outgoing = new HashMap<>();
         for (RoadmapEdge edge : edges) {
             outgoing.computeIfAbsent(edge.getSourceNode().getId(), id -> new ArrayList<>())
@@ -233,7 +244,7 @@ public class RoadmapGraphService {
         return seen;
     }
 
-    private RoadmapNode copyInto(Roadmap target, RoadmapNode source, double offsetX, double offsetY) {
+    RoadmapNode copyInto(Roadmap target, RoadmapNode source, double offsetX, double offsetY) {
         RoadmapNode copy = new RoadmapNode();
         copy.setRoadmap(target);
         copy.setTitle(source.getTitle());
@@ -247,7 +258,7 @@ public class RoadmapGraphService {
         return copy;
     }
 
-    private RoadmapGraphValidator.GraphShape shapeOf(Long roadmapId) {
+    RoadmapGraphValidator.GraphShape shapeOf(Long roadmapId) {
         List<RoadmapNode> nodes = nodeRepository.findByRoadmap_IdOrderByIdAsc(roadmapId);
         List<RoadmapEdge> edges = edgeRepository.findByRoadmap_IdOrderByIdAsc(roadmapId);
 
@@ -278,12 +289,11 @@ public class RoadmapGraphService {
      * payload are removed, so the editor can persist adds, moves, edits and deletions together.
      */
     @Transactional
-    public void saveGraph(Roadmap roadmap, RoadmapGraphSaveDto payload) {
+    public Map<String, RoadmapNode> saveGraph(Roadmap roadmap, RoadmapGraphSaveDto payload) {
         List<RoadmapGraphSaveDto.NodeInput> nodeInputs = payload.getNodes() == null ? List.of() : payload.getNodes();
         List<RoadmapGraphSaveDto.EdgeInput> edgeInputs = payload.getEdges() == null ? List.of() : payload.getEdges();
 
-        String rootRef = validateNodeInputs(nodeInputs);
-        validator.validate(toShape(nodeInputs, edgeInputs, rootRef));
+        validatePayload(payload);
 
         Map<Long, RoadmapNode> existingById = nodeRepository.findByRoadmap_IdOrderByIdAsc(roadmap.getId())
                 .stream()
@@ -356,6 +366,15 @@ public class RoadmapGraphService {
 
         edgeRepository.saveAll(edges);
         edgeRepository.flush();
+        return nodesByRef;
+    }
+
+    /** Checks a whole-graph payload (one main node, unique refs, valid shape) without saving anything. */
+    void validatePayload(RoadmapGraphSaveDto payload) {
+        List<RoadmapGraphSaveDto.NodeInput> nodeInputs = payload.getNodes() == null ? List.of() : payload.getNodes();
+        List<RoadmapGraphSaveDto.EdgeInput> edgeInputs = payload.getEdges() == null ? List.of() : payload.getEdges();
+        String rootRef = validateNodeInputs(nodeInputs);
+        validator.validate(toShape(nodeInputs, edgeInputs, rootRef));
     }
 
     private String validateNodeInputs(List<RoadmapGraphSaveDto.NodeInput> nodeInputs) {

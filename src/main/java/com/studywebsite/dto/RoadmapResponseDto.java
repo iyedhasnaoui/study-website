@@ -35,4 +35,11 @@ public class RoadmapResponseDto {
 
     private ModerationStatus moderationStatus;
     private String moderationNote;
+
+    /** True when this is the viewer's own pending edit; readers still see the approved version. */
+    private boolean pendingRevision;
+
+    /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
+    private LocalDateTime editRejectedAt;
+    private String editRejectionNote;
 }

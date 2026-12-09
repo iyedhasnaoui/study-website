@@ -13,6 +13,7 @@ import com.studywebsite.security.CurrentUser;
 import com.studywebsite.service.RoadmapService;
 import com.studywebsite.service.TagService;
 import com.studywebsite.service.roadmap.RoadmapGraphService;
+import com.studywebsite.service.roadmap.RoadmapRevisionService;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class RoadmapController {
 
     private final RoadmapService roadmapService;
     private final RoadmapGraphService roadmapGraphService;
+    private final RoadmapRevisionService revisions;
     private final RoadmapMapper mapper;
     private final UserRepository userRepository;
 
@@ -87,7 +89,7 @@ public class RoadmapController {
                     .collect(Collectors.toList());
         }
 
-        List<RoadmapResponseDto> dtos = roadmaps.stream().map(this::toDto).toList();
+        List<RoadmapResponseDto> dtos = roadmaps.stream().map(roadmap -> toDto(roadmap, principal)).toList();
         if (page != null && size != null) {
             return ResponseEntity.ok(paginate(dtos, page, size));
         }
@@ -110,7 +112,7 @@ public class RoadmapController {
         if (!isVisibleTo(roadmap, principal)) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(toDto(roadmap));
+        return ResponseEntity.ok(toDto(roadmap, principal));
     }
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
@@ -136,7 +138,7 @@ public class RoadmapController {
 
         Roadmap saved = roadmapService.create(roadmap);
         return ResponseEntity.created(URI.create("/api/roadmaps/" + saved.getId()))
-                .body(toDto(roadmapService.getByIdWithTags(saved.getId())));
+                .body(toDto(roadmapService.getByIdWithTags(saved.getId()), principal));
     }
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
@@ -150,22 +152,31 @@ public class RoadmapController {
         Roadmap existing = roadmapService.getByIdWithTags(id);
         roadmapService.assertCanEdit(existing, principal);
 
-        if (dto.getTitle() != null) {
-            existing.setTitle(dto.getTitle());
-        }
-        if (dto.getDescription() != null) {
-            existing.setDescription(dto.getDescription());
-        }
-        if (dto.getTagSelection() != null && tagService != null) {
-            existing.setTags(tagService.resolveSelection(dto.getTagSelection(), List.of(), principal.userId()).tags());
-        }
+        java.util.Set<com.studywebsite.model.ZitounaTag> tags = dto.getTagSelection() != null && tagService != null
+                ? tagService.resolveSelection(dto.getTagSelection(), List.of(), principal.userId()).tags()
+                : null;
 
-        // An edit to published content goes back through moderation.
-        existing.setModerationStatus(ModerationStatus.PENDING);
-        existing.setModerationNote(null);
+        if (revisions.editsGoToRevision(existing)) {
+            // The approved roadmap stays public; the edit waits in its pending revision.
+            revisions.open(existing);
+            if (dto.getTitle() != null) existing.setPendingTitle(dto.getTitle());
+            if (dto.getDescription() != null) existing.setPendingDescription(dto.getDescription());
+            if (tags != null) {
+                existing.getPendingTags().clear();
+                existing.getPendingTags().addAll(tags);
+            }
+        } else {
+            if (dto.getTitle() != null) existing.setTitle(dto.getTitle());
+            if (dto.getDescription() != null) existing.setDescription(dto.getDescription());
+            if (tags != null) existing.setTags(tags);
+            // An edit to unpublished content goes back through moderation.
+            existing.setPublishedUpdatedAt(null);
+            existing.setModerationStatus(ModerationStatus.PENDING);
+            existing.setModerationNote(null);
+        }
 
         roadmapService.save(existing);
-        return ResponseEntity.ok(toDto(roadmapService.getByIdWithTags(id)));
+        return ResponseEntity.ok(toDto(roadmapService.getByIdWithTags(id), principal));
     }
 
     // Deleting whole roadmaps is reserved for ADMIN; contributors may not delete content.
@@ -195,11 +206,29 @@ public class RoadmapController {
                 && principal.userId().equals(roadmap.getAuthor().getId());
     }
 
-    private RoadmapResponseDto toDto(Roadmap roadmap) {
-        return mapper.toRoadmapDto(
-                roadmap,
-                roadmapGraphService.findNodes(roadmap.getId()),
-                roadmapGraphService.findEdges(roadmap.getId()));
+    /** The author and administrators see a pending revision; everyone else the approved roadmap. */
+    private RoadmapResponseDto toDto(Roadmap roadmap, AuthenticatedUserPrincipal principal) {
+        RoadmapResponseDto dto;
+        if (revisions.showsRevision(roadmap, principal)) {
+            RoadmapRevisionService.Graph graph = revisions.graph(roadmap);
+            dto = mapper.toRoadmapDto(revisions.view(roadmap), graph.nodes(), graph.edges());
+            dto.setPendingRevision(true);
+        } else {
+            dto = mapper.toRoadmapDto(
+                    roadmap,
+                    roadmapGraphService.findNodes(roadmap.getId()),
+                    roadmapGraphService.findEdges(roadmap.getId()));
+        }
+        if (isAuthor(roadmap, principal)) {
+            dto.setEditRejectedAt(roadmap.getEditRejectedAt());
+            dto.setEditRejectionNote(roadmap.getEditRejectionNote());
+        }
+        return dto;
+    }
+
+    static boolean isAuthor(Roadmap roadmap, AuthenticatedUserPrincipal principal) {
+        return principal != null && roadmap.getAuthor() != null
+                && principal.userId().equals(roadmap.getAuthor().getId());
     }
 
     private <T> com.studywebsite.dto.zitouna.ZitounaDtos.PaginatedResponse<T> paginate(List<T> all, int page, int size) {

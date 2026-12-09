@@ -3,6 +3,7 @@ import type { ModerationQueueItem } from '../types'
 const labels: Record<string, string> = {
   description: 'Description', content: 'Content for review', type: 'Type', tags: 'Tags',
   reviewKind: 'Review', publishedTitle: 'Currently published title', publishedContent: 'Currently published content',
+  publishedDescription: 'Currently published description', publishedTags: 'Currently published tags',
   grade: 'Grade', solutionApproach: 'Solution approach', method: 'Method',
   roadmap: 'Roadmap', filename: 'Filename',
 }

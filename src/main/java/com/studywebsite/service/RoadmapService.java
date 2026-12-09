@@ -36,6 +36,7 @@ public class RoadmapService {
     public void markChangedForReview(Roadmap roadmap) {
         roadmap.setModerationStatus(ModerationStatus.PENDING);
         roadmap.setModerationNote(null);
+        roadmap.setPublishedUpdatedAt(null);
         Roadmap managed = entityManager.contains(roadmap) ? roadmap : entityManager.merge(roadmap);
         entityManager.lock(managed, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
     }

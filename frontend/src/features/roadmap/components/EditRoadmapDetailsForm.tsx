@@ -71,7 +71,9 @@ export function EditRoadmapDetailsForm({ graph, onSaved, onCancel }: EditRoadmap
       {error ? <p role="alert" className="form-error">{error}</p> : null}
 
       <p className="roadmap-muted text-xs">
-        Saving sends the roadmap back for approval. Until then only you and administrators can see it.
+        {graph.moderationStatus === 'APPROVED' || graph.pendingRevision
+          ? 'Readers keep seeing the approved version until an administrator approves your changes.'
+          : 'Saving sends the roadmap back for approval. Until then only you and administrators can see it.'}
       </p>
       <div className="flex flex-wrap items-center gap-4">
         <button

@@ -21,7 +21,7 @@ export function getRoadmapRouteFromHash(hash: string): RoadmapRoute | null {
     return { name: 'edit', roadmapId: Number(roadmapEditMatch[1]) }
   }
 
-  const nodeDetailMatch = hash.match(/^#zitouna\/roadmaps\/(\d+)\/nodes\/(\d+)$/)
+  const nodeDetailMatch = hash.match(/^#zitouna\/roadmaps\/(\d+)\/nodes\/(-?\d+)$/)
   if (nodeDetailMatch) {
     return {
       name: 'node',

@@ -10,6 +10,9 @@ import com.studywebsite.security.AuthenticatedUserPrincipal;
 import com.studywebsite.security.CurrentUser;
 import com.studywebsite.service.RoadmapService;
 import com.studywebsite.service.roadmap.RoadmapGraphService;
+import com.studywebsite.service.roadmap.RoadmapRevisionService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +32,7 @@ public class RoadmapNodeController {
     private final RoadmapService roadmapService;
     private final RoadmapGraphService roadmapGraphService;
     private final RoadmapMapper mapper;
+    private final RoadmapRevisionService revisions;
 
     @GetMapping
     public ResponseEntity<List<RoadmapNodeResponseDto>> getAll(@PathVariable Long roadmapId) {
@@ -128,6 +132,11 @@ public class RoadmapNodeController {
         AuthenticatedUserPrincipal principal = CurrentUser.require();
         Roadmap roadmap = roadmapService.getById(roadmapId);
         roadmapService.assertCanEdit(roadmap, principal);
+        if (revisions.editsGoToRevision(roadmap)) {
+            // Single-node writes would change the public graph; published roadmaps are edited as a whole revision.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Published roadmaps are changed in the roadmap editor, so the approved version stays public until the changes are approved");
+        }
         roadmapService.markChangedForReview(roadmap);
         return roadmap;
     }

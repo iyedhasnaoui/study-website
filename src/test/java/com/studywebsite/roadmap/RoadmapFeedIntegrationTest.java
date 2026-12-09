@@ -129,8 +129,11 @@ class RoadmapFeedIntegrationTest {
                                   {"sourceRef":"b","targetRef":"c"},{"sourceRef":"c","targetRef":"d"}]}
                         """.formatted(rootId)));
         assertTags(savedGraph);
-        assertThat(roadmaps.findById(id).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.PENDING);
-        mockMvc.perform(get("/api/roadmaps/{id}/graph", id)).andExpect(status().isNotFound());
+        // The edit waits in a pending revision; readers keep the approved roadmap.
+        Roadmap stored = roadmaps.findById(id).orElseThrow();
+        assertThat(stored.getModerationStatus()).isEqualTo(ModerationStatus.APPROVED);
+        assertThat(stored.getRevisionStatus()).isEqualTo(ModerationStatus.PENDING);
+        assertTags(read(get("/api/roadmaps/{id}/graph", id)));
         JsonNode updated = read(put("/api/roadmaps/{id}", id).with(owner)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"edited roadmap\"}"));
         assertTags(updated);
@@ -140,7 +143,7 @@ class RoadmapFeedIntegrationTest {
         for (JsonNode node : savedGraph.get("nodes")) {
             if (node.get("title").asText().equals("Step B")) branchId = node.get("id").asLong();
         }
-        assertThat(branchId).isPositive();
+        assertThat(branchId).isNotZero();
         String extractedBody = mockMvc.perform(post("/api/roadmaps/{id}/nodes/{nodeId}/extract", id, branchId)
                         .with(owner))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -151,7 +154,7 @@ class RoadmapFeedIntegrationTest {
     }
 
     @Test
-    void directNodeEditRequiresReapprovalAndUnpublishedNodesArePrivate() throws Exception {
+    void directNodeEditOfPublishedRoadmapIsRefusedAndUnpublishedNodesArePrivate() throws Exception {
         User author = user("node.author");
         RequestPostProcessor owner = TestAuth.contributor(author.getId());
         JsonNode created = createTaggedRoadmap(owner, "node moderation", tagId("tum"), tagId("university of singapore"));
@@ -168,15 +171,17 @@ class RoadmapFeedIntegrationTest {
         published.setModerationStatus(ModerationStatus.APPROVED);
         roadmaps.saveAndFlush(published);
         mockMvc.perform(get("/api/roadmaps/{id}/nodes", id)).andExpect(status().isOk());
-        read(put("/api/roadmaps/{id}/nodes/{nodeId}", id, rootId).with(owner)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Changed node\"}"));
-        assertThat(roadmaps.findById(id).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.PENDING);
+        // Single-node writes would change the public graph, so published roadmaps refuse them.
+        mockMvc.perform(put("/api/roadmaps/{id}/nodes/{nodeId}", id, rootId).with(owner)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Changed node\"}"))
+                .andExpect(status().isConflict());
+        assertThat(roadmaps.findById(id).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.APPROVED);
         mockMvc.perform(get("/api/roadmaps/{id}/nodes/{nodeId}", id, rootId))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
     }
 
     @Test
-    void directNodeCreationAndDeletionInvalidateApproval() throws Exception {
+    void directNodeCreationAndDeletionOfPublishedRoadmapAreRefused() throws Exception {
         User author = user("node.mutations.author");
         RequestPostProcessor owner = TestAuth.contributor(author.getId());
         long id = createTaggedRoadmap(owner, "node mutation moderation", tagId("tum"),
@@ -185,19 +190,16 @@ class RoadmapFeedIntegrationTest {
         roadmap.setModerationStatus(ModerationStatus.APPROVED);
         roadmaps.saveAndFlush(roadmap);
 
-        String response = mockMvc.perform(post("/api/roadmaps/{id}/nodes", id).with(owner)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"New step\"}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long nodeId = objectMapper.readTree(response).get("id").asLong();
-        assertThat(roadmaps.findById(id).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.PENDING);
+        long rootId = read(get("/api/roadmaps/{id}/nodes", id)).get(0).get("id").asLong();
 
-        roadmap = roadmaps.findByIdWithTags(id).orElseThrow();
-        roadmap.setModerationStatus(ModerationStatus.APPROVED);
-        roadmaps.saveAndFlush(roadmap);
-        mockMvc.perform(delete("/api/roadmaps/{id}/nodes/{nodeId}", id, nodeId).with(owner))
-                .andExpect(status().isNoContent());
-        assertThat(roadmaps.findById(id).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.PENDING);
-        mockMvc.perform(get("/api/roadmaps/{id}/nodes", id)).andExpect(status().isNotFound());
+        // Published roadmaps are edited as a whole revision in the editor; single-node writes are refused.
+        mockMvc.perform(post("/api/roadmaps/{id}/nodes", id).with(owner)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"New step\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/roadmaps/{id}/nodes/{nodeId}", id, rootId).with(owner))
+                .andExpect(status().isConflict());
+        assertThat(roadmaps.findById(id).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.APPROVED);
+        assertThat(read(get("/api/roadmaps/{id}/nodes", id))).hasSize(1);
     }
 
     @Test

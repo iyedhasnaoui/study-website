@@ -12,7 +12,6 @@ import com.studywebsite.model.RoadmapNode;
 import com.studywebsite.model.ZitounaTag;
 import org.springframework.stereotype.Component;
 
-import java.util.Comparator;
 import java.util.List;
 
 @Component
@@ -50,7 +49,7 @@ public class RoadmapMapper {
                 .title(roadmap.getTitle())
                 .description(roadmap.getDescription())
                 .createdAt(roadmap.getCreatedAt())
-                .updatedAt(roadmap.getUpdatedAt())
+                .updatedAt(roadmap.publicUpdatedAt())
                 .nodes(nodes.stream().map(this::toNodeDto).toList())
                 .edges(edges.stream().map(this::toEdgeDto).toList())
                 .tags(tagNames(roadmap))
@@ -70,15 +69,7 @@ public class RoadmapMapper {
     }
 
     private List<RoadmapTagDto> tagItems(Roadmap roadmap) {
-        return roadmap.getTags() == null ? List.of() : roadmap.getTags().stream()
-                .sorted(Comparator.comparing(ZitounaTag::getName))
-                .map(tag -> new RoadmapTagDto(
-                        tag.getId(),
-                        tag.getName(),
-                        tag.getType().getField(),
-                        tag.getParent() == null ? null : tag.getParent().getId(),
-                        tag.getStatus()))
-                .toList();
+        return RoadmapTagDto.listOf(roadmap.getTags());
     }
 
     public RoadmapGraphResponseDto toGraphDto(
@@ -94,7 +85,7 @@ public class RoadmapMapper {
                 .authorId(roadmap.getAuthor() != null ? roadmap.getAuthor().getId() : null)
                 .authorUsername(roadmap.getAuthor() != null ? roadmap.getAuthor().getUsername() : null)
                 .createdAt(roadmap.getCreatedAt())
-                .updatedAt(roadmap.getUpdatedAt())
+                .updatedAt(roadmap.publicUpdatedAt())
                 .moderationStatus(roadmap.getModerationStatus())
                 .moderationNote(roadmap.getModerationNote())
                 .nodes(nodes.stream().map(this::toNodeDto).toList())

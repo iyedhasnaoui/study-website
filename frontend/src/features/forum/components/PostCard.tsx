@@ -9,6 +9,9 @@ import { ReplyList } from './ReplyList'
 import { AttachmentCount } from '../../../components/AttachmentCount'
 import { AttachmentGallery } from './AttachmentGallery'
 import { PostContent } from './PostContent'
+import { RejectedEditNote } from '../../../components/RejectedEditNote'
+import { TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
+import { toTagSelection } from '../../roadmap/limits'
 
 interface PostCardProps {
   post: ForumPostResponseDto
@@ -36,8 +39,12 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
   })
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [draftTags, setDraftTags] = useState<TagItem[]>(post.tagItems ?? [])
+  const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
 
-  const hasChanges = draft.title?.trim() !== post.title || draft.content?.trim() !== post.content
+  const tagKey = (tags: TagItem[]) => tags.map((tag) => tag.id).sort((a, b) => a - b).join(',')
+  const tagsChanged = tagProposals.length > 0 || tagKey(draftTags) !== tagKey(post.tagItems ?? [])
+  const hasChanges = draft.title?.trim() !== post.title || draft.content?.trim() !== post.content || tagsChanged
 
   useEffect(() => {
     setDraft({
@@ -60,11 +67,17 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
     return post.authorId != null ? `User #${post.authorId}` : 'Unknown author'
   }, [post.authorId, post.authorUsername])
 
+  const resetTags = () => {
+    setDraftTags(post.tagItems ?? [])
+    setTagProposals([])
+  }
+
   const handleStartEditing = () => {
     setDraft({
       title: post.title,
       content: post.content,
     })
+    resetTags()
     setError(null)
     setIsEditing(true)
   }
@@ -74,6 +87,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
       title: post.title,
       content: post.content,
     })
+    resetTags()
     setError(null)
     setIsEditing(false)
   }
@@ -100,6 +114,8 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
       const saved = await updatePost(post.id, {
         title: nextTitle,
         content: nextContent,
+        // Sent only when changed, so an edit of the text keeps the tags exactly as they are.
+        ...(tagsChanged ? { tagSelection: toTagSelection(draftTags, tagProposals) } : {}),
       })
 
       onUpdated?.(saved)
@@ -145,6 +161,15 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                   className="min-h-40 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20"
                 />
               </label>
+
+              <TagAutocomplete
+                selectedTags={draftTags}
+                onChange={setDraftTags}
+                proposals={tagProposals}
+                onProposalsChange={setTagProposals}
+                allowProposals
+                placeholder="Search tags (e.g. Computer Science)..."
+              />
 
               {error ? (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
@@ -205,6 +230,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                   ) : null}
                 </div>
               ) : null}
+              <RejectedEditNote rejectedAt={post.editRejectedAt} note={post.editRejectionNote} className="mt-1" />
             </div>
           )}
         </div>

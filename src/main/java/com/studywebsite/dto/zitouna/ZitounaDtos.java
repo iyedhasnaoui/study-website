@@ -127,7 +127,12 @@ public final class ZitounaDtos {
             List<TagResponse> tags,
             String thumbnailUrl,
             LocalDateTime createdAt,
-            LocalDateTime updatedAt
+            LocalDateTime updatedAt,
+            /* True when this is the owner's own pending edit; readers still see the approved version. */
+            boolean pendingRevision,
+            /* Owner only: when their last edit was rejected (and discarded), with the administrator's note. */
+            LocalDateTime editRejectedAt,
+            String editRejectionNote
     ) {
     }
 

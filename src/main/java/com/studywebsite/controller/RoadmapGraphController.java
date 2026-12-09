@@ -11,6 +11,7 @@ import com.studywebsite.security.CurrentUser;
 import com.studywebsite.service.RoadmapService;
 import com.studywebsite.service.roadmap.RoadmapGraphService;
 import com.studywebsite.service.roadmap.RoadmapGraphValidator;
+import com.studywebsite.service.roadmap.RoadmapRevisionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,7 @@ public class RoadmapGraphController {
     private final UserRepository userRepository;
     private final RoadmapGraphService roadmapGraphService;
     private final RoadmapGraphValidator validator;
+    private final RoadmapRevisionService revisions;
     private final RoadmapMapper mapper;
 
     @GetMapping("/graph")
@@ -40,7 +42,7 @@ public class RoadmapGraphController {
         if (!RoadmapController.isVisibleTo(roadmap, principal)) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(readGraph(roadmap));
+        return ResponseEntity.ok(readGraph(roadmap, principal));
     }
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
@@ -51,9 +53,15 @@ public class RoadmapGraphController {
             @Valid @RequestBody RoadmapGraphSaveDto payload) {
 
         Roadmap roadmap = requireEditableRoadmap(roadmapId);
-        roadmapService.markChangedForReview(roadmap);
-        roadmapGraphService.saveGraph(roadmap, payload);
-        return ResponseEntity.ok(readGraph(roadmap));
+        if (revisions.editsGoToRevision(roadmap)) {
+            // The approved graph stays public; the edit waits in the pending revision.
+            revisions.open(roadmap);
+            revisions.saveGraph(roadmap, payload);
+        } else {
+            roadmapService.markChangedForReview(roadmap);
+            roadmapGraphService.saveGraph(roadmap, payload);
+        }
+        return ResponseEntity.ok(readGraph(roadmap, CurrentUser.require()));
     }
 
     /** Splits a step and the branch below it into a roadmap of its own. */
@@ -68,11 +76,18 @@ public class RoadmapGraphController {
         Roadmap roadmap = roadmapService.getById(roadmapId);
         roadmapService.assertCanEdit(roadmap, principal);
 
-        Roadmap extracted = roadmapGraphService.extractNode(
-                roadmap, nodeId, userRepository.getReferenceById(principal.userId()));
-        roadmapService.markChangedForReview(roadmap);
+        Roadmap extracted;
+        if (revisions.editsGoToRevision(roadmap)) {
+            // The new roadmap is queued as usual; the approved original stays public until its revision is approved.
+            revisions.open(roadmap);
+            extracted = revisions.extract(roadmap, nodeId, userRepository.getReferenceById(principal.userId()));
+        } else {
+            extracted = roadmapGraphService.extractNode(
+                    roadmap, nodeId, userRepository.getReferenceById(principal.userId()));
+            roadmapService.markChangedForReview(roadmap);
+        }
         return ResponseEntity.created(URI.create("/api/roadmaps/" + extracted.getId() + "/graph"))
-                .body(readGraph(roadmapService.getByIdWithTags(extracted.getId())));
+                .body(readGraph(roadmapService.getByIdWithTags(extracted.getId()), principal));
     }
 
     private Roadmap requireEditableRoadmap(Long roadmapId) {
@@ -82,9 +97,23 @@ public class RoadmapGraphController {
         return roadmap;
     }
 
-    private RoadmapGraphResponseDto readGraph(Roadmap roadmap) {
-        List<RoadmapNode> nodes = roadmapGraphService.findNodes(roadmap.getId());
-        List<RoadmapEdge> edges = roadmapGraphService.findEdges(roadmap.getId());
-        return mapper.toGraphDto(roadmap, nodes, edges, validator.advisories(nodes.size()));
+    /** The author and administrators see a pending revision; everyone else the approved graph. */
+    private RoadmapGraphResponseDto readGraph(Roadmap roadmap, AuthenticatedUserPrincipal principal) {
+        RoadmapGraphResponseDto dto;
+        if (revisions.showsRevision(roadmap, principal)) {
+            RoadmapRevisionService.Graph graph = revisions.graph(roadmap);
+            dto = mapper.toGraphDto(revisions.view(roadmap), graph.nodes(), graph.edges(),
+                    validator.advisories(graph.nodes().size()));
+            dto.setPendingRevision(true);
+        } else {
+            List<RoadmapNode> nodes = roadmapGraphService.findNodes(roadmap.getId());
+            List<RoadmapEdge> edges = roadmapGraphService.findEdges(roadmap.getId());
+            dto = mapper.toGraphDto(roadmap, nodes, edges, validator.advisories(nodes.size()));
+        }
+        if (RoadmapController.isAuthor(roadmap, principal)) {
+            dto.setEditRejectedAt(roadmap.getEditRejectedAt());
+            dto.setEditRejectionNote(roadmap.getEditRejectionNote());
+        }
+        return dto;
     }
 }

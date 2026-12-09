@@ -91,6 +91,12 @@ export async function getLearningMaterial(id: number): Promise<LearningMaterial>
     return response.data
 }
 
+/** The owner's edit of the details and tags (the file stays). An approved material stays public until the edit is approved. */
+export async function updateLearningMaterial(id: number, payload: Record<string, unknown>): Promise<LearningMaterial> {
+    const response = await apiClient.put<LearningMaterial>(`/api/learning-materials/${id}`, payload)
+    return response.data
+}
+
 export async function deleteLearningMaterial(id: number): Promise<void> {
     await apiClient.delete(`/api/admin/learning-materials/${id}`)
 }
