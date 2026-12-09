@@ -1,6 +1,6 @@
 import {lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
 import {MembersContributeNote} from '../../components/MembersContributeNote'
-import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem, type TagSelection} from '../../components/TagAutocomplete'
+import {buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem, type TagSelection} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
 import {MaterialCard} from './components/MaterialCard'
@@ -904,12 +904,9 @@ function MaterialsPanel({
         setError(null)
         const type = file.type === 'application/pdf' ? 'PDF' : file.type.startsWith('audio/') ? 'AUDIO' : 'VIDEO'
 
-        // Only the fields the member filled in replace the filter's (home/partner go with the institutions)
-        const {homeInstitutionId, partnerInstitutionId, ...lists} = buildTagSelection(formTags, tagProposals)
-        const builtTagSelection = {
-            ...(lists.institutionIds ? {homeInstitutionId, partnerInstitutionId} : {}),
-            ...Object.fromEntries(Object.entries(lists).filter(([, value]) => value !== undefined)),
-        }
+        // Only the fields the member filled in replace the filter's (the institutions keep their chosen order)
+        const builtTagSelection = Object.fromEntries(
+            Object.entries(buildTagSelection(formTags, tagProposals)).filter(([, value]) => value !== undefined))
 
         // Merge with pre-filtered tagSelection from the Zitouna filter panel (user autocomplete takes precedence)
         const tagPayload = {
@@ -1030,7 +1027,9 @@ function QueueEditForm({item, onSave, onCancel}: {
         methodUsed: str(d.method),
         roadmapFollowed: str(d.roadmap),
     })
-    const [tags, setTags] = useState<TagItem[]>(Array.isArray(d.tagItems) ? (d.tagItems as TagItem[]) : [])
+    const [tags, setTags] = useState<TagItem[]>(() => orderInstitutions(
+        Array.isArray(d.tagItems) ? (d.tagItems as TagItem[]) : [],
+        Array.isArray(d.institutionOrder) ? (d.institutionOrder as number[]) : undefined))
     const [proposals, setProposals] = useState<TagProposalItem[]>([])
     const [tagProblems, setTagProblems] = useState<string[]>([])
     const [error, setError] = useState<string | null>(null)
@@ -1127,6 +1126,8 @@ function AdminPanel({
     onCreateType: (payload: TagTypePayload) => Promise<void>
     onCreateTag: (payload: TagCreatePayload) => Promise<void>
 }) {
+    // Labels for the ordered institutions; without them a form shows "Institution 1", "Institution 2"…
+    const [typeLabelsText, setTypeLabelsText] = useState('')
     const [typeForm, setTypeForm] = useState<TagTypePayload>({
         name: '',
         field: 'TOPIC',
@@ -1388,7 +1389,11 @@ function AdminPanel({
                     setSaving(true);
                     setFormError(null)
                     try {
-                        await onCreateType(typeForm);
+                        const institutionLabels = typeForm.minimumInstitutions >= 2
+                            ? typeLabelsText.split(',').map((label) => label.trim()).filter(Boolean)
+                            : []
+                        await onCreateType({...typeForm, institutionLabels});
+                        setTypeLabelsText('')
                         setTypeForm({
                             name: '',
                             field: 'TOPIC',
@@ -1418,6 +1423,12 @@ function AdminPanel({
                                                            ...typeForm,
                                                            minimumInstitutions: Number(event.target.value)
                                                        })}/></label>
+                    {typeForm.minimumInstitutions >= 2 ? (
+                        <label>Institution labels (optional, comma-separated)<input maxLength={200}
+                                                       placeholder="e.g. Home, Host"
+                                                       value={typeLabelsText}
+                                                       onChange={(event) => setTypeLabelsText(event.target.value)}/></label>
+                    ) : null}
                     <label>Required programs<input min={0} max={10} type="number" value={typeForm.minimumPrograms}
                                                    onChange={(event) => setTypeForm({
                                                        ...typeForm,

@@ -26,10 +26,21 @@ public class TagService {
     private final UserRepository userRepository;
     private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
 
+    private static final String EXCHANGE_LABELS = "Home,Host";
+
     @PostConstruct
     @Transactional
     public void seedTaxonomy() {
-        if (typeRepository.count() > 0) return;
+        if (typeRepository.count() > 0) {
+            // Databases seeded before institution labels existed: give Exchange its Home/Host labels once
+            typeRepository.findByNameIgnoreCase("Exchange")
+                    .filter(type -> type.getInstitutionLabels() == null)
+                    .ifPresent(type -> {
+                        type.setInstitutionLabels(EXCHANGE_LABELS);
+                        typeRepository.save(type);
+                    });
+            return;
+        }
 
         TagTypeDefinition university = saveType("University", TagField.INSTITUTION, 0, 0);
         saveType("Company", TagField.INSTITUTION, 0, 0);
@@ -39,6 +50,8 @@ public class TagService {
         saveType("Scholarship", TagField.PROGRAM, 1, 0);
         saveType("Werkstudent", TagField.PROGRAM, 1, 0);
         TagTypeDefinition exchange = saveType("Exchange", TagField.PROGRAM, 2, 0);
+        exchange.setInstitutionLabels(EXCHANGE_LABELS);
+        exchange = typeRepository.save(exchange);
         saveType("Double degree", TagField.PROGRAM, 2, 0);
         TagTypeDefinition course = saveType("Course", TagField.TOPIC, 1, 1);
         saveType("Process", TagField.TOPIC, 1, 1);
@@ -67,6 +80,7 @@ public class TagService {
                 .minimumInstitutions(orZero(request.minimumInstitutions()))
                 .minimumPrograms(orZero(request.minimumPrograms()))
                 .active(request.active() == null || request.active())
+                .institutionLabels(joinLabels(request.institutionLabels()))
                 .build()));
     }
 
@@ -84,6 +98,8 @@ public class TagService {
         type.setMinimumInstitutions(orZero(request.minimumInstitutions()));
         type.setMinimumPrograms(orZero(request.minimumPrograms()));
         type.setActive(request.active() == null || request.active());
+        // Callers that don't send labels keep the type's current ones
+        if (request.institutionLabels() != null) type.setInstitutionLabels(joinLabels(request.institutionLabels()));
         return toResponse(typeRepository.save(type));
     }
 
@@ -199,31 +215,46 @@ public class TagService {
     public AppliedTags resolveSelection(TagSelectionDto selection, List<String> legacyNames, Long userId) {
         requireBoundedSelection(selection, legacyNames);
         LinkedHashSet<ZitounaTag> tags = new LinkedHashSet<>();
-        ZitounaTag home = null;
-        ZitounaTag partner = null;
+        List<ZitounaTag> institutionOrder = new ArrayList<>();
 
         if (selection != null) {
-            home = resolveApproved(selection.getHomeInstitutionId(), TagField.INSTITUTION, false);
-            partner = resolveApproved(selection.getPartnerInstitutionId(), TagField.INSTITUTION, false);
-            if (home != null) tags.add(home);
-            if (partner != null) tags.add(partner);
-
-            // Validate home and partner are distinct when both are provided
+            // Legacy home/partner ids come first, then the institutions in the order they were picked
+            ZitounaTag home = resolveApproved(selection.getHomeInstitutionId(), TagField.INSTITUTION, false);
+            ZitounaTag partner = resolveApproved(selection.getPartnerInstitutionId(), TagField.INSTITUTION, false);
             if (home != null && partner != null && home.getId().equals(partner.getId())) {
                 throw new IllegalArgumentException("Home and partner institutions must be distinct");
             }
+            if (home != null) institutionOrder.add(home);
+            if (partner != null) institutionOrder.add(partner);
 
-            // Filter out home/partner IDs from institutionIds to avoid duplicate lookups
             List<Long> institutionIds = filterInstitutionIds(selection.getInstitutionIds(), home, partner);
-            addIds(tags, institutionIds, TagField.INSTITUTION);
+            LinkedHashSet<ZitounaTag> pickedInstitutions = new LinkedHashSet<>();
+            addIds(pickedInstitutions, institutionIds, TagField.INSTITUTION);
+            for (ZitounaTag institution : pickedInstitutions) {
+                if (!institutionOrder.contains(institution)) institutionOrder.add(institution);
+            }
+            tags.addAll(institutionOrder);
             addIds(tags, selection.getProgramIds(), TagField.PROGRAM);
             addIds(tags, selection.getTopicIds(), TagField.TOPIC);
             addIds(tags, selection.getSubtopicIds(), TagField.SUBTOPIC);
 
+            // Proposed institutions go to the position they were given among the institutions (1-based)
+            List<Map.Entry<Integer, ZitounaTag>> placed = new ArrayList<>();
             for (TagProposalDto proposal : safe(selection.getProposals())) {
                 ZitounaDtos.TagResponse created = propose(new ZitounaDtos.TagProposalRequest(
                         proposal.getName(), proposal.getField(), proposal.getParentId(), proposal.getTypeId()), userId);
-                tags.add(requireTag(created.id()));
+                ZitounaTag tag = requireTag(created.id());
+                tags.add(tag);
+                if (tag.getType().getField() == TagField.INSTITUTION && !institutionOrder.contains(tag)
+                        && placed.stream().noneMatch(entry -> entry.getValue().equals(tag))) {
+                    Integer position = proposal.getInstitutionPosition();
+                    placed.add(Map.entry(position == null || position < 1 ? Integer.MAX_VALUE : position, tag));
+                }
+            }
+            placed.sort(Map.Entry.comparingByKey());
+            for (Map.Entry<Integer, ZitounaTag> entry : placed) {
+                int index = Math.min(entry.getKey() - 1, institutionOrder.size());
+                institutionOrder.add(index, entry.getValue());
             }
         }
 
@@ -251,7 +282,7 @@ public class TagService {
         if (tags.isEmpty()) {
             throw new IllegalArgumentException("At least one tag is required");
         }
-        return new AppliedTags(tags, home, partner);
+        return new AppliedTags(tags, institutionOrder);
     }
 
     @Transactional(readOnly = true)
@@ -498,7 +529,17 @@ public class TagService {
 
     private ZitounaDtos.TagTypeResponse toResponse(TagTypeDefinition type) {
         return new ZitounaDtos.TagTypeResponse(type.getId(), type.getName(), type.getField(),
-                type.getMinimumInstitutions(), type.getMinimumPrograms(), type.getActive());
+                type.getMinimumInstitutions(), type.getMinimumPrograms(), type.getActive(),
+                splitAliases(type.getInstitutionLabels()));
+    }
+
+    /** Trimmed labels without blanks or commas (commas separate them in storage); null when none are left. */
+    private String joinLabels(List<String> labels) {
+        if (labels == null) return null;
+        String joined = labels.stream().filter(Objects::nonNull)
+                .map(label -> label.replace(",", " ").trim()).filter(label -> !label.isBlank())
+                .limit(10).collect(Collectors.joining(","));
+        return joined.isEmpty() ? null : joined;
     }
 
     private String normalize(String value) {
@@ -533,6 +574,14 @@ public class TagService {
                 .collect(Collectors.toList());
     }
 
-    public record AppliedTags(Set<ZitounaTag> tags, ZitounaTag homeInstitution, ZitounaTag partnerInstitution) {
+    /** The applied tags, with the institutions in their chosen order (home is first, partner second). */
+    public record AppliedTags(Set<ZitounaTag> tags, List<ZitounaTag> institutionOrder) {
+        public ZitounaTag homeInstitution() {
+            return institutionOrder.isEmpty() ? null : institutionOrder.get(0);
+        }
+
+        public ZitounaTag partnerInstitution() {
+            return institutionOrder.size() < 2 ? null : institutionOrder.get(1);
+        }
     }
 }

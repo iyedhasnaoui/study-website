@@ -112,9 +112,42 @@ public class Roadmap {
     @EqualsAndHashCode.Exclude
     private Set<ZitounaTag> pendingTags = new HashSet<>();
 
+    /** The institutions in their chosen order (1st = home, 2nd = partner/host); see TagService.AppliedTags. */
+    @ManyToMany
+    @JoinTable(
+            name = "roadmap_pending_institution_order",
+            joinColumns = @JoinColumn(name = "roadmap_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderColumn(name = "position")
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.List<ZitounaTag> pendingInstitutionOrder = new java.util.ArrayList<>();
+
+    /** The institutions in their chosen order (1st = home, 2nd = partner/host); see TagService.AppliedTags. */
+    @ManyToMany
+    @JoinTable(
+            name = "roadmap_institution_order",
+            joinColumns = @JoinColumn(name = "roadmap_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderColumn(name = "position")
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.List<ZitounaTag> institutionOrder = new java.util.ArrayList<>();
+
     /** The tags under review: the pending revision's, or the published ones. */
     public Set<ZitounaTag> reviewTags() {
         return revisionStatus != null ? pendingTags : tags;
+    }
+
+    /** The institution order under review: the pending revision's, or the published one. */
+    public java.util.List<ZitounaTag> reviewInstitutionOrder() {
+        return revisionStatus != null ? pendingInstitutionOrder : institutionOrder;
     }
 
     @CreationTimestamp

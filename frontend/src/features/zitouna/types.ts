@@ -22,6 +22,8 @@ export interface TagTypeDefinition {
   minimumInstitutions: number
   minimumPrograms: number
   active: boolean
+  /** Labels for the ordered institutions (e.g. Home, Host); "Institution 1", "Institution 2"… when missing. */
+  institutionLabels?: string[]
 }
 
 export interface TagTypePayload {
@@ -30,6 +32,7 @@ export interface TagTypePayload {
   minimumInstitutions: number
   minimumPrograms: number
   active: boolean
+  institutionLabels?: string[]
 }
 
 export interface TagCreatePayload {
@@ -68,6 +71,8 @@ export interface LearningMaterial {
   moderationStatus: ModerationStatus
   moderationNote: string | null
   tags: ZitounaTag[]
+  /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+  institutionOrder?: number[]
   thumbnailUrl: string | null
   createdAt: string | null
   updatedAt: string | null

@@ -10,7 +10,7 @@ import { AttachmentCount } from '../../../components/AttachmentCount'
 import { AttachmentGallery } from './AttachmentGallery'
 import { PostContent } from './PostContent'
 import { RejectedEditNote } from '../../../components/RejectedEditNote'
-import { buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
+import { buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
 
 interface PostCardProps {
   post: ForumPostResponseDto
@@ -38,12 +38,15 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
   })
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [draftTags, setDraftTags] = useState<TagItem[]>(post.tagItems ?? [])
+  const [draftTags, setDraftTags] = useState<TagItem[]>(() => orderInstitutions(post.tagItems ?? [], post.institutionOrder))
   const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
   const [tagProblems, setTagProblems] = useState<string[]>([])
 
+  // Swapping institutions is a change too, so their order is part of the key
   const tagKey = (tags: TagItem[]) => tags.map((tag) => tag.id).sort((a, b) => a - b).join(',')
-  const tagsChanged = tagProposals.length > 0 || tagKey(draftTags) !== tagKey(post.tagItems ?? [])
+    + '|' + tags.filter((tag) => tag.field === 'INSTITUTION').map((tag) => tag.id).join(',')
+  const tagsChanged = tagProposals.length > 0
+    || tagKey(draftTags) !== tagKey(orderInstitutions(post.tagItems ?? [], post.institutionOrder))
   const hasChanges = draft.title?.trim() !== post.title || draft.content?.trim() !== post.content || tagsChanged
 
   useEffect(() => {

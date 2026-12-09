@@ -25,7 +25,8 @@ public final class ZitounaDtos {
             TagField field,
             Integer minimumInstitutions,
             Integer minimumPrograms,
-            Boolean active
+            Boolean active,
+            List<String> institutionLabels
     ) {
     }
 
@@ -34,8 +35,13 @@ public final class ZitounaDtos {
             @NotNull TagField field,
             @Min(0) @Max(10) Integer minimumInstitutions,
             @Min(0) @Max(10) Integer minimumPrograms,
-            Boolean active
+            Boolean active,
+            @Size(max = 10) List<@Size(max = 40) String> institutionLabels
     ) {
+        public TagTypeRequest(String name, TagField field, Integer minimumInstitutions, Integer minimumPrograms,
+                              Boolean active) {
+            this(name, field, minimumInstitutions, minimumPrograms, active, null);
+        }
     }
 
     public record TagResponse(
@@ -129,6 +135,8 @@ public final class ZitounaDtos {
             ModerationStatus moderationStatus,
             String moderationNote,
             List<TagResponse> tags,
+            /* Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+            List<Long> institutionOrder,
             String thumbnailUrl,
             LocalDateTime createdAt,
             LocalDateTime updatedAt,

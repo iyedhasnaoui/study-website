@@ -1,4 +1,4 @@
-import { useState, useEffect, useId, useMemo, useRef } from 'react'
+import { Fragment, useState, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import { getTags, getTagTypes, TAGS_UPDATED_EVENT } from '../features/zitouna/api'
 import type { TagTypeDefinition } from '../features/zitouna/types'
 
@@ -19,12 +19,15 @@ export interface TagProposalItem {
     field: TagField
     typeId?: number
     parentId?: number | null
+    /** For a proposed institution: its 1-based position among the institutions (1 = home). */
+    institutionPosition?: number
 }
 
-/** The request's tag lists, with every picked tag sorted into its field. */
+/**
+ * The request's tag lists, with every picked tag sorted into its field. `institutionIds` keeps the chosen order;
+ * proposed institutions carry their own position, and the server derives home (1st) and partner (2nd).
+ */
 export interface TagSelection {
-    homeInstitutionId: number | null
-    partnerInstitutionId: number | null
     institutionIds?: number[]
     programIds?: number[]
     topicIds?: number[]
@@ -38,10 +41,7 @@ export function buildTagSelection(selectedTags: TagItem[], proposals: TagProposa
         const list = selectedTags.filter((tag) => tag.field === field).map((tag) => tag.id)
         return list.length > 0 ? list : undefined
     }
-    const institutions = ids('INSTITUTION') ?? []
     return {
-        homeInstitutionId: institutions[0] ?? null,
-        partnerInstitutionId: institutions[1] ?? null,
         institutionIds: ids('INSTITUTION'),
         programIds: ids('PROGRAM'),
         topicIds: ids('TOPIC'),
@@ -52,18 +52,54 @@ export function buildTagSelection(selectedTags: TagItem[], proposals: TagProposa
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
+/** One institution in the chosen order: an existing tag or a proposal. */
+export type InstitutionEntry = { tag: TagItem; proposal?: undefined } | { tag?: undefined; proposal: TagProposalItem }
+
 /**
- * What the picked tags still need, by the same rules the server applies: every tag (proposed or not, and the
- * topics a subtopic belongs to) needs as many institution and program tags as its type asks for.
- * A tag whose type isn't known here is skipped; the server still checks it.
+ * The institutions in their chosen order: existing ones in `selectedTags` order, with proposed ones inserted at
+ * their `institutionPosition` (the server builds the same order).
  */
-export function findTagRuleProblems(
-    selectedTags: TagItem[],
-    proposals: TagProposalItem[],
-    tagTypes: TagTypeDefinition[],
-    knownTags: TagItem[],
-): string[] {
-    if (tagTypes.length === 0) return []
+export function orderedInstitutions(selectedTags: TagItem[], proposals: TagProposalItem[]): InstitutionEntry[] {
+    const ordered: InstitutionEntry[] = selectedTags.filter((tag) => tag.field === 'INSTITUTION').map((tag) => ({ tag }))
+    const placed = proposals.filter((proposal) => proposal.field === 'INSTITUTION')
+        .map((proposal) => ({ proposal, position: proposal.institutionPosition ?? Number.POSITIVE_INFINITY }))
+        .sort((a, b) => a.position - b.position)
+    for (const { proposal, position } of placed) {
+        ordered.splice(Math.min(position - 1, ordered.length), 0, { proposal })
+    }
+    return ordered
+}
+
+/** Writes an institution order back into the picked tags (reordered in place) and the proposals' positions. */
+function withInstitutionOrder(ordered: InstitutionEntry[], selectedTags: TagItem[], proposals: TagProposalItem[]) {
+    const orderedTags = ordered.flatMap((entry) => entry.tag ? [entry.tag] : [])
+    let next = 0
+    const tags = selectedTags.map((tag) => tag.field === 'INSTITUTION' ? orderedTags[next++] ?? tag : tag)
+    const positions = new Map<TagProposalItem, number>()
+    ordered.forEach((entry, index) => {
+        if (entry.proposal) positions.set(entry.proposal, index + 1)
+    })
+    const nextProposals = proposals.map((proposal) => {
+        const position = positions.get(proposal)
+        return position === undefined || position === proposal.institutionPosition ? proposal : { ...proposal, institutionPosition: position }
+    })
+    return { tags, proposals: nextProposals }
+}
+
+/** Sorts the institution tags by a saved order (ids), keeping every other tag where it is. */
+export function orderInstitutions(tags: TagItem[], order?: number[] | null): TagItem[] {
+    if (!order || order.length === 0) return tags
+    const rank = (tag: TagItem) => {
+        const index = order.indexOf(tag.id)
+        return index < 0 ? order.length : index
+    }
+    const sorted = tags.filter((tag) => tag.field === 'INSTITUTION').sort((a, b) => rank(a) - rank(b))
+    let next = 0
+    return tags.map((tag) => tag.field === 'INSTITUTION' ? sorted[next++] : tag)
+}
+
+/** Every picked or proposed tag (and the topics a subtopic belongs to), with its type when it is known here. */
+function typedTags(selectedTags: TagItem[], proposals: TagProposalItem[], tagTypes: TagTypeDefinition[], knownTags: TagItem[]) {
     const byId = new Map(knownTags.map((tag) => [tag.id, tag]))
     const checked: { name: string; type?: TagTypeDefinition }[] = []
     const seen = new Set<number>()
@@ -83,6 +119,45 @@ export function findTagRuleProblems(
         checked.push({ name: proposal.name, type: tagTypes.find((type) => type.id === proposal.typeId) })
         if (proposal.parentId != null) addWithParents(byId.get(proposal.parentId))
     })
+    return checked
+}
+
+/**
+ * Labels for the first institutions, when a picked tag's type needs two or more: that type's own labels
+ * (e.g. Home, Host), otherwise "Institution 1", "Institution 2"… Empty when no type needs two.
+ */
+export function institutionLabelsFor(
+    selectedTags: TagItem[],
+    proposals: TagProposalItem[],
+    tagTypes: TagTypeDefinition[],
+    knownTags: TagItem[],
+): string[] {
+    let widest: TagTypeDefinition | undefined
+    for (const { type } of typedTags(selectedTags, proposals, tagTypes, knownTags)) {
+        if (!type || type.minimumInstitutions < 2) continue
+        if (!widest || type.minimumInstitutions > widest.minimumInstitutions
+            || (type.minimumInstitutions === widest.minimumInstitutions && !widest.institutionLabels?.length && type.institutionLabels?.length)) {
+            widest = type
+        }
+    }
+    if (!widest) return []
+    return Array.from({ length: widest.minimumInstitutions },
+        (_, index) => widest.institutionLabels?.[index]?.trim() || `Institution ${index + 1}`)
+}
+
+/**
+ * What the picked tags still need, by the same rules the server applies: every tag (proposed or not, and the
+ * topics a subtopic belongs to) needs as many institution and program tags as its type asks for.
+ * A tag whose type isn't known here is skipped; the server still checks it.
+ */
+export function findTagRuleProblems(
+    selectedTags: TagItem[],
+    proposals: TagProposalItem[],
+    tagTypes: TagTypeDefinition[],
+    knownTags: TagItem[],
+): string[] {
+    if (tagTypes.length === 0) return []
+    const checked = typedTags(selectedTags, proposals, tagTypes, knownTags)
 
     const count = (field: TagField) => selectedTags.filter((tag) => tag.field === field).length
         + proposals.filter((proposal) => proposal.field === field).length
@@ -235,6 +310,22 @@ export function TagAutocomplete({
     const showProposalPanel = canPropose && !!tagInput.trim()
         && (availableTags !== undefined || hasLoadedTags) && filteredTags.length === 0
 
+    // Content forms show the institutions in their chosen order, labelled when a picked type needs two or more
+    const institutionEntries = orderedInstitutions(selectedTags, proposals)
+    const institutionLabels = useMemo(
+        () => checkRules ? institutionLabelsFor(ruleTags ?? selectedTags, proposals, tagTypes, tags) : [],
+        [checkRules, ruleTags, selectedTags, proposals, tagTypes, tags],
+    )
+    const labelledInstitutions = institutionEntries.slice(0, institutionLabels.length)
+
+    const swapInstitutions = (index: number) => {
+        const ordered = [...institutionEntries]
+        ;[ordered[index], ordered[index + 1]] = [ordered[index + 1], ordered[index]]
+        const next = withInstitutionOrder(ordered, selectedTags, proposals)
+        if (next.tags.some((tag, tagIndex) => tag !== selectedTags[tagIndex])) onChange(next.tags)
+        if (next.proposals.some((proposal, proposalIndex) => proposal !== proposals[proposalIndex])) onProposalsChange?.(next.proposals)
+    }
+
     const addTag = (tagToAdd: TagItem) => {
         onChange([...selectedTags, tagToAdd])
         setTagInput('')
@@ -242,8 +333,19 @@ export function TagAutocomplete({
         setIsDropdownOpen(false)
     }
 
+    // Removing an institution closes the gap, so a proposed one keeps its place relative to the others
     const removeTag = (tagIdToRemove: number) => {
-        onChange(selectedTags.filter((tag) => tag.id !== tagIdToRemove))
+        const remaining = selectedTags.filter((tag) => tag.id !== tagIdToRemove)
+        const next = withInstitutionOrder(institutionEntries.filter((entry) => entry.tag?.id !== tagIdToRemove), remaining, proposals)
+        onChange(next.tags)
+        if (next.proposals.some((proposal, proposalIndex) => proposal !== proposals[proposalIndex])) onProposalsChange?.(next.proposals)
+    }
+
+    const removeProposal = (indexToRemove: number) => {
+        const removed = proposals[indexToRemove]
+        const remaining = proposals.filter((_, proposalIndex) => proposalIndex !== indexToRemove)
+        onProposalsChange?.(withInstitutionOrder(
+            institutionEntries.filter((entry) => entry.proposal !== removed), selectedTags, remaining).proposals)
     }
 
     const addProposal = () => {
@@ -257,11 +359,73 @@ export function TagAutocomplete({
             field: proposalType.field,
             typeId: proposalType.id,
             parentId: proposalField === 'SUBTOPIC' ? Number(proposalParentId) : null,
+            // A new institution goes after the ones already there
+            ...(proposalType.field === 'INSTITUTION' ? { institutionPosition: institutionEntries.length + 1 } : {}),
         }])
         setTagInput('')
         setProposalParentId('')
         setIsDropdownOpen(false)
     }
+
+    const tagPill = (tag: TagItem, institutionLabel?: string) => (
+        <span key={`tag-${tag.id}`} className={tag.status === 'PROPOSED' ? 'tag-pill tag-pill--proposed' : 'tag-pill'}>
+            {institutionLabel ? `${institutionLabel}: ` : ''}#{tag.name}
+            <button
+                type="button"
+                onClick={() => removeTag(tag.id)}
+                className="cursor-pointer hover:opacity-70"
+                aria-label={`Remove tag ${tag.name}`}
+            >
+                ×
+            </button>
+        </span>
+    )
+    const proposalPill = (proposal: TagProposalItem, index: number, institutionLabel?: string) => (
+        <span key={`proposal-${proposal.field}-${proposal.parentId ?? 'root'}-${proposal.name}-${index}`} className="tag-pill tag-pill--proposed">
+            {institutionLabel ? `${institutionLabel}: ` : ''}{proposal.name} · proposed
+            <button
+                type="button"
+                onClick={() => removeProposal(index)}
+                className="cursor-pointer hover:opacity-70"
+                aria-label={`Remove proposed tag ${proposal.name}`}
+            >×</button>
+        </span>
+    )
+    // The labelled institutions sit together where the first of them would be, with a swap button between neighbours
+    const institutionGroup = labelledInstitutions.length > 0 ? (
+        <span key="institution-order" role="group" aria-label="Institution order" className="tag-institutions">
+            {labelledInstitutions.map((entry, index) => (
+                <Fragment key={entry.tag ? `tag-${entry.tag.id}` : `proposal-${entry.proposal.name}`}>
+                    {index > 0 ? (
+                        <button
+                            type="button"
+                            className="tag-institutions__swap"
+                            onClick={() => swapInstitutions(index - 1)}
+                            aria-label={`Swap ${institutionLabels[index - 1]} and ${institutionLabels[index]}`}
+                            title="Swap institutions"
+                        >
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"
+                                 strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M4 8h16m0 0-4-4m4 4-4 4M20 16H4m0 0 4-4m-4 4 4 4" />
+                            </svg>
+                        </button>
+                    ) : null}
+                    {entry.tag
+                        ? tagPill(entry.tag, institutionLabels[index])
+                        : proposalPill(entry.proposal, proposals.indexOf(entry.proposal), institutionLabels[index])}
+                </Fragment>
+            ))}
+        </span>
+    ) : null
+    const grouped = new Set<TagItem | TagProposalItem>(labelledInstitutions.map((entry) => entry.tag ?? entry.proposal))
+    const pills: ReactNode[] = []
+    let groupPlaced = false
+    const placeGroup = () => {
+        if (!groupPlaced) pills.push(institutionGroup)
+        groupPlaced = true
+    }
+    selectedTags.forEach((tag) => grouped.has(tag) ? placeGroup() : pills.push(tagPill(tag)))
+    proposals.forEach((proposal, index) => grouped.has(proposal) ? placeGroup() : pills.push(proposalPill(proposal, index)))
 
     return (
         <div ref={containerRef} className="relative space-y-2">
@@ -272,37 +436,8 @@ export function TagAutocomplete({
             )}
 
             {/* Selected Tags Pills */}
-            <div className="flex flex-wrap gap-2 mb-2">
-                {selectedTags.map((tag) => (
-                    <span
-                        key={tag.id}
-                        className={tag.status === 'PROPOSED' ? 'tag-pill tag-pill--proposed' : 'tag-pill'}
-                    >
-            #{tag.name}
-                        <button
-                            type="button"
-                            onClick={() => removeTag(tag.id)}
-                            className="cursor-pointer hover:opacity-70"
-                            aria-label={`Remove tag ${tag.name}`}
-                        >
-              ×
-            </button>
-          </span>
-                ))}
-                {proposals.map((proposal, index) => (
-                    <span
-                        key={`${proposal.field}-${proposal.parentId ?? 'root'}-${proposal.name}-${index}`}
-                        className="tag-pill tag-pill--proposed"
-                    >
-                        {proposal.name} · proposed
-                        <button
-                            type="button"
-                            onClick={() => onProposalsChange?.(proposals.filter((_, proposalIndex) => proposalIndex !== index))}
-                            className="cursor-pointer hover:opacity-70"
-                            aria-label={`Remove proposed tag ${proposal.name}`}
-                        >×</button>
-                    </span>
-                ))}
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+                {pills}
             </div>
 
             {/* Input Field */}

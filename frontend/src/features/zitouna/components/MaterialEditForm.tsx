@@ -1,5 +1,5 @@
 import {type FormEvent, useState} from 'react'
-import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem} from '../../../components/TagAutocomplete'
+import {buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem} from '../../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../../components/RoadmapAutocomplete'
 import {getApiErrorMessage} from '../../../lib/apiClient'
 import {updateLearningMaterial} from '../api'
@@ -21,7 +21,7 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
         methodUsed: material.methodUsed ?? '',
         roadmapFollowed: material.roadmapFollowed ?? '',
     })
-    const [tags, setTags] = useState<TagItem[]>(material.tags)
+    const [tags, setTags] = useState<TagItem[]>(() => orderInstitutions(material.tags, material.institutionOrder))
     const [proposals, setProposals] = useState<TagProposalItem[]>([])
     const [tagProblems, setTagProblems] = useState<string[]>([])
     const [saving, setSaving] = useState(false)

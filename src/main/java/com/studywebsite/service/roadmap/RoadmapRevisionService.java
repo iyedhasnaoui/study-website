@@ -94,6 +94,8 @@ public class RoadmapRevisionService {
             roadmap.setPendingDescription(roadmap.getDescription());
             roadmap.getPendingTags().clear();
             roadmap.getPendingTags().addAll(roadmap.getTags());
+            roadmap.getPendingInstitutionOrder().clear();
+            roadmap.getPendingInstitutionOrder().addAll(roadmap.getInstitutionOrder());
             roadmap.setPendingGraph(write(publishedSnapshot(roadmap.getId())));
         }
         roadmap.setRevisionStatus(ModerationStatus.PENDING);
@@ -178,6 +180,8 @@ public class RoadmapRevisionService {
         roadmap.setDescription(roadmap.getPendingDescription());
         roadmap.getTags().clear();
         roadmap.getTags().addAll(roadmap.getPendingTags());
+        roadmap.getInstitutionOrder().clear();
+        roadmap.getInstitutionOrder().addAll(roadmap.getPendingInstitutionOrder());
         roadmap.setPublishedUpdatedAt(java.time.LocalDateTime.now());
         roadmap.setEditRejectedAt(null);
         roadmap.setEditRejectionNote(null);
@@ -189,6 +193,7 @@ public class RoadmapRevisionService {
         roadmap.setPendingTitle(null);
         roadmap.setPendingDescription(null);
         roadmap.getPendingTags().clear();
+        roadmap.getPendingInstitutionOrder().clear();
         roadmap.setPendingGraph(null);
         roadmap.setRevisionStatus(null);
         roadmap.setRevisionNote(null);
@@ -205,6 +210,7 @@ public class RoadmapRevisionService {
         view.setTitle(roadmap.getPendingTitle());
         view.setDescription(roadmap.getPendingDescription());
         view.setTags(new HashSet<>(roadmap.getPendingTags()));
+        view.setInstitutionOrder(new java.util.ArrayList<>(roadmap.getPendingInstitutionOrder()));
         view.setModerationStatus(roadmap.getRevisionStatus());
         view.setModerationNote(roadmap.getRevisionNote());
         return view;

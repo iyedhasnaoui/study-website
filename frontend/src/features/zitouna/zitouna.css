@@ -79,6 +79,10 @@
 .tag-pill,.tag-row span { padding: 5px 9px; border-radius: 999px; background: rgba(195,149,56,.12); color: var(--gold-600); font-size: .65rem; font-weight: 750; }
 .tag-pill { display: inline-flex; max-width: 100%; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .tag-pill--proposed { background: var(--line); color: var(--navy-700); }
+.tag-institutions { display: inline-flex; max-width: 100%; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tag-institutions__swap { display: inline-flex; width: 24px; height: 24px; flex: none; align-items: center; justify-content: center; border-radius: 999px; color: var(--gold-600); cursor: pointer; transition: background-color 160ms ease; }
+.tag-institutions__swap:hover { background: rgba(195,149,56,.12); }
+.tag-institutions__swap:focus-visible { outline: 2px solid var(--gold-500); outline-offset: 2px; }
 .feed-card footer { margin-top: 12px; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); }
 .feed-card footer small { color: #8a94a4; }
 .empty-state { padding: 26px; border: 1px dashed var(--line); border-radius: 18px; background: rgba(255,255,255,.45); color: var(--muted); text-align: center; font-size: .82rem; }
@@ -178,6 +182,7 @@
 .dark .feed-card > p { color: #94a3b8; }
 .dark .tag-pill,.dark .tag-row span { background: rgba(195,149,56,.12); color: var(--gold-400); }
 .dark .tag-pill--proposed { background: color-mix(in srgb, var(--navy-800) 60%, transparent); color: #aebbd0; }
+.dark .tag-institutions__swap { color: var(--gold-400); }
 .dark .feed-card footer small { color: #64748b; }
 .dark .empty-state { border-color: rgba(221,181,91,.12); background: rgba(255,255,255,.03); color: #94a3b8; }
 .dark .simple-panel header > p:not(.eyebrow),.dark .materials-heading > div > p:not(.eyebrow) { color: #94a3b8; }

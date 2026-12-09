@@ -57,6 +57,8 @@ export interface ForumPostResponseDto {
   tags: string[]
   /** The same tags with what the tag input needs to edit them. */
   tagItems?: TagItem[]
+  /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+  institutionOrder?: number[]
   moderationStatus: ModerationStatus
   moderationNote: string | null
   attachments: ForumAttachmentResponseDto[]

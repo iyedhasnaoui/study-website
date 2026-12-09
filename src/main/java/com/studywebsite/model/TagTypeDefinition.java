@@ -36,4 +36,8 @@ public class TagTypeDefinition {
     @Builder.Default
     @Column(nullable = false)
     private Boolean active = true;
+
+    /** Optional labels for the ordered institutions, comma-separated (e.g. "Home,Host"). */
+    @Column(name = "institution_labels", length = 200)
+    private String institutionLabels;
 }

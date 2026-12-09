@@ -107,6 +107,34 @@ public class ForumPost {
     @EqualsAndHashCode.Exclude
     private Set<ZitounaTag> pendingTags = new HashSet<>();
 
+    /** The institutions in their chosen order (1st = home, 2nd = partner/host); see TagService.AppliedTags. */
+    @ManyToMany
+    @JoinTable(
+            name = "forum_post_pending_institution_order",
+            joinColumns = @JoinColumn(name = "post_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderColumn(name = "position")
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.List<ZitounaTag> pendingInstitutionOrder = new java.util.ArrayList<>();
+
+    /** The institutions in their chosen order (1st = home, 2nd = partner/host); see TagService.AppliedTags. */
+    @ManyToMany
+    @JoinTable(
+            name = "forum_post_institution_order",
+            joinColumns = @JoinColumn(name = "post_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderColumn(name = "position")
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.List<ZitounaTag> institutionOrder = new java.util.ArrayList<>();
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "pending_home_institution_tag_id")
     @ToString.Exclude
@@ -127,6 +155,15 @@ public class ForumPost {
     /** The tags under review: the revision's own tags, or the published ones. */
     public Set<ZitounaTag> reviewTags() {
         return hasRevisionTags() ? pendingTags : tags;
+    }
+
+    /** The institution order under review; posts saved before the order existed fall back to home and partner. */
+    public java.util.List<ZitounaTag> reviewInstitutionOrder() {
+        boolean pending = hasRevisionTags();
+        java.util.List<ZitounaTag> order = pending ? pendingInstitutionOrder : institutionOrder;
+        if (order != null && !order.isEmpty()) return order;
+        return java.util.stream.Stream.of(pending ? pendingHomeInstitution : homeInstitution,
+                pending ? pendingPartnerInstitution : partnerInstitution).filter(java.util.Objects::nonNull).toList();
     }
 
     @Version

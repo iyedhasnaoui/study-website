@@ -134,6 +134,7 @@ public class RoadmapController {
             TagService.AppliedTags selected =
                     tagService.resolveSelection(dto.getTagSelection(), List.of(), principal.userId());
             roadmap.setTags(selected.tags());
+            roadmap.setInstitutionOrder(new java.util.ArrayList<>(selected.institutionOrder()));
         }
 
         Roadmap saved = roadmapService.create(roadmap);
@@ -152,9 +153,10 @@ public class RoadmapController {
         Roadmap existing = roadmapService.getByIdWithTags(id);
         roadmapService.assertCanEdit(existing, principal);
 
-        java.util.Set<com.studywebsite.model.ZitounaTag> tags = dto.getTagSelection() != null && tagService != null
-                ? tagService.resolveSelection(dto.getTagSelection(), List.of(), principal.userId()).tags()
+        TagService.AppliedTags selected = dto.getTagSelection() != null && tagService != null
+                ? tagService.resolveSelection(dto.getTagSelection(), List.of(), principal.userId())
                 : null;
+        java.util.Set<com.studywebsite.model.ZitounaTag> tags = selected == null ? null : selected.tags();
 
         if (revisions.editsGoToRevision(existing)) {
             // The approved roadmap stays public; the edit waits in its pending revision.
@@ -164,11 +166,17 @@ public class RoadmapController {
             if (tags != null) {
                 existing.getPendingTags().clear();
                 existing.getPendingTags().addAll(tags);
+                existing.getPendingInstitutionOrder().clear();
+                existing.getPendingInstitutionOrder().addAll(selected.institutionOrder());
             }
         } else {
             if (dto.getTitle() != null) existing.setTitle(dto.getTitle());
             if (dto.getDescription() != null) existing.setDescription(dto.getDescription());
-            if (tags != null) existing.setTags(tags);
+            if (tags != null) {
+                existing.setTags(tags);
+                existing.getInstitutionOrder().clear();
+                existing.getInstitutionOrder().addAll(selected.institutionOrder());
+            }
             // An edit to unpublished content goes back through moderation.
             existing.setPublishedUpdatedAt(null);
             existing.setModerationStatus(ModerationStatus.PENDING);

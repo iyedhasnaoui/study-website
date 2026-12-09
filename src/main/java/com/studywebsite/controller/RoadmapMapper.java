@@ -54,6 +54,7 @@ public class RoadmapMapper {
                 .edges(edges.stream().map(this::toEdgeDto).toList())
                 .tags(tagNames(roadmap))
                 .tagItems(tagItems(roadmap))
+                .institutionOrder(institutionOrder(roadmap))
                 .moderationStatus(roadmap.getModerationStatus() == null
                         ? ModerationStatus.APPROVED
                         : roadmap.getModerationStatus())
@@ -66,6 +67,11 @@ public class RoadmapMapper {
                 .map(ZitounaTag::getName)
                 .sorted()
                 .toList();
+    }
+
+    private List<Long> institutionOrder(Roadmap roadmap) {
+        return roadmap.getInstitutionOrder() == null ? List.of()
+                : roadmap.getInstitutionOrder().stream().map(ZitounaTag::getId).toList();
     }
 
     private List<RoadmapTagDto> tagItems(Roadmap roadmap) {
@@ -93,6 +99,7 @@ public class RoadmapMapper {
                 .advisories(advisories)
                 .tags(tagNames(roadmap))
                 .tagItems(tagItems(roadmap))
+                .institutionOrder(institutionOrder(roadmap))
                 .build();
     }
 }

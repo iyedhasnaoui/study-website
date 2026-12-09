@@ -2,7 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { getTags, getTagTypes } from '../features/zitouna/api'
-import { buildTagSelection, findTagRuleProblems, TagAutocomplete } from '../components/TagAutocomplete'
+import {
+  buildTagSelection, findTagRuleProblems, institutionLabelsFor, orderedInstitutions, orderInstitutions, TagAutocomplete,
+  type TagItem, type TagProposalItem,
+} from '../components/TagAutocomplete'
 import type { TagTypeDefinition } from '../features/zitouna/types'
 
 vi.mock('../features/zitouna/api', () => ({
@@ -158,7 +161,7 @@ it('builds the tag selection from picked tags, leaving empty lists out', () => {
     { id: 3, name: 'NUS', field: 'INSTITUTION' },
     { id: 2, name: 'Algebra', field: 'TOPIC' },
   ], [])).toEqual({
-    homeInstitutionId: 1, partnerInstitutionId: 3, institutionIds: [1, 3],
+    institutionIds: [1, 3],
     programIds: undefined, topicIds: [2], subtopicIds: undefined, proposals: [],
   })
 })
@@ -180,4 +183,88 @@ it('does not check the rules in filters', async () => {
   render(<TagAutocomplete selectedTags={[{ id: 1, name: 'Calculus', field: 'TOPIC', type: 'Course' }]} onChange={vi.fn()} />)
   await screen.findByPlaceholderText('Type to search existing tags...')
   expect(screen.queryByText('Fix before saving')).not.toBeInTheDocument()
+})
+
+const labelTypes: TagTypeDefinition[] = [
+  ...ruleTypes.map((type) => type.name === 'Exchange' ? { ...type, institutionLabels: ['Home', 'Host'] } : type),
+  { id: 6, name: 'Double degree', field: 'PROGRAM', minimumInstitutions: 2, minimumPrograms: 0, active: true },
+  { id: 7, name: 'Triple alliance', field: 'PROGRAM', minimumInstitutions: 3, minimumPrograms: 0, active: true },
+]
+const tum: TagItem = { id: 1, name: 'TUM', field: 'INSTITUTION', type: 'University' }
+const nus: TagItem = { id: 3, name: 'NUS', field: 'INSTITUTION', type: 'University' }
+
+it('labels institutions from the type that needs the most of them', () => {
+  const exchange = { id: 20, name: 'Erasmus', field: 'PROGRAM' as const, type: 'Exchange' }
+  expect(institutionLabelsFor([tum, exchange], [], labelTypes, [])).toEqual(['Home', 'Host'])
+  expect(institutionLabelsFor([tum], [{ name: 'Dual', field: 'PROGRAM', typeId: 6 }], labelTypes, []))
+    .toEqual(['Institution 1', 'Institution 2'])
+  expect(institutionLabelsFor([exchange], [{ name: 'Alliance', field: 'PROGRAM', typeId: 7 }], labelTypes, []))
+    .toEqual(['Institution 1', 'Institution 2', 'Institution 3'])
+  expect(institutionLabelsFor([tum, nus], [], labelTypes, [])).toEqual([])
+})
+
+it('places proposed institutions at their position and sends it', () => {
+  const proposals: TagProposalItem[] = [
+    { name: 'Topology', field: 'TOPIC', typeId: 10 },
+    { name: 'ETH', field: 'INSTITUTION', typeId: 1, institutionPosition: 1 },
+  ]
+  expect(orderedInstitutions([tum, nus], proposals).map((entry) => entry.tag?.name ?? entry.proposal?.name))
+    .toEqual(['ETH', 'TUM', 'NUS'])
+  expect(buildTagSelection([tum, nus], proposals)).toMatchObject({ institutionIds: [1, 3], proposals })
+})
+
+it('restores a saved institution order without moving other tags', () => {
+  const algebra: TagItem = { id: 2, name: 'Algebra', field: 'TOPIC' }
+  expect(orderInstitutions([tum, algebra, nus], [3, 1]).map((tag) => tag.id)).toEqual([3, 2, 1])
+  expect(orderInstitutions([tum, algebra, nus], undefined).map((tag) => tag.id)).toEqual([1, 2, 3])
+})
+
+it('shows Home and Host on the first two institutions and swaps them', async () => {
+  vi.mocked(getTagTypes).mockResolvedValue(labelTypes)
+  const exchange = { id: 20, name: 'Erasmus', field: 'PROGRAM' as const, type: 'Exchange' }
+  const onChange = vi.fn()
+  render(<TagAutocomplete selectedTags={[tum, exchange, nus]} onChange={onChange} checkRules />)
+
+  expect(await screen.findByText(/Home: #TUM/)).toBeInTheDocument()
+  expect(screen.getByText(/Host: #NUS/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Swap Home and Host' }))
+  expect(onChange).toHaveBeenLastCalledWith([nus, exchange, tum])
+})
+
+it('swaps an existing institution with a proposed one through its position', async () => {
+  vi.mocked(getTagTypes).mockResolvedValue(labelTypes)
+  const onChange = vi.fn()
+  const onProposalsChange = vi.fn()
+  const proposals: TagProposalItem[] = [
+    { name: 'Dual', field: 'PROGRAM', typeId: 6 },
+    { name: 'ETH', field: 'INSTITUTION', typeId: 1, institutionPosition: 2 },
+  ]
+  render(<TagAutocomplete selectedTags={[tum]} onChange={onChange} proposals={proposals}
+                          onProposalsChange={onProposalsChange} allowProposals checkRules />)
+
+  expect(await screen.findByText(/Institution 2: ETH · proposed/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Swap Institution 1 and Institution 2' }))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(onProposalsChange).toHaveBeenLastCalledWith([proposals[0], { ...proposals[1], institutionPosition: 1 }])
+})
+
+it('keeps a proposed institution first when an existing one before it is removed', async () => {
+  const onChange = vi.fn()
+  const onProposalsChange = vi.fn()
+  const proposals: TagProposalItem[] = [{ name: 'ETH', field: 'INSTITUTION', typeId: 1, institutionPosition: 2 }]
+  render(<TagAutocomplete selectedTags={[tum, nus]} onChange={onChange} proposals={proposals}
+                          onProposalsChange={onProposalsChange} allowProposals />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove tag TUM' }))
+  expect(onChange).toHaveBeenLastCalledWith([nus])
+  expect(onProposalsChange).toHaveBeenLastCalledWith([{ ...proposals[0], institutionPosition: 1 }])
+})
+
+it('shows no institution labels in tag filters', async () => {
+  vi.mocked(getTagTypes).mockResolvedValue(labelTypes)
+  const exchange = { id: 20, name: 'Erasmus', field: 'PROGRAM' as const, type: 'Exchange' }
+  render(<TagAutocomplete selectedTags={[tum, exchange, nus]} onChange={vi.fn()} />)
+
+  expect(await screen.findByText('#TUM')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Swap/ })).not.toBeInTheDocument()
 })

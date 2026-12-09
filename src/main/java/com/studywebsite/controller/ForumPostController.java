@@ -168,7 +168,9 @@ public class ForumPostController {
 
         TagService.AppliedTags selected = dto.getTagSelection() == null || tagService == null ? null
                 : tagService.resolveSelection(dto.getTagSelection(), List.of(), existing.getAuthor().getId());
-        boolean tagsChanged = selected != null && !tagIds(selected.tags()).equals(tagIds(existing.reviewTags()));
+        // Swapping institutions changes the post as well, so the order is compared too
+        boolean tagsChanged = selected != null && (!tagIds(selected.tags()).equals(tagIds(existing.reviewTags()))
+                || !orderIds(selected.institutionOrder()).equals(institutionOrderIds(existing, true)));
 
         boolean changed = tagsChanged || !Objects.equals(title, baseTitle) || !Objects.equals(content, baseContent);
 
@@ -188,6 +190,8 @@ public class ForumPostController {
             if (selected != null) {
                 existing.getPendingTags().clear();
                 existing.getPendingTags().addAll(selected.tags());
+                existing.getPendingInstitutionOrder().clear();
+                existing.getPendingInstitutionOrder().addAll(selected.institutionOrder());
                 existing.setPendingHomeInstitution(selected.homeInstitution());
                 existing.setPendingPartnerInstitution(selected.partnerInstitution());
                 existing.setPendingTagsSet(true);
@@ -201,6 +205,8 @@ public class ForumPostController {
             existing.setContent(content);
             if (selected != null) {
                 existing.setTags(selected.tags());
+                existing.getInstitutionOrder().clear();
+                existing.getInstitutionOrder().addAll(selected.institutionOrder());
                 existing.setHomeInstitution(selected.homeInstitution());
                 existing.setPartnerInstitution(selected.partnerInstitution());
             }
@@ -245,6 +251,7 @@ public class ForumPostController {
                         .sorted()
                         .toList())
                 .tagItems(com.studywebsite.dto.RoadmapTagDto.listOf(shownTags))
+                .institutionOrder(institutionOrderIds(p, showRevision))
                 .moderationStatus(showRevision
                         ? p.getRevisionStatus()
                         : (p.getModerationStatus() == null
@@ -283,6 +290,7 @@ public class ForumPostController {
         if (tagService != null) {
             TagService.AppliedTags selected = tagService.resolveSelection(dto.getTagSelection(), dto.getTags(), userId);
             toSave.setTags(selected.tags());
+            toSave.setInstitutionOrder(new java.util.ArrayList<>(selected.institutionOrder()));
             toSave.setHomeInstitution(selected.homeInstitution());
             toSave.setPartnerInstitution(selected.partnerInstitution());
         }
@@ -291,6 +299,24 @@ public class ForumPostController {
         saved.getAttachments().addAll(forumAttachmentService.attachToPost(saved, files));
         ForumPostResponseDto response = toResponseDto(saved, false);
         return ResponseEntity.created(URI.create("/api/forum/posts/" + saved.getId())).body(response);
+    }
+
+    private static List<Long> orderIds(List<com.studywebsite.model.ZitounaTag> order) {
+        return order == null ? List.of() : order.stream().map(com.studywebsite.model.ZitounaTag::getId).toList();
+    }
+
+    /**
+     * The post's institutions in their saved order (the revision's when it carries its own tags and is wanted).
+     * Posts saved before the order existed fall back to their home and partner institutions.
+     */
+    private static List<Long> institutionOrderIds(ForumPost p, boolean revision) {
+        boolean pending = revision && p.hasRevisionTags();
+        List<Long> ids = orderIds(pending ? p.getPendingInstitutionOrder() : p.getInstitutionOrder());
+        if (!ids.isEmpty()) return ids;
+        com.studywebsite.model.ZitounaTag home = pending ? p.getPendingHomeInstitution() : p.getHomeInstitution();
+        com.studywebsite.model.ZitounaTag partner = pending ? p.getPendingPartnerInstitution() : p.getPartnerInstitution();
+        return java.util.stream.Stream.of(home, partner).filter(Objects::nonNull)
+                .map(com.studywebsite.model.ZitounaTag::getId).toList();
     }
 
     private static java.util.Set<Long> tagIds(java.util.Set<com.studywebsite.model.ZitounaTag> tags) {

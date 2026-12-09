@@ -131,6 +131,7 @@ public class ZitounaService {
                 .roadmapFollowed(clean(request.roadmapFollowed()))
                 .moderationStatus(ModerationStatus.PENDING)
                 .tags(selection.tags())
+                .institutionOrder(new ArrayList<>(selection.institutionOrder()))
                 .build();
         return materialResponse(resourceRepository.save(material));
     }
@@ -192,7 +193,7 @@ public class ZitounaService {
         }
         TagService.AppliedTags selected = tagService.resolveSelection(request.tags(), List.of(), userId(material.getAuthor()));
         boolean pending = material.getRevisionStatus() != null || isPublished(material.getModerationStatus());
-        applyMaterialFields(material, request, selected.tags(), pending);
+        applyMaterialFields(material, request, selected, pending);
         if (pending) {
             if (material.getRevisionStatus() == null) {
                 // Readers keep the published date; a new edit also replaces the note about a rejected one.
@@ -312,7 +313,7 @@ public class ZitounaService {
                 .map(post -> queueItem("FORUM", post.getId(),
                         post.getRevisionStatus() == null ? post.getTitle() : post.getPendingTitle(), post.getAuthor(),
                         post.getRevisionStatus() == null ? post.getModerationStatus() : post.getRevisionStatus(),
-                        post.getUpdatedAt(), forumReviewDetails(post), post.reviewTags()));
+                        post.getUpdatedAt(), forumReviewDetails(post), post.reviewTags(), post.reviewInstitutionOrder()));
         // A pending revision is reviewed (and searched) by its own text and tags, not the published ones.
         Stream<ZitounaDtos.ModerationQueueItem> roadmaps = roadmapRepository.findAll().stream()
                 .filter(roadmap -> needsReview(roadmap.getModerationStatus()) || needsReview(roadmap.getRevisionStatus()))
@@ -321,7 +322,7 @@ public class ZitounaService {
                 .map(roadmap -> queueItem("ROADMAP", roadmap.getId(), roadmapReviewTitle(roadmap), roadmap.getAuthor(),
                         roadmap.getRevisionStatus() == null ? roadmap.getModerationStatus() : roadmap.getRevisionStatus(),
                         roadmap.getRevisionStatus() == null ? roadmap.getCreatedAt() : roadmap.getUpdatedAt(),
-                        roadmapReviewDetails(roadmap), roadmap.reviewTags()));
+                        roadmapReviewDetails(roadmap), roadmap.reviewTags(), roadmap.reviewInstitutionOrder()));
         Stream<ZitounaDtos.ModerationQueueItem> materials = resourceRepository.findAll().stream()
                 .filter(material -> needsReview(material.getModerationStatus()) || needsReview(material.getRevisionStatus()))
                 .filter(material -> matchesQueueFilters(material.reviewTags(), requestedTags, cleanQuery,
@@ -330,7 +331,7 @@ public class ZitounaService {
                         material.getAuthor(),
                         material.getRevisionStatus() == null ? material.getModerationStatus() : material.getRevisionStatus(),
                         material.getRevisionStatus() == null ? material.getCreatedAt() : material.getUpdatedAt(),
-                        materialReviewDetails(material), material.reviewTags()));
+                        materialReviewDetails(material), material.reviewTags(), material.reviewInstitutionOrder()));
         return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
                 .filter(item -> areas.isEmpty() || areas.contains(item.area()))
                 .sorted(Comparator.comparing(ZitounaDtos.ModerationQueueItem::submittedAt,
@@ -358,11 +359,13 @@ public class ZitounaService {
         if (post.getRevisionStatus() != null) {
             post.getPendingTags().clear();
             post.getPendingTags().addAll(selected.tags());
+            replaceOrder(post.getPendingInstitutionOrder(), selected.institutionOrder());
             post.setPendingHomeInstitution(selected.homeInstitution());
             post.setPendingPartnerInstitution(selected.partnerInstitution());
             post.setPendingTagsSet(true);
         } else {
             post.setTags(selected.tags());
+            replaceOrder(post.getInstitutionOrder(), selected.institutionOrder());
             post.setHomeInstitution(selected.homeInstitution());
             post.setPartnerInstitution(selected.partnerInstitution());
         }
@@ -379,10 +382,12 @@ public class ZitounaService {
             roadmap.setPendingDescription(dto.getDescription());
             roadmap.getPendingTags().clear();
             roadmap.getPendingTags().addAll(selected.tags());
+            replaceOrder(roadmap.getPendingInstitutionOrder(), selected.institutionOrder());
         } else {
             roadmap.setTitle(dto.getTitle().strip());
             roadmap.setDescription(dto.getDescription());
             roadmap.setTags(selected.tags());
+            replaceOrder(roadmap.getInstitutionOrder(), selected.institutionOrder());
         }
         roadmapRepository.save(roadmap);
     }
@@ -393,7 +398,7 @@ public class ZitounaService {
         Resource material = resourceRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
         requireQueued(needsReview(material.getModerationStatus()) || needsReview(material.getRevisionStatus()));
         TagService.AppliedTags selected = tagService.resolveSelection(request.tags(), List.of(), userId(material.getAuthor()));
-        applyMaterialFields(material, request, selected.tags(), material.getRevisionStatus() != null);
+        applyMaterialFields(material, request, selected, material.getRevisionStatus() != null);
         resourceRepository.save(material);
     }
 
@@ -430,11 +435,13 @@ public class ZitounaService {
             if ((!queuedOnly || needsReview(post.getModerationStatus())) && swapTag(post.getTags(), fromIds, to)) {
                 if (post.getHomeInstitution() != null && fromIds.contains(post.getHomeInstitution().getId())) post.setHomeInstitution(to);
                 if (post.getPartnerInstitution() != null && fromIds.contains(post.getPartnerInstitution().getId())) post.setPartnerInstitution(to);
+                swapInOrder(post.getInstitutionOrder(), fromIds, to);
                 changed = true;
             }
             if ((!queuedOnly || needsReview(post.getRevisionStatus())) && swapTag(post.getPendingTags(), fromIds, to)) {
                 if (post.getPendingHomeInstitution() != null && fromIds.contains(post.getPendingHomeInstitution().getId())) post.setPendingHomeInstitution(to);
                 if (post.getPendingPartnerInstitution() != null && fromIds.contains(post.getPendingPartnerInstitution().getId())) post.setPendingPartnerInstitution(to);
+                swapInOrder(post.getPendingInstitutionOrder(), fromIds, to);
                 changed = true;
             }
             if (changed) forumPostRepository.save(post);
@@ -442,11 +449,15 @@ public class ZitounaService {
         for (Roadmap roadmap : roadmapRepository.findAll()) {
             boolean published = (!queuedOnly || needsReview(roadmap.getModerationStatus())) && swapTag(roadmap.getTags(), fromIds, to);
             boolean pending = (!queuedOnly || needsReview(roadmap.getRevisionStatus())) && swapTag(roadmap.getPendingTags(), fromIds, to);
+            if (published) swapInOrder(roadmap.getInstitutionOrder(), fromIds, to);
+            if (pending) swapInOrder(roadmap.getPendingInstitutionOrder(), fromIds, to);
             if (published || pending) roadmapRepository.save(roadmap);
         }
         for (Resource material : resourceRepository.findAll()) {
             boolean published = (!queuedOnly || needsReview(material.getModerationStatus())) && swapTag(material.getTags(), fromIds, to);
             boolean pending = (!queuedOnly || needsReview(material.getRevisionStatus())) && swapTag(material.getPendingTags(), fromIds, to);
+            if (published) swapInOrder(material.getInstitutionOrder(), fromIds, to);
+            if (pending) swapInOrder(material.getPendingInstitutionOrder(), fromIds, to);
             if (published || pending) resourceRepository.save(material);
         }
         if (!queuedOnly) {
@@ -454,6 +465,17 @@ public class ZitounaService {
                 if (swapTag(faq.getTags(), fromIds, to)) faqEntryRepository.save(faq);
             }
         }
+    }
+
+    /** Like {@link #swapTag} for an ordered institution list: {@code to} takes the first replaced position. */
+    private void swapInOrder(List<ZitounaTag> order, Set<Long> fromIds, ZitounaTag to) {
+        if (order == null || order.stream().noneMatch(tag -> fromIds.contains(tag.getId()))) return;
+        List<ZitounaTag> next = new ArrayList<>();
+        for (ZitounaTag tag : order) {
+            ZitounaTag kept = fromIds.contains(tag.getId()) ? to : tag;
+            if (kept != null && !next.contains(kept)) next.add(kept);
+        }
+        replaceOrder(order, next);
     }
 
     private boolean swapTag(Set<ZitounaTag> tags, Set<Long> fromIds, ZitounaTag to) {
@@ -485,10 +507,12 @@ public class ZitounaService {
                         if (post.hasRevisionTags()) {
                             post.getTags().clear();
                             post.getTags().addAll(post.getPendingTags());
+                            replaceOrder(post.getInstitutionOrder(), post.getPendingInstitutionOrder());
                             post.setHomeInstitution(post.getPendingHomeInstitution());
                             post.setPartnerInstitution(post.getPendingPartnerInstitution());
                         }
                         post.getPendingTags().clear();
+                        post.getPendingInstitutionOrder().clear();
                         post.setPendingHomeInstitution(null);
                         post.setPendingPartnerInstitution(null);
                         post.setPendingTagsSet(null);
@@ -631,7 +655,7 @@ public class ZitounaService {
                 shown.gradeNote(), shown.solutionApproach(), shown.methodUsed(), shown.roadmapFollowed(),
                 userId(material.getAuthor()), username(material.getAuthor()), effectiveStatus(shown.status()),
                 shown.note(),
-                tags(shown.tags()), thumbnailUrl(material),
+                tags(shown.tags()), orderIds(shown.institutionOrder()), thumbnailUrl(material),
                 material.getCreatedAt(),
                 includeRevision && material.getRevisionStatus() != null ? material.getUpdatedAt() : material.publicUpdatedAt(),
                 includeRevision && material.getRevisionStatus() != null,
@@ -641,7 +665,7 @@ public class ZitounaService {
 
     private record MaterialFields(String title, String description, String gradeNote, String solutionApproach,
                                   String methodUsed, String roadmapFollowed, Set<ZitounaTag> tags,
-                                  ModerationStatus status, String note) {
+                                  List<ZitounaTag> institutionOrder, ModerationStatus status, String note) {
     }
 
     /** The fields under review (the pending revision, if any and wanted) or the published ones. */
@@ -649,14 +673,17 @@ public class ZitounaService {
         if (includeRevision && m.getRevisionStatus() != null) {
             return new MaterialFields(m.getPendingTitle(), m.getPendingDescription(), m.getPendingGradeNote(),
                     m.getPendingSolutionApproach(), m.getPendingMethodUsed(), m.getPendingRoadmapFollowed(),
-                    m.getPendingTags(), m.getRevisionStatus(), m.getRevisionNote());
+                    m.getPendingTags(), m.getPendingInstitutionOrder(), m.getRevisionStatus(), m.getRevisionNote());
         }
         return new MaterialFields(m.getTitle(), m.getDescription(), m.getGradeNote(), m.getSolutionApproach(),
-                m.getMethodUsed(), m.getRoadmapFollowed(), m.getTags(), m.getModerationStatus(), m.getModerationNote());
+                m.getMethodUsed(), m.getRoadmapFollowed(), m.getTags(), m.getInstitutionOrder(),
+                m.getModerationStatus(), m.getModerationNote());
     }
 
     /** Writes an edit into the pending revision ({@code pending}) or straight into the material. The file never changes. */
-    private void applyMaterialFields(Resource m, ZitounaDtos.LearningMaterialRequest request, Set<ZitounaTag> tags, boolean pending) {
+    private void applyMaterialFields(Resource m, ZitounaDtos.LearningMaterialRequest request, TagService.AppliedTags selected,
+                                     boolean pending) {
+        Set<ZitounaTag> tags = selected.tags();
         if (pending) {
             m.setPendingTitle(request.title().trim());
             m.setPendingDescription(clean(request.description()));
@@ -666,6 +693,7 @@ public class ZitounaService {
             m.setPendingRoadmapFollowed(clean(request.roadmapFollowed()));
             m.getPendingTags().clear();
             m.getPendingTags().addAll(tags);
+            replaceOrder(m.getPendingInstitutionOrder(), selected.institutionOrder());
         } else {
             m.setTitle(request.title().trim());
             m.setDescription(clean(request.description()));
@@ -674,7 +702,19 @@ public class ZitounaService {
             m.setMethodUsed(clean(request.methodUsed()));
             m.setRoadmapFollowed(clean(request.roadmapFollowed()));
             m.setTags(tags);
+            replaceOrder(m.getInstitutionOrder(), selected.institutionOrder());
         }
+    }
+
+    /** Replaces an ordered institution list in place (keeps Hibernate's collection). */
+    private static void replaceOrder(List<ZitounaTag> target, List<ZitounaTag> source) {
+        target.clear();
+        target.addAll(source);
+    }
+
+    /** The ids of the ordered institutions, for edit forms to restore the order. */
+    static List<Long> orderIds(List<ZitounaTag> order) {
+        return order == null ? List.of() : order.stream().map(ZitounaTag::getId).toList();
     }
 
     /** Approval of an owner's edit: the revision replaces the published fields. */
@@ -687,6 +727,7 @@ public class ZitounaService {
         m.setRoadmapFollowed(m.getPendingRoadmapFollowed());
         m.getTags().clear();
         m.getTags().addAll(m.getPendingTags());
+        replaceOrder(m.getInstitutionOrder(), m.getPendingInstitutionOrder());
         m.setModerationStatus(ModerationStatus.APPROVED);
         m.setModerationNote(null);
         m.setPublishedUpdatedAt(LocalDateTime.now());
@@ -704,6 +745,7 @@ public class ZitounaService {
         m.setPendingMethodUsed(null);
         m.setPendingRoadmapFollowed(null);
         m.getPendingTags().clear();
+        m.getPendingInstitutionOrder().clear();
         m.setRevisionStatus(null);
         m.setRevisionNote(null);
     }
@@ -779,6 +821,7 @@ public class ZitounaService {
         post.setPendingTitle(null);
         post.setPendingContent(null);
         post.getPendingTags().clear();
+        post.getPendingInstitutionOrder().clear();
         post.setPendingHomeInstitution(null);
         post.setPendingPartnerInstitution(null);
         post.setPendingTagsSet(null);
@@ -822,9 +865,11 @@ public class ZitounaService {
 
     private ZitounaDtos.ModerationQueueItem queueItem(String area, Long id, String title, User author,
                                                       ModerationStatus status, LocalDateTime submittedAt,
-                                                      Map<String, Object> details, Set<ZitounaTag> tags) {
+                                                      Map<String, Object> details, Set<ZitounaTag> tags,
+                                                      List<ZitounaTag> institutionOrder) {
         Map<String, Object> withTags = new LinkedHashMap<>(details);
         withTags.put("tagItems", tags(tags));
+        withTags.put("institutionOrder", orderIds(institutionOrder));
         try {
             tagService.requireValidTagSet(tags);
         } catch (IllegalArgumentException problem) {

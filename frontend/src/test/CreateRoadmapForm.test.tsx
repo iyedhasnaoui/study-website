@@ -37,7 +37,7 @@ it('sends selected tags in their matching tag-selection fields', async () => {
   await waitFor(() => expect(createRoadmap).toHaveBeenCalledWith({
     title: 'Math', description: null,
     tagSelection: {
-      homeInstitutionId: 1, partnerInstitutionId: null, institutionIds: [1],
+      institutionIds: [1],
       programIds: undefined, topicIds: [2], subtopicIds: undefined,
       proposals: [{ name: 'New concept', field: 'TOPIC' }],
     },

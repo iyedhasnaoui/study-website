@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
+import { buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
 import { getApiErrorMessage } from '../../../lib/apiClient'
 import { updateRoadmap } from '../api/roadmapApi'
 import { MAX_DESCRIPTION } from '../limits'
@@ -17,7 +17,7 @@ interface EditRoadmapDetailsFormProps {
 
 export function EditRoadmapDetailsForm({ graph, onSaved, onCancel }: EditRoadmapDetailsFormProps) {
   const [description, setDescription] = useState(graph.description ?? '')
-  const [selectedTags, setSelectedTags] = useState<TagItem[]>(graph.tagItems ?? [])
+  const [selectedTags, setSelectedTags] = useState<TagItem[]>(() => orderInstitutions(graph.tagItems ?? [], graph.institutionOrder))
   const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
   const [tagProblems, setTagProblems] = useState<string[]>([])
   const hasNoTags = selectedTags.length === 0 && tagProposals.length === 0

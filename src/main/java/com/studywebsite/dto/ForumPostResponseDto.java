@@ -22,6 +22,8 @@ public class ForumPostResponseDto {
     private List<String> tags;
     /** The same tags with what the tag input needs to edit them. */
     private List<RoadmapTagDto> tagItems;
+    /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+    private List<Long> institutionOrder;
     private ModerationStatus moderationStatus;
     private String moderationNote;
     private List<ForumAttachmentResponseDto> attachments;

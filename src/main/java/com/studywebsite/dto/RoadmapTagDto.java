@@ -9,7 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /** A content tag with what the tag input needs to edit the selection. */
-public record RoadmapTagDto(Long id, String name, TagField field, Long parentId, TagStatus status) {
+public record RoadmapTagDto(Long id, String name, TagField field, Long parentId, TagStatus status, String type) {
 
     /** The tags sorted by name, ready for an edit form. */
     public static List<RoadmapTagDto> listOf(Collection<ZitounaTag> tags) {
@@ -20,7 +20,8 @@ public record RoadmapTagDto(Long id, String name, TagField field, Long parentId,
                         tag.getName(),
                         tag.getType().getField(),
                         tag.getParent() == null ? null : tag.getParent().getId(),
-                        tag.getStatus()))
+                        tag.getStatus(),
+                        tag.getType().getName()))
                 .toList();
     }
 }

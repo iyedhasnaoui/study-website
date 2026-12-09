@@ -32,6 +32,8 @@ public class RoadmapResponseDto {
     @Builder.Default
     private List<String> tags = new ArrayList<>();
     private List<RoadmapTagDto> tagItems;
+    /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+    private List<Long> institutionOrder;
 
     private ModerationStatus moderationStatus;
     private String moderationNote;

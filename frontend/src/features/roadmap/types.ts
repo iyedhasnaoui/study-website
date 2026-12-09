@@ -41,6 +41,8 @@ export interface RoadmapResponseDto {
     edges: RoadmapEdgeResponseDto[]
     tags: string[]
     tagItems?: TagItem[]
+    /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+    institutionOrder?: number[]
 }
 
 export interface RoadmapGraphResponseDto {
@@ -63,6 +65,8 @@ export interface RoadmapGraphResponseDto {
     advisories: string[]
     tags: string[]
     tagItems?: TagItem[]
+    /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+    institutionOrder?: number[]
 }
 
 export interface RoadmapGraphSaveDto {

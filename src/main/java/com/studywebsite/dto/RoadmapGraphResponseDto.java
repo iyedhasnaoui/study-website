@@ -39,6 +39,8 @@ public class RoadmapGraphResponseDto {
     @Builder.Default
     private List<String> tags = new ArrayList<>();
     private List<RoadmapTagDto> tagItems;
+    /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+    private List<Long> institutionOrder;
 
     /** True when this is the viewer's own pending edit; readers still see the approved version. */
     private boolean pendingRevision;
