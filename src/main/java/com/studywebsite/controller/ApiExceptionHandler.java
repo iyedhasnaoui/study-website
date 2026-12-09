@@ -40,7 +40,12 @@ public class ApiExceptionHandler {
         exception.getBindingResult().getFieldErrors().forEach(error ->
                 fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage())
         );
-        return response(HttpStatus.BAD_REQUEST, "Request validation failed", request, fieldErrors);
+        // Length limits carry a readable sentence ("... at most N characters"); clients show only the message.
+        String message = fieldErrors.values().stream()
+                .filter(error -> error.endsWith("characters"))
+                .findFirst()
+                .orElse("Request validation failed");
+        return response(HttpStatus.BAD_REQUEST, message, request, fieldErrors);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

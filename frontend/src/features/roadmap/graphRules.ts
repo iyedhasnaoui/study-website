@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 
 import type { RoadmapFlowNodeData } from './components/RoadmapFlowNode'
+import { MAX_SUBTITLE } from './limits'
 
 export const MIN_NODES = 3
 export const SPLIT_SUGGESTION_NODES = 20
@@ -35,6 +36,13 @@ export function checkGraph(nodes: FlowNode[], edges: Edge[]): GraphCheck {
       `A roadmap can hold at most ${MAX_NODES} nodes; this one has ${nodes.length}. ` +
         `Turn a branch into its own roadmap to make room.`,
     )
+  }
+
+  const longSubtitles = new Set(
+    nodes.filter((node) => (node.data.description?.length ?? 0) > MAX_SUBTITLE).map((node) => node.id),
+  )
+  if (longSubtitles.size > 0) {
+    errors.push(`Subtitles can be at most ${MAX_SUBTITLE} characters. Shorten: ${quote(nodes, longSubtitles)}.`)
   }
 
   const roots = nodes.filter((node) => node.data.nodeType === 'ROOT')

@@ -420,6 +420,55 @@ class RoadmapGraphIntegrationTest {
         return refOf(rootId);
     }
 
+    @Test
+    void longDescriptionsAreAcceptedAndNotCopiedIntoTheMainNode() throws Exception {
+        RequestPostProcessor token = signIn("long.description");
+        long institution = tags.findByNormalizedNameAndParentIsNull("tum").orElseThrow().getId();
+
+        mockMvc.perform(post("/api/roadmaps")
+                        .with(token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"Long","description":"%s","tagSelection":{"institutionIds":[%d]}}
+                                """.formatted("x".repeat(1000), institution)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nodes[0].description").doesNotExist());
+    }
+
+    @Test
+    void anOverlongNodeSubtitleIsRefusedWithAReadableMessage() throws Exception {
+        RequestPostProcessor token = signIn("long.subtitle");
+        long roadmapId = createRoadmap(token, "Subtitles").get("id").asLong();
+
+        mockMvc.perform(graphSave(token, roadmapId, """
+                        {"nodes":[{"ref":"a","title":"Main","description":"%s","nodeType":"ROOT",
+                        "positionX":0,"positionY":0}],"edges":[]}
+                        """.formatted("x".repeat(256))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Node subtitles can be at most 255 characters"));
+    }
+
+    @Test
+    void descriptionAndTagsCanBeEditedAfterCreation() throws Exception {
+        RequestPostProcessor token = signIn("details.editor");
+        long roadmapId = createRoadmap(token, "Details").get("id").asLong();
+        approve(roadmapId);
+
+        mockMvc.perform(put("/api/roadmaps/{id}", roadmapId)
+                        .with(token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"new text","tagSelection":{"proposals":[{"name":"Fresh topic","field":"TOPIC"}]}}
+                                """))
+                .andExpect(status().isOk());
+
+        JsonNode graph = readGraph(roadmapId, token);
+        assertThat(graph.get("description").asText()).isEqualTo("new text");
+        assertThat(graph.get("moderationStatus").asText()).isEqualTo("PENDING");
+        assertThat(graph.get("tagItems")).hasSize(1);
+        assertThat(graph.get("tagItems").get(0).get("name").asText()).isEqualTo("Fresh topic");
+    }
+
     // --- helpers -------------------------------------------------------------
 
     /** Creates a local account and returns an authentication for it. */

@@ -35,6 +35,7 @@ export interface RoadmapResponseDto {
     nodes: RoadmapNodeResponseDto[]
     edges: RoadmapEdgeResponseDto[]
     tags: string[]
+    tagItems?: TagItem[]
 }
 
 export interface RoadmapGraphResponseDto {
@@ -51,6 +52,7 @@ export interface RoadmapGraphResponseDto {
     moderationNote?: string | null
     advisories: string[]
     tags: string[]
+    tagItems?: TagItem[]
 }
 
 export interface RoadmapGraphSaveDto {
@@ -91,6 +93,7 @@ export interface RoadmapCreateDto {
 export interface RoadmapUpdateDto {
     title?: string | null
     description?: string | null
+    tagSelection?: TagSelectionDto
 }
 
 export interface RoadmapNodeCreateDto {

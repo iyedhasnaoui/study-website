@@ -31,6 +31,7 @@ public class RoadmapResponseDto {
 
     @Builder.Default
     private List<String> tags = new ArrayList<>();
+    private List<RoadmapTagDto> tagItems;
 
     private ModerationStatus moderationStatus;
     private String moderationNote;

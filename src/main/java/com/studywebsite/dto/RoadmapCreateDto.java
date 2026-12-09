@@ -14,7 +14,7 @@ public class RoadmapCreateDto {
     @Size(max = 200)
     private String title;
 
-    @Size(max = 100000)
+    @Size(max = 100000, message = "Description can be at most 100,000 characters")
     private String description;
 
     @Valid

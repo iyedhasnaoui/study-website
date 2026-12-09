@@ -38,4 +38,5 @@ public class RoadmapGraphResponseDto {
     /** Tag names associated with this roadmap. */
     @Builder.Default
     private List<String> tags = new ArrayList<>();
+    private List<RoadmapTagDto> tagItems;
 }

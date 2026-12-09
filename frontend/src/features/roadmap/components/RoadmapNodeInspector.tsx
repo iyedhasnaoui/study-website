@@ -4,6 +4,8 @@ import { MarkdownViewer } from './MarkdownViewer'
 import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import type { RoadmapNodeType } from '../types'
 import { MIN_NODES } from '../graphRules'
+import { MAX_SUBTITLE } from '../limits'
+import { CharacterCount } from './CharacterCount'
 import { getRoadmapHash } from '../roadmapRoutes'
 
 const EDITABLE_TYPES: RoadmapNodeType[] = ['PRIMARY', 'SECONDARY', 'OPTIONAL', 'NOTE']
@@ -79,8 +81,12 @@ export function RoadmapNodeInspector({
               value={node.data.description ?? ''}
               onChange={(event) => onChange({ description: event.target.value })}
               placeholder="e.g. 2 weeks, prerequisite…"
+              aria-label="Subtitle (optional)"
+              aria-invalid={(node.data.description?.length ?? 0) > MAX_SUBTITLE}
+              aria-describedby="roadmap-subtitle-count"
               className={fieldClass}
             />
+            <CharacterCount id="roadmap-subtitle-count" length={node.data.description?.length ?? 0} max={MAX_SUBTITLE} />
           </label>
 
           {!isRoot ? (

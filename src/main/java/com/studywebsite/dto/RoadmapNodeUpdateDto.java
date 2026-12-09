@@ -12,7 +12,7 @@ public class RoadmapNodeUpdateDto {
     @Size(max = 200)
     private String title;
 
-    @Size(max = 500)
+    @Size(max = 255, message = "Node subtitles can be at most 255 characters")
     private String description;
 
     @Size(max = 100000)

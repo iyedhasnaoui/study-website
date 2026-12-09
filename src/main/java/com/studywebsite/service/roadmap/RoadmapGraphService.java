@@ -68,7 +68,6 @@ public class RoadmapGraphService {
         RoadmapNode root = new RoadmapNode();
         root.setRoadmap(roadmap);
         root.setTitle(roadmap.getTitle());
-        root.setDescription(roadmap.getDescription());
         root.setContent("Start here. Describe what this roadmap covers.");
         root.setNodeType(RoadmapNodeType.ROOT);
         root.setPositionX(ROOT_X);

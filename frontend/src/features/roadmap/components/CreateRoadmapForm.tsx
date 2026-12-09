@@ -1,9 +1,11 @@
 import { useState } from 'react'
 
-import { TagAutocomplete, type TagField, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
+import { TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
 import { getApiErrorMessage } from '../../../lib/apiClient'
 import { createRoadmap } from '../api/roadmapApi'
+import { MAX_DESCRIPTION, toTagSelection } from '../limits'
 import type { RoadmapCreateDto } from '../types'
+import { CharacterCount } from './CharacterCount'
 
 interface CreateRoadmapFormProps {
   onCreated?: (roadmapId: number) => void
@@ -17,30 +19,25 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const descriptionLength = description.trim().length
+  const isTooLong = descriptionLength > MAX_DESCRIPTION
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
 
-    // Distribute selected tags into the correct TagSelectionDto fields by their field type
-    const ids = (field: TagField) => selectedTags.filter((t) => t.field === field).map((t) => t.id)
-    const institutions = ids('INSTITUTION')
-
     const payload: RoadmapCreateDto = {
       title: title.trim(),
       description: description.trim() || null,
-      tagSelection: {
-        homeInstitutionId: institutions[0] ?? null,
-        partnerInstitutionId: institutions[1] ?? null,
-        institutionIds: institutions.length > 0 ? institutions : undefined,
-        programIds: ids('PROGRAM').length > 0 ? ids('PROGRAM') : undefined,
-        topicIds: ids('TOPIC').length > 0 ? ids('TOPIC') : undefined,
-        subtopicIds: ids('SUBTOPIC').length > 0 ? ids('SUBTOPIC') : undefined,
-        proposals: tagProposals,
-      },
+      tagSelection: toTagSelection(selectedTags, tagProposals),
     }
 
     if (!payload.title) {
       setError('Roadmap title cannot be empty.')
+      return
+    }
+    if (isTooLong) {
+      setError(`The description can be at most ${MAX_DESCRIPTION.toLocaleString('en-US')} characters.`)
       return
     }
 
@@ -92,8 +89,12 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
                 onChange={(event) => setDescription(event.target.value)}
                 rows={6}
                 placeholder="Describe the path and goals..."
+                aria-label="Description"
+                aria-invalid={isTooLong}
+                aria-describedby="roadmap-description-count"
                 className="min-h-36 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-400 dark:focus:ring-amber-500/20"
             />
+            <CharacterCount id="roadmap-description-count" length={descriptionLength} max={MAX_DESCRIPTION} />
           </label>
 
           <TagAutocomplete
@@ -114,7 +115,7 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
           <button
               type="submit"
               disabled={isSaving}
-              className="w-full rounded-full bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="button button--gold disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? 'Creating…' : 'Create roadmap'}
           </button>

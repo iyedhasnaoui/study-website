@@ -10,6 +10,7 @@ import { formatShortDate } from '../../lib/formatDate'
 import { getZitounaOrigin } from '../../lib/zitounaOrigin'
 import { TAB_LABELS } from '../zitouna/ZitounaTabs'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
+import { EditRoadmapDetailsForm } from './components/EditRoadmapDetailsForm'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
 import { RoadmapPreview } from './components/RoadmapPreview'
 import { getRoadmapHash, UNSAVED_MESSAGE } from './roadmapRoutes'
@@ -77,6 +78,7 @@ export function RoadmapDetailPage({
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
+  const [isEditingDetails, setIsEditingDetails] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -84,6 +86,7 @@ export function RoadmapDetailPage({
     const load = async () => {
       setIsLoading(true)
       setError(null)
+      setIsEditingDetails(false)
 
       try {
         const response = await getRoadmapGraph(roadmapId)
@@ -161,7 +164,41 @@ export function RoadmapDetailPage({
       Delete roadmap
     </button>
   ) : null
-  // The meta line and tags, shared by the preview header and the editor's top bar.
+  const editDetailsButton = canEdit ? (
+    <button
+      type="button"
+      onClick={() => setIsEditingDetails((open) => !open)}
+      aria-expanded={isEditingDetails}
+      aria-label="Edit description and tags"
+      title="Edit description and tags"
+      className="roadmap-icon-button -my-2"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
+           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+      </svg>
+    </button>
+  ) : null
+  const detailsForm = canEdit && isEditingDetails ? (
+    <EditRoadmapDetailsForm
+      graph={graph}
+      onCancel={() => setIsEditingDetails(false)}
+      onSaved={(updated) => {
+        // Nodes and edges stay the same objects, so an open editor keeps its unsaved changes.
+        setGraph((current) => current && {
+          ...current,
+          description: updated.description,
+          tags: updated.tags,
+          tagItems: updated.tagItems,
+          updatedAt: updated.updatedAt,
+          moderationStatus: updated.moderationStatus,
+          moderationNote: updated.moderationNote,
+        })
+        setIsEditingDetails(false)
+      }}
+    />
+  ) : null
+  // The meta line, tags and details pencil, shared by the preview header and the editor's top bar.
   const details = (
     <>
       <p className="roadmap-muted flex flex-wrap items-center gap-2 text-xs">
@@ -185,6 +222,7 @@ export function RoadmapDetailPage({
           ))}
         </div>
       )}
+      {editDetailsButton}
     </>
   )
 
@@ -194,28 +232,31 @@ export function RoadmapDetailPage({
       <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} />
 
       {showEditor ? (
-        <RoadmapGraphEditor
-          roadmapId={roadmapId}
-          graph={graph}
-          canEdit={canEdit}
-          focusNodeId={focusNodeId}
-          onDirtyChange={setIsDirty}
-          onSave={setGraph}
-          topBar={
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="materials-heading">
-                <h2>{graph.title}</h2>
+        <>
+          {detailsForm}
+          <RoadmapGraphEditor
+            roadmapId={roadmapId}
+            graph={graph}
+            canEdit={canEdit}
+            focusNodeId={focusNodeId}
+            onDirtyChange={setIsDirty}
+            onSave={setGraph}
+            topBar={
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="materials-heading">
+                  <h2>{graph.title}</h2>
+                </div>
+                {details}
+                <div className="ml-auto flex flex-wrap items-center gap-4">
+                  <button type="button" onClick={leaveToPreview} className="roadmap-link">
+                    View
+                  </button>
+                  {deleteLink}
+                </div>
               </div>
-              {details}
-              <div className="ml-auto flex flex-wrap items-center gap-4">
-                <button type="button" onClick={leaveToPreview} className="roadmap-link">
-                  View
-                </button>
-                {deleteLink}
-              </div>
-            </div>
-          }
-        />
+            }
+          />
+        </>
       ) : (
         <>
           <header className="mb-4">
@@ -252,6 +293,8 @@ export function RoadmapDetailPage({
 
             <div className="mt-2 flex flex-wrap items-center gap-4">{details}</div>
           </header>
+
+          {detailsForm}
 
           <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />
         </>

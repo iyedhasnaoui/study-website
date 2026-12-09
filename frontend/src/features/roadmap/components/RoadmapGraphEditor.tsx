@@ -115,7 +115,9 @@ function GraphCanvas({
         fitView({ duration: 300 })
       }, 50)
     })
-  }, [graph, applyGraph, fitView])
+    // Keyed on the nodes and edges only: editing the description or tags must not discard unsaved
+    // graph changes.
+  }, [graph.nodes, graph.edges, applyGraph, fitView])
 
   useEffect(() => {
     onDirtyChange?.(isDirty)

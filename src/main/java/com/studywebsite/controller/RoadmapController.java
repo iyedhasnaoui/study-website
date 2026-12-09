@@ -140,6 +140,7 @@ public class RoadmapController {
     }
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    @Transactional
     @PutMapping("/{id}")
     public ResponseEntity<RoadmapResponseDto> update(
             @PathVariable Long id,
@@ -154,6 +155,9 @@ public class RoadmapController {
         }
         if (dto.getDescription() != null) {
             existing.setDescription(dto.getDescription());
+        }
+        if (dto.getTagSelection() != null && tagService != null) {
+            existing.setTags(tagService.resolveSelection(dto.getTagSelection(), List.of(), principal.userId()).tags());
         }
 
         // An edit to published content goes back through moderation.
