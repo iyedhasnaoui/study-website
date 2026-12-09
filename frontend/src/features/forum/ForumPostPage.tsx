@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 
+import { BackLink } from '../../components/BackLink'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
 import { getApiErrorMessage } from '../../lib/apiClient'
+import { getZitounaOrigin } from '../../lib/zitounaOrigin'
+import { TAB_LABELS } from '../zitouna/ZitounaTabs'
 import { getForumPostById } from './api/forumApi'
 import { AttachmentGallery } from './components/AttachmentGallery'
 import { PostContent } from './components/PostContent'
 import { ReplyList } from './components/ReplyList'
+import { getForumHash } from './forumRoutes'
 import type { ForumPostResponseDto } from './types'
 import './forum.css'
 
@@ -54,13 +58,7 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
 
   return (
     <main className="section-shell py-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400"
-      >
-        ← Back to Forum
-      </button>
+      <BackLink label={TAB_LABELS[getZitounaOrigin(getForumHash('post', postId), 'forum')]} onClick={onBack} />
 
       {isLoading ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">

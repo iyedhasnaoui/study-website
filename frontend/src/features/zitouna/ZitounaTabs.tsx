@@ -2,7 +2,7 @@ import './zitouna.css'
 
 export type ZitounaTab = 'discover' | 'materials' | 'faq' | 'admin' | 'roadmaps' | 'forum'
 
-const TAB_LABELS: Record<ZitounaTab, string> = {
+export const TAB_LABELS: Record<ZitounaTab, string> = {
     discover: 'Discover',
     materials: 'Learning materials',
     roadmaps: 'Roadmaps',

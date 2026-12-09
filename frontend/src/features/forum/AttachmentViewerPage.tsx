@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
+import { BackLink } from '../../components/BackLink'
 import DocumentViewer from '../../components/viewer/DocumentViewer'
 import { getApiErrorMessage } from '../../lib/apiClient'
 import { formatShortDate } from '../../lib/formatDate'
@@ -12,7 +13,7 @@ import '../zitouna/zitouna.css'
 const formatBytes = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
-/** Forum attachment page at #zitouna/forum/:postId/attachments/:attachmentId: the shared viewer with the file's details beside it. */
+/** Forum attachment page at #zitouna/forum/:postId/attachments/:attachmentId: the shared viewer with the file's details above it. */
 export default function AttachmentViewerPage({ postId, attachmentId, onBack }: { postId: number; attachmentId: number; onBack: () => void }) {
   const [post, setPost] = useState<ForumPostResponseDto | null>(null)
   const [attachment, setAttachment] = useState<ForumAttachmentResponseDto | null>(null)
@@ -50,11 +51,12 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
   const isPdf = attachment?.type === 'PDF'
   const { access, error: accessError } = useFileAccess(isPdf ? `/api/forum/attachments/${attachmentId}/file-access` : null)
 
-  if (error) return <main className="section-shell mt-4"><p className="empty-state">{error}</p></main>
-  if (!post || !attachment) return <main className="section-shell mt-4"><p className="empty-state">Loading attachment…</p></main>
+  const back = <BackLink label="Post" onClick={onBack} />
+  if (error) return <main className="section-shell mt-4">{back}<p className="empty-state">{error}</p></main>
+  if (!post || !attachment) return <main className="section-shell mt-4">{back}<p className="empty-state">Loading attachment…</p></main>
 
-  const side = (
-    <>
+  const header = (
+    <div className="doc-viewer__facts">
       <p className="eyebrow">{attachment.type}</p>
       <dl className="material-meta">
         <div><dt>File</dt><dd>{attachment.filename}</dd></div>
@@ -63,19 +65,18 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
         <div><dt>Post</dt><dd>{post.title}</dd></div>
         {post.authorUsername ? <div><dt>Posted by</dt><dd>{post.authorUsername}</dd></div> : null}
       </dl>
-    </>
+    </div>
   )
 
   return (
     <main className="section-shell viewer-page">
+      {back}
       <DocumentViewer
         fileUrl={isPdf ? access?.url ?? null : null}
         downloadUrl={access?.downloadUrl ?? null}
         downloadName={attachment.filename}
         title={attachment.filename}
-        side={side}
-        onBack={onBack}
-        backLabel="← Back to post"
+        header={header}
         notice={!isPdf ? 'Preview is available for PDF files only.' : accessError ?? 'Loading your file…'}
       />
     </main>

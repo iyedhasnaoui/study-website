@@ -13,6 +13,7 @@ import { ZitounaTabs, type ZitounaTab } from './features/zitouna/ZitounaTabs'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
 import { AdminUsersPage } from './features/admin/AdminUsersPage'
+import { getZitounaOrigin } from './lib/zitounaOrigin'
 
 const AttachmentViewerPage = lazy(() => import('./features/forum/AttachmentViewerPage'))
 
@@ -29,7 +30,7 @@ const getSectionFromHash = (hash: string): AppSection => {
 }
 
 const isZitounaHash = (hash: string) => getSectionFromHash(hash) === 'zitouna'
-const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps)\/\d+/.test(hash)
+const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps|materials)\/\d+/.test(hash)
 
 // Links shared before roadmaps and the forum moved under #zitouna/ keep working.
 const redirectLegacyHash = () => {
@@ -62,6 +63,7 @@ function App() {
   const historyEntryIds = useRef<string[]>([])
   const historyEntryIndex = useRef<number | null>(null)
   const zitounaEntryId = useRef<string | null>(null)
+  const zitounaEntryHash = useRef('')
   const scrollPositions = useRef(new Map<string, number>())
   const nextEntryId = useRef(0)
   const syncCurrentHashEntryRef = useRef<() => void>(() => {})
@@ -87,6 +89,7 @@ function App() {
       currentEntryId.current = entryId
       const previousHash = currentHash.current
       const sameZitounaTabSwitch = isZitounaHash(previousHash) && isZitounaHash(nextHash)
+        && !isDetailHash(previousHash) && !isDetailHash(nextHash)
       scrollPositions.current.set(entryId, sameZitounaTabSwitch ? window.scrollY : 0)
 
       const currentIndex = historyEntryIndex.current
@@ -99,8 +102,9 @@ function App() {
         historyEntryIndex.current = historyEntryIds.current.length - 1
       }
 
-      if (isDetailHash(nextHash) && isZitounaHash(previousHash)) {
+      if (isDetailHash(nextHash) && isZitounaHash(previousHash) && !isDetailHash(previousHash)) {
         zitounaEntryId.current = previousEntryId
+        zitounaEntryHash.current = previousHash
       } else if (!(isDetailHash(nextHash) && isDetailHash(previousHash))) {
         zitounaEntryId.current = null
       }
@@ -169,8 +173,9 @@ function App() {
           currentEntryId.current = null
         }
         const previousHash = currentHash.current
-        if (isDetailHash(nextHash) && isZitounaHash(previousHash)) {
+        if (isDetailHash(nextHash) && isZitounaHash(previousHash) && !isDetailHash(previousHash)) {
           zitounaEntryId.current = entryIdBeforeTransition.current
+          zitounaEntryHash.current = previousHash
         } else if (!(isDetailHash(nextHash) && isDetailHash(previousHash))) {
           zitounaEntryId.current = null
         }
@@ -185,7 +190,7 @@ function App() {
       entryIdBeforeTransition.current = currentEntryId.current
       const previousHash = currentHash.current
       pushCurrentHashEntry(nextHash)
-      if (isZitounaHash(previousHash) && isZitounaHash(nextHash)) {
+      if (isZitounaHash(previousHash) && isZitounaHash(nextHash) && !isDetailHash(nextHash)) {
         pendingScrollY.current = scrollPositions.current.get(currentEntryId.current!) ?? window.scrollY
       }
       setHash(nextHash)
@@ -283,11 +288,14 @@ function App() {
   // Credentials live in Keycloak, so signing in and joining hand off to its hosted pages.
   const openAuth = (mode: 'login' | 'register') => (mode === 'login' ? login() : register())
 
-  const returnToZitouna = (tab: 'forum' | 'roadmaps') => {
+  const returnToZitouna = (tab: ZitounaTab) => {
     syncCurrentHashEntryRef.current()
     const originIndex = zitounaEntryId.current ? historyEntryIds.current.indexOf(zitounaEntryId.current) : -1
     const currentIndex = historyEntryIndex.current
-    if (originIndex >= 0 && currentIndex !== null && originIndex < currentIndex) {
+    // History is only used when it leads to the tab the back button names.
+    const leadsToTab = zitounaEntryHash.current === `#zitouna/${tab}`
+      || (tab === 'discover' && zitounaEntryHash.current === '#zitouna')
+    if (leadsToTab && originIndex >= 0 && currentIndex !== null && originIndex < currentIndex) {
       window.history.go(originIndex - currentIndex)
       return
     }
@@ -328,6 +336,7 @@ function App() {
             onCreatePost={() => navigateForum('create')}
             onRequireLogin={() => openAuth('login')}
             onOpenPost={(postId) => navigateForum('post', postId)}
+            onBack={returnToZitouna}
           />
         </div>
       ) : null}
@@ -347,7 +356,7 @@ function App() {
       ) : section === 'admin' ? (
         <AdminUsersPage />
       ) : section === 'roadmaps' ? (
-        <RoadmapPage onBackToFeed={() => returnToZitouna('roadmaps')} onUnsavedChange={handleUnsavedChange} />
+        <RoadmapPage onBackToFeed={() => returnToZitouna(getZitounaOrigin(window.location.hash, 'roadmaps'))} onUnsavedChange={handleUnsavedChange} />
       ) : forumRoute === 'create' ? (
         <CreatePostPage
           onBackToFeed={() => navigateZitounaToTab('forum')}
@@ -367,7 +376,7 @@ function App() {
       ) : forumRoute === 'post' && forumPostId ? (
         <ForumPostPage
           postId={forumPostId}
-          onBack={() => returnToZitouna('forum')}
+          onBack={() => returnToZitouna(getZitounaOrigin(window.location.hash, 'forum'))}
         />
       ) : null}
 

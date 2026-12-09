@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
+import { BackLink } from '../../components/BackLink'
 import { CreateRoadmapForm } from './components/CreateRoadmapForm'
 import { RoadmapDetailPage } from './RoadmapDetailPage'
 import { getRoadmapHash, getRoadmapRouteFromHash, type RoadmapRoute } from './roadmapRoutes'
@@ -46,15 +47,7 @@ export function RoadmapPage({ onBackToFeed, onUnsavedChange }: RoadmapPageProps)
 
   return (
     <main className="section-shell py-4">
-      <div className="mb-6">
-        <button
-          type="button"
-          onClick={onBackToFeed}
-          className="text-sm font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400"
-        >
-          ← Back to feed
-        </button>
-      </div>
+      <BackLink label="Roadmaps" onClick={onBackToFeed} />
       {canContribute ? (
         <CreateRoadmapForm
           onCreated={(roadmapId) => navigate({ name: 'edit', roadmapId })}

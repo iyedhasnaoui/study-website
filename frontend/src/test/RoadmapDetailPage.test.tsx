@@ -103,7 +103,7 @@ it('shows a load error and lets the user return to the feed', async () => {
   render(<RoadmapDetailPage roadmapId={42} onBackToFeed={backToFeed} />)
 
   expect(await screen.findByText('Roadmap unavailable')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to roadmaps' }))
+  fireEvent.click(screen.getByRole('button', { name: '← Roadmaps' }))
   expect(backToFeed).toHaveBeenCalledOnce()
 })
 

@@ -20,9 +20,8 @@ interface DocumentViewerProps {
     title: string
     /** Details shown under the title, above a full-width document. */
     header?: ReactNode
-    /** Side panel content (metadata, tags). Omit for a single-column viewer. */
-    side?: ReactNode
-    onBack: () => void
+    /** Left out: no back button here (the page renders its own BackLink). */
+    onBack?: () => void
     backLabel?: string
     /** File name offered by the Download button. */
     downloadName?: string
@@ -32,8 +31,8 @@ interface DocumentViewerProps {
     notice?: string
 }
 
-/** Reusable PDF viewer with an optional header or side panel. Lazy-load it: it pulls in pdf.js. */
-export default function DocumentViewer({fileUrl, title, header, side, onBack, backLabel = '← Back', downloadName, downloadUrl, notice}: DocumentViewerProps) {
+/** Reusable PDF viewer with an optional header. Lazy-load it: it pulls in pdf.js. */
+export default function DocumentViewer({fileUrl, title, header, onBack, backLabel = '← Back', downloadName, downloadUrl, notice}: DocumentViewerProps) {
     const [pageCount, setPageCount] = useState(0)
     const [pageNumber, setPageNumber] = useState(1)
     const [failed, setFailed] = useState(false)
@@ -46,6 +45,7 @@ export default function DocumentViewer({fileUrl, title, header, side, onBack, ba
     const wrappers = useRef<(HTMLDivElement | null)[]>([])
     const options = useMemo(() => PDF_OPTIONS, [])
     const showingDocument = Boolean(fileUrl) && !failed
+    const canDownload = showingDocument && downloadUrl !== null
     const pageWidth = Math.round(baseWidth * zoom)
 
     useEffect(() => {
@@ -145,75 +145,91 @@ export default function DocumentViewer({fileUrl, title, header, side, onBack, ba
         requestAnimationFrame(() => { if (stage) stage.scrollTop = position * stage.scrollHeight })
     }
 
+    const heading = <h2 className="doc-viewer__title">{title}</h2>
+    const details = header ? <div className="doc-viewer__header">{header}</div> : null
+    const downloadButton = canDownload ? (
+        <button type="button" className="doc-viewer__btn" onClick={() => void download()}>Download</button>
+    ) : null
+
     return (
         <div className="doc-viewer">
             <div className="doc-viewer__bar">
-                <div className="doc-viewer__actions">
-                    <button type="button" className="doc-viewer__btn" onClick={onBack}>{backLabel}</button>
-                    {showingDocument && downloadUrl !== null ? (
-                        <button type="button" className="doc-viewer__btn" onClick={() => void download()}>Download</button>
-                    ) : null}
-                </div>
-                <h2 className="doc-viewer__title">{title}</h2>
-                {header ? <div className="doc-viewer__header">{header}</div> : null}
+                {onBack ? (
+                    <div className="doc-viewer__actions">
+                        <button type="button" className="doc-viewer__btn" onClick={onBack}>{backLabel}</button>
+                        {downloadButton}
+                    </div>
+                ) : null}
+                {onBack ? (
+                    <>
+                        {heading}
+                        {details}
+                    </>
+                ) : (
+                    // No actions row: Download sits at the right of the last line of details, or of the title without them.
+                    <>
+                        {details ? heading : null}
+                        <div className="doc-viewer__row">
+                            {details ?? heading}
+                            {downloadButton}
+                        </div>
+                    </>
+                )}
                 {downloadError ? <p className="form-error" role="alert">{downloadError}</p> : null}
             </div>
-            <div className={`doc-viewer__body${side ? ' doc-viewer__body--side' : ''}`}>
-                <div className="doc-viewer__main">
-                    <div ref={stageRef} onScroll={onScroll} tabIndex={showingDocument ? 0 : undefined}
-                         aria-label={showingDocument ? 'Document pages' : undefined}
-                         className={`doc-viewer__stage${showingDocument ? ' doc-viewer__stage--document' : ''}`}>
-                        {showingDocument ? (
-                            <Document
-                                file={fileUrl}
-                                // Not suspense: react-pdf's default suspends inside the page-level Suspense boundary, which
-                                // discards and remounts the viewer on every load (an endless refetch loop). Errors show below.
-                                suspense={false}
-                                options={options}
-                                loading={<p className="empty-state">Loading document…</p>}
-                                error={<p className="empty-state">Unable to load this document.</p>}
-                                onLoadSuccess={({numPages}) => { setPageCount(numPages); setPageNumber(1) }}
-                                onLoadError={(reason) => { console.error('PDF viewer: failed to load document', reason); setFailed(true) }}
-                            >
-                                <div className="doc-viewer__pages">
-                                    {Array.from({length: pageCount}, (_, index) => index + 1).map((number) => (
-                                        <div key={number} data-page={number} className="doc-viewer__page"
-                                             ref={(element) => { wrappers.current[number - 1] = element }}
-                                             style={{width: pageWidth, height: Math.round(pageWidth * (ratios[number] ?? ratios[1] ?? DEFAULT_PAGE_RATIO))}}>
-                                            {visible.has(number) ? (
-                                                <Page suspense={false} pageNumber={number} width={pageWidth} renderAnnotationLayer={false}
-                                                      renderTextLayer={false} renderForms={false}
-                                                      onLoadSuccess={(page) => {
-                                                          const ratio = page.originalHeight / page.originalWidth
-                                                          setRatios((previous) => previous[number] === ratio ? previous : {...previous, [number]: ratio})
-                                                      }} />
-                                            ) : null}
-                                        </div>
-                                    ))}
-                                </div>
-                            </Document>
-                        ) : (
-                            <p className="empty-state">{failed ? 'Unable to load this document.' : notice ?? 'This file is not available.'}</p>
-                        )}
-                    </div>
-                    {showingDocument && pageCount > 0 ? (
-                        <div className="doc-viewer__pager">
-                            <button type="button" className="doc-viewer__btn" disabled={pageNumber <= 1}
-                                    onClick={() => scrollToPage(pageNumber - 1)}>Previous</button>
-                            <span aria-live="polite">Page {pageNumber} of {pageCount}</span>
-                            <button type="button" className="doc-viewer__btn" disabled={pageNumber >= pageCount}
-                                    onClick={() => scrollToPage(pageNumber + 1)}>Next</button>
-                            <span className="doc-viewer__zoom">
-                                <button type="button" className="doc-viewer__btn" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN}
-                                        onClick={() => changeZoom(-ZOOM_STEP)}>−</button>
-                                <span aria-live="polite">{Math.round(zoom * 100)}%</span>
-                                <button type="button" className="doc-viewer__btn" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX}
-                                        onClick={() => changeZoom(ZOOM_STEP)}>+</button>
-                            </span>
-                        </div>
-                    ) : null}
+            <div className="doc-viewer__main">
+                <div ref={stageRef} onScroll={onScroll} tabIndex={showingDocument ? 0 : undefined}
+                     aria-label={showingDocument ? 'Document pages' : undefined}
+                     className={`doc-viewer__stage${showingDocument ? ' doc-viewer__stage--document' : ''}`}>
+                    {showingDocument ? (
+                        <Document
+                            file={fileUrl}
+                            // Not suspense: react-pdf's default suspends inside the page-level Suspense boundary, which
+                            // discards and remounts the viewer on every load (an endless refetch loop). Errors show below.
+                            suspense={false}
+                            options={options}
+                            loading={<p className="empty-state">Loading document…</p>}
+                            error={<p className="empty-state">Unable to load this document.</p>}
+                            onLoadSuccess={({numPages}) => { setPageCount(numPages); setPageNumber(1) }}
+                            onLoadError={(reason) => { console.error('PDF viewer: failed to load document', reason); setFailed(true) }}
+                        >
+                            <div className="doc-viewer__pages">
+                                {Array.from({length: pageCount}, (_, index) => index + 1).map((number) => (
+                                    <div key={number} data-page={number} className="doc-viewer__page"
+                                         ref={(element) => { wrappers.current[number - 1] = element }}
+                                         style={{width: pageWidth, height: Math.round(pageWidth * (ratios[number] ?? ratios[1] ?? DEFAULT_PAGE_RATIO))}}>
+                                        {visible.has(number) ? (
+                                            <Page suspense={false} pageNumber={number} width={pageWidth} renderAnnotationLayer={false}
+                                                  renderTextLayer={false} renderForms={false}
+                                                  onLoadSuccess={(page) => {
+                                                      const ratio = page.originalHeight / page.originalWidth
+                                                      setRatios((previous) => previous[number] === ratio ? previous : {...previous, [number]: ratio})
+                                                  }} />
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                        </Document>
+                    ) : (
+                        <p className="empty-state">{failed ? 'Unable to load this document.' : notice ?? 'This file is not available.'}</p>
+                    )}
                 </div>
-                {side ? <aside className="doc-viewer__side" aria-label="Details">{side}</aside> : null}
+                {showingDocument && pageCount > 0 ? (
+                    <div className="doc-viewer__pager">
+                        <button type="button" className="doc-viewer__btn" disabled={pageNumber <= 1}
+                                onClick={() => scrollToPage(pageNumber - 1)}>Previous</button>
+                        <span aria-live="polite">Page {pageNumber} of {pageCount}</span>
+                        <button type="button" className="doc-viewer__btn" disabled={pageNumber >= pageCount}
+                                onClick={() => scrollToPage(pageNumber + 1)}>Next</button>
+                        <span className="doc-viewer__zoom">
+                            <button type="button" className="doc-viewer__btn" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN}
+                                    onClick={() => changeZoom(-ZOOM_STEP)}>−</button>
+                            <span aria-live="polite">{Math.round(zoom * 100)}%</span>
+                            <button type="button" className="doc-viewer__btn" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX}
+                                    onClick={() => changeZoom(ZOOM_STEP)}>+</button>
+                        </span>
+                    </div>
+                ) : null}
             </div>
         </div>
     )

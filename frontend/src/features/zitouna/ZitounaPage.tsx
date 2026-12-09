@@ -47,7 +47,9 @@ import type {
     TagTypePayload,
     ZitounaTag,
 } from './types'
-import {ZitounaTabs, type ZitounaTab} from './ZitounaTabs'
+import {ZitounaTabs, TAB_LABELS, type ZitounaTab} from './ZitounaTabs'
+import {forgetDiscoverOrigins, getZitounaOrigin, rememberDiscoverOrigin} from '../../lib/zitounaOrigin'
+import {getForumHash} from '../forum/forumRoutes'
 import './zitouna.css'
 
 const validTabs: ZitounaTab[] = ['discover', 'materials', 'faq', 'admin', 'roadmaps', 'forum']
@@ -70,6 +72,8 @@ interface ZitounaPageProps {
     onCreatePost: () => void
     onRequireLogin: () => void
     onOpenPost?: (postId: number) => void
+    /** Leaves the material viewer for the tab it was opened from. */
+    onBack?: (tab: ZitounaTab) => void
 }
 
 const areaLabels: Record<FeedArea, string> = {
@@ -271,7 +275,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
     )
 }
 
-export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaPageProps) {
+export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: ZitounaPageProps) {
     const {session, canContribute} = useAuth()
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
@@ -346,6 +350,10 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
         window.addEventListener('hashchange', onHashChange)
         return () => window.removeEventListener('hashchange', onHashChange)
     }, [])
+
+    useEffect(() => {
+        if (viewerId === null && tab !== 'discover') forgetDiscoverOrigins()
+    }, [tab, viewerId])
 
     useEffect(() => {
         if (tab === 'discover') {
@@ -529,6 +537,10 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     }
 
     const openFeedItem = (item: FeedItem) => {
+        if (item.area === 'FORUM') rememberDiscoverOrigin(getForumHash('post', item.id))
+        else if (item.area === 'ROADMAP') rememberDiscoverOrigin(getRoadmapHash({name: 'detail', roadmapId: item.id}))
+        else if (item.area === 'LEARNING_MATERIAL') rememberDiscoverOrigin(`#zitouna/materials/${item.id}`)
+
         if (item.area === 'FORUM') {
             if (onOpenPost) onOpenPost(item.id)
             else navigateToTab('forum')
@@ -545,6 +557,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
     }
 
     const isViewingMaterial = tab === 'materials' && viewerId !== null
+    const materialOrigin = getZitounaOrigin(`#zitouna/materials/${viewerId}`, 'materials')
 
     return (
         <main className={`zitouna-page${isViewingMaterial ? ' zitouna-page--viewer' : ''}`}>
@@ -627,7 +640,8 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
 
             {tab === 'materials' && viewerId !== null ? (
                 <Suspense fallback={<section className="section-shell mt-4"><p className="empty-state">Loading viewer…</p></section>}>
-                    <MaterialViewer id={viewerId} onBack={() => { window.location.hash = '#zitouna/materials' }} />
+                    <MaterialViewer id={viewerId} backLabel={TAB_LABELS[materialOrigin]}
+                                    onBack={() => onBack ? onBack(materialOrigin) : navigateToTab(materialOrigin)} />
                 </Suspense>
             ) : null}
             {tab === 'materials' && viewerId === null ? (

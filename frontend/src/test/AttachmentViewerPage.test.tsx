@@ -30,7 +30,7 @@ it('shows a post attachment in the shared viewer with its details', async () => 
   expect(viewer.file).toBe('http://files.test/f/5?d=inline')
   expect(screen.getByText('A question')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '← Back to post' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '← Post' })).toBeInTheDocument()
   expect(api.getRepliesByPostId).not.toHaveBeenCalled()
 })
 

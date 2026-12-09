@@ -20,7 +20,7 @@ beforeEach(() => {
 })
 
 it.each([
-  ['material', () => <MaterialViewer id={5} onBack={vi.fn()} />, api.getLearningMaterial, 'material requested'],
+  ['material', () => <MaterialViewer id={5} backLabel="Learning materials" onBack={vi.fn()} />, api.getLearningMaterial, 'material requested'],
   ['forum attachment', () => <AttachmentViewerPage postId={12} attachmentId={5} onBack={vi.fn()} />, api.getForumPostById, 'post requested'],
 ] as const)('the %s viewer waits for sign-in before loading', async (_name, viewer, request, message) => {
   const { rerender } = render(viewer())

@@ -3,13 +3,14 @@ import {useAuth} from '../../../auth/AuthContext'
 import {getApiErrorMessage} from '../../../lib/apiClient'
 import {useFileAccess} from '../../../lib/useFileAccess'
 import {formatShortDate} from '../../../lib/formatDate'
+import {BackLink} from '../../../components/BackLink'
 import DocumentViewer from '../../../components/viewer/DocumentViewer'
 import {getLearningMaterial} from '../api'
 import type {LearningMaterial} from '../types'
 import {ClampedText} from './ClampedText'
 
-/** Material page at #zitouna/materials/:id: the full labeled details above a full-width PDF. */
-export default function MaterialViewer({id, onBack}: {id: number, onBack: () => void}) {
+/** Material page at #zitouna/materials/:id: compact labeled details above a full-width PDF. */
+export default function MaterialViewer({id, backLabel, onBack}: {id: number, backLabel: string, onBack: () => void}) {
     const [material, setMaterial] = useState<LearningMaterial | null>(null)
     const [error, setError] = useState<string | null>(null)
     const {isReady, isAuthenticated} = useAuth()
@@ -31,8 +32,9 @@ export default function MaterialViewer({id, onBack}: {id: number, onBack: () => 
     // Signed, short-lived links; the API only issues them to signed-in users who may see this material.
     const {access, error: accessError} = useFileAccess(material && isPdf ? `/api/learning-materials/${material.id}/file-access` : null)
 
-    if (error) return <section className="section-shell mt-4"><p className="empty-state">{error}</p></section>
-    if (!material) return <section className="section-shell mt-4"><p className="empty-state">Loading material…</p></section>
+    const back = <BackLink label={backLabel} onClick={onBack} />
+    if (error) return <section className="section-shell mt-4">{back}<p className="empty-state">{error}</p></section>
+    if (!material) return <section className="section-shell mt-4">{back}<p className="empty-state">Loading material…</p></section>
 
     const fields = ([
         ['Grade', material.gradeNote],
@@ -43,30 +45,32 @@ export default function MaterialViewer({id, onBack}: {id: number, onBack: () => 
 
     const header = (
         <>
-            <p className="eyebrow">{material.type}</p>
             {material.description ? (
                 <div className="doc-viewer__description"><ClampedText key={material.id} text={material.description} lines={1} /></div>
             ) : null}
-            <dl className="material-meta">
-                {material.authorUsername ? <div><dt>Author</dt><dd>{material.authorUsername}</dd></div> : null}
-                {material.createdAt ? <div><dt>Added</dt><dd>{formatShortDate(material.createdAt)}</dd></div> : null}
-                {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-            </dl>
-            {material.tags.length > 0 ? (
-                <div className="tag-row">{material.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
-            ) : null}
+            <div className="doc-viewer__facts">
+                <p className="eyebrow">{material.type}</p>
+                <dl className="material-meta">
+                    {material.authorUsername ? <div><dt>Author</dt><dd>{material.authorUsername}</dd></div> : null}
+                    {material.createdAt ? <div><dt>Added</dt><dd>{formatShortDate(material.createdAt)}</dd></div> : null}
+                    {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                </dl>
+                {material.tags.length > 0 ? (
+                    <div className="tag-row">{material.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
+                ) : null}
+            </div>
         </>
     )
 
     return (
         <section className="section-shell viewer-page">
+            {back}
             <DocumentViewer
                 fileUrl={isPdf ? access?.url ?? null : null}
                 downloadUrl={access?.downloadUrl ?? null}
                 title={material.title}
                 downloadName={material.originalFilename || `${material.title}.pdf`}
                 header={header}
-                onBack={onBack}
                 notice={!isPdf ? 'Preview is available for PDF files only.'
                     : accessError ?? 'Loading your file…'}
             />

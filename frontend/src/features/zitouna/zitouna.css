@@ -236,42 +236,44 @@
 .dark .card-menu__toggle,.dark .card-menu__panel { background: var(--navy-900); }
 @media (prefers-reduced-motion: reduce) { .material-card { transition: none; } .material-card:hover,.material-card:focus-within { transform: none; } }
 
-/* Document viewer (materials, later forum attachments) */
+/* Document viewer (materials and forum attachments) */
 .doc-viewer { display: grid; gap: 16px; }
-.doc-viewer__body { display: grid; gap: 24px; align-items: start; }
-.doc-viewer__body--side { grid-template-columns: minmax(0, 1fr) 320px; }
 .doc-viewer__main { min-width: 0; display: grid; gap: 16px; }
-.doc-viewer__bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.doc-viewer__bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .doc-viewer__actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .doc-viewer__btn { min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--navy-900); font-size: .78rem; font-weight: 800; cursor: pointer; }
 .doc-viewer__btn:disabled { opacity: .45; cursor: default; }
-.doc-viewer__title { margin: 0; color: var(--navy-900); font: 400 1.65rem Georgia,serif; overflow-wrap: anywhere; }
+.doc-viewer__title { margin: 0; color: var(--navy-900); font: 400 1.25rem/1.2 Georgia,serif; overflow-wrap: anywhere; }
 .doc-viewer__stage { position: relative; min-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); }
 .doc-viewer__stage--document { height: min(80vh, 900px); padding: 16px; overflow-y: scroll; }
 .doc-viewer__pages { width: max-content; margin: 0 auto; display: grid; gap: 16px; }
 .doc-viewer__page { overflow: hidden; border: 1px solid var(--line); background: white; }
 .doc-viewer__pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; color: var(--muted); font-size: .78rem; font-weight: 700; }
 .doc-viewer__zoom { display: inline-flex; align-items: center; gap: 8px; }
-.doc-viewer__side { padding: 23px; display: grid; gap: 14px; border: 1px solid var(--line); border-radius: 21px; background: var(--paper); box-shadow: 0 15px 40px rgba(6,25,54,.055); }
 .doc-viewer__description { margin: 0; color: var(--muted); font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
-.doc-viewer__side .tag-row { margin-top: 0; }
-.doc-viewer__header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.doc-viewer__header .eyebrow,.doc-viewer__header .tag-row { margin: 0; }
-.doc-viewer__header .material-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
-.doc-viewer__header .material-meta > div { min-width: 0; }
-.dark .doc-viewer__btn,.dark .doc-viewer__stage,.dark .doc-viewer__side { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
+.doc-viewer__row { display: flex; align-items: flex-end; gap: 16px; }
+.doc-viewer__row > :first-child { flex: 1; min-width: 0; }
+.doc-viewer__header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+/* "Show more" stays on the description's line. */
+.doc-viewer__description > div { display: flex; align-items: baseline; gap: 8px; overflow: visible; }
+.doc-viewer__description > div > p { min-width: 0; }
+.doc-viewer__description > div > div { flex: none; margin: 0; }
+/* Type, details and tags share one wrapping line, at least as high as the Download button beside it. */
+.doc-viewer__facts { min-height: 36px; display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px 16px; }
+.doc-viewer__facts .eyebrow,.doc-viewer__facts .tag-row { margin: 0; }
+.doc-viewer__facts .material-meta { display: contents; }
+.doc-viewer__facts .material-meta > div { min-width: 0; display: flex; align-items: baseline; gap: 4px; }
+.doc-viewer__facts .material-meta dt { flex: none; }
+.dark .doc-viewer__btn,.dark .doc-viewer__stage { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
 .dark .doc-viewer__btn,.dark .doc-viewer__title { color: #f7f1e2; }
 .dark .doc-viewer__description,.dark .doc-viewer__pager { color: #94a3b8; }
-@media (max-width: 900px) { .doc-viewer__body--side { grid-template-columns: 1fr; } }
 
 /* Material and attachment pages fill the screen below the chrome; ReviewFileViewer keeps the fixed stage height. */
 .viewer-page { min-height: calc(100dvh - var(--chrome-height)); padding-block: 16px; display: flex; flex-direction: column; }
 .viewer-page .doc-viewer,.viewer-page .doc-viewer__main { flex: 1; display: flex; flex-direction: column; }
-.viewer-page .doc-viewer__body { flex: 1; align-items: stretch; }
-.viewer-page .doc-viewer__side { align-self: start; }
+.viewer-page .doc-viewer { gap: 12px; }
 /* Size containment: the pages scroll inside the stage instead of stretching it. */
 .viewer-page .doc-viewer__stage { height: auto; flex: 1 1 0; contain: size; }
-@media (max-width: 900px) { .viewer-page .doc-viewer__body--side { grid-template-rows: 1fr auto; } }
 
 /* Discover hero: stays mounted on the feeds and collapses on the other tabs. */
 .zitouna-hero-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms ease, opacity 240ms ease, visibility 240ms; }

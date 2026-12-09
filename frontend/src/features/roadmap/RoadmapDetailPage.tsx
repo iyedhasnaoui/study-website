@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
+import { BackLink } from '../../components/BackLink'
 import { NodeCount } from '../../components/NodeCount'
 import { ClampedText } from '../zitouna/components/ClampedText'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
 import { extractYouTubeIds } from '../../lib/youtube'
 import { formatShortDate } from '../../lib/formatDate'
+import { getZitounaOrigin } from '../../lib/zitounaOrigin'
+import { TAB_LABELS } from '../zitouna/ZitounaTabs'
 import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
 import { RoadmapPreview } from './components/RoadmapPreview'
@@ -127,9 +130,12 @@ export function RoadmapDetailPage({
     }
   }, [roadmapId, onBackToFeed])
 
+  const backLabel = TAB_LABELS[getZitounaOrigin(getRoadmapHash({ name: 'detail', roadmapId }), 'roadmaps')]
+
   if (isLoading) {
     return (
       <main className="section-shell py-4">
+        <BackLink label={backLabel} onClick={onBackToFeed} />
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
           Loading roadmap…
         </div>
@@ -140,17 +146,9 @@ export function RoadmapDetailPage({
   if (error || !graph) {
     return (
       <main className="section-shell py-4">
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-            {error ?? 'Roadmap not found.'}
-          </div>
-          <button
-            type="button"
-            onClick={onBackToFeed}
-            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
-          >
-            Back to roadmaps
-          </button>
+        <BackLink label={backLabel} onClick={onBackToFeed} />
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          {error ?? 'Roadmap not found.'}
         </div>
       </main>
     )
@@ -163,11 +161,6 @@ export function RoadmapDetailPage({
       Delete roadmap
     </button>
   ) : null
-  const backLink = (
-    <button type="button" onClick={leaveToFeed} className="roadmap-link">
-      ← Roadmaps
-    </button>
-  )
   // The meta line and tags, shared by the preview header and the editor's top bar.
   const details = (
     <>
@@ -197,6 +190,7 @@ export function RoadmapDetailPage({
 
   return (
     <main className="roadmap-page section-shell py-4">
+      <BackLink label={backLabel} onClick={leaveToFeed} />
       <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} />
 
       {showEditor ? (
@@ -214,7 +208,6 @@ export function RoadmapDetailPage({
               </div>
               {details}
               <div className="ml-auto flex flex-wrap items-center gap-4">
-                {backLink}
                 <button type="button" onClick={leaveToPreview} className="roadmap-link">
                   View
                 </button>
@@ -241,19 +234,20 @@ export function RoadmapDetailPage({
                 </div>
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center gap-4">
-                {backLink}
-                {canEdit ? (
-                  <button
-                    type="button"
-                    onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
-                    className="button button--gold"
-                  >
-                    Edit
-                  </button>
-                ) : null}
-                {deleteLink}
-              </div>
+              {canEdit || deleteLink ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-4">
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
+                      className="button button--gold"
+                    >
+                      Edit
+                    </button>
+                  ) : null}
+                  {deleteLink}
+                </div>
+              ) : null}
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-4">{details}</div>
