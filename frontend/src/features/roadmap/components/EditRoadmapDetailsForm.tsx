@@ -1,9 +1,9 @@
 import { useState } from 'react'
 
-import { TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
+import { buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
 import { getApiErrorMessage } from '../../../lib/apiClient'
 import { updateRoadmap } from '../api/roadmapApi'
-import { MAX_DESCRIPTION, toTagSelection } from '../limits'
+import { MAX_DESCRIPTION } from '../limits'
 import type { RoadmapGraphResponseDto, RoadmapResponseDto } from '../types'
 import { CharacterCount } from './CharacterCount'
 
@@ -19,6 +19,8 @@ export function EditRoadmapDetailsForm({ graph, onSaved, onCancel }: EditRoadmap
   const [description, setDescription] = useState(graph.description ?? '')
   const [selectedTags, setSelectedTags] = useState<TagItem[]>(graph.tagItems ?? [])
   const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
+  const [tagProblems, setTagProblems] = useState<string[]>([])
+  const hasNoTags = selectedTags.length === 0 && tagProposals.length === 0
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -27,14 +29,14 @@ export function EditRoadmapDetailsForm({ graph, onSaved, onCancel }: EditRoadmap
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isTooLong) return
+    if (isTooLong || tagProblems.length > 0 || hasNoTags) return
     setError(null)
     setIsSaving(true)
 
     try {
       onSaved(await updateRoadmap(graph.roadmapId, {
         description: description.trim(),
-        tagSelection: toTagSelection(selectedTags, tagProposals),
+        tagSelection: buildTagSelection(selectedTags, tagProposals),
       }))
     } catch (saveError) {
       setError(getApiErrorMessage(saveError, 'Unable to save the roadmap details.'))
@@ -65,6 +67,8 @@ export function EditRoadmapDetailsForm({ graph, onSaved, onCancel }: EditRoadmap
         proposals={tagProposals}
         onProposalsChange={setTagProposals}
         allowProposals
+        checkRules
+        onRuleProblemsChange={setTagProblems}
         placeholder="Search tags (e.g. Computer Science)..."
       />
 
@@ -78,7 +82,7 @@ export function EditRoadmapDetailsForm({ graph, onSaved, onCancel }: EditRoadmap
       <div className="flex flex-wrap items-center gap-4">
         <button
           type="submit"
-          disabled={isSaving || isTooLong}
+          disabled={isSaving || isTooLong || tagProblems.length > 0 || hasNoTags}
           className="button button--gold disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSaving ? 'Saving…' : 'Save details'}

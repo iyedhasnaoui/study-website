@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { getTags, getTagTypes } from '../features/zitouna/api'
-import { TagAutocomplete } from '../components/TagAutocomplete'
+import { buildTagSelection, findTagRuleProblems, TagAutocomplete } from '../components/TagAutocomplete'
+import type { TagTypeDefinition } from '../features/zitouna/types'
 
 vi.mock('../features/zitouna/api', () => ({
   getTags: vi.fn(),
@@ -123,4 +124,60 @@ it('lists proposed tags with a display-only suffix and selects the real tag', as
   fireEvent.click(await screen.findByRole('option', { name: '#Topology (proposed)' }))
 
   expect(onChange).toHaveBeenLastCalledWith([proposedTag])
+})
+
+const ruleTypes: TagTypeDefinition[] = [
+  { id: 1, name: 'University', field: 'INSTITUTION', minimumInstitutions: 0, minimumPrograms: 0, active: true },
+  { id: 5, name: 'Exchange', field: 'PROGRAM', minimumInstitutions: 2, minimumPrograms: 0, active: true },
+  { id: 10, name: 'Course', field: 'TOPIC', minimumInstitutions: 1, minimumPrograms: 1, active: true },
+  { id: 11, name: 'Subtopic', field: 'SUBTOPIC', minimumInstitutions: 0, minimumPrograms: 0, active: true },
+]
+
+it('applies type minimums to proposed tags and to a subtopic\'s topic', () => {
+  const calculus = { id: 1, name: 'Calculus', field: 'TOPIC' as const, type: 'Course', parentId: null }
+  const limits = { id: 2, name: 'Limits', field: 'SUBTOPIC' as const, type: 'Subtopic', parentId: 1 }
+
+  expect(findTagRuleProblems([limits], [], ruleTypes, [calculus, limits])).toEqual([
+    '#Calculus (Course) needs 1 institution tag: add 1 more.',
+    '#Calculus (Course) needs 1 program or position tag: add 1 more.',
+  ])
+  expect(findTagRuleProblems([], [{ name: 'Erasmus', field: 'PROGRAM', typeId: 5 }], ruleTypes, [])).toEqual([
+    '#Erasmus (Exchange) needs 2 institution tags: add 2 more.',
+  ])
+  // Proposed institutions count toward the minimum
+  expect(findTagRuleProblems([], [
+    { name: 'Erasmus', field: 'PROGRAM', typeId: 5 },
+    { name: 'Home', field: 'INSTITUTION', typeId: 1 },
+    { name: 'Host', field: 'INSTITUTION', typeId: 1 },
+  ], ruleTypes, [])).toEqual([])
+})
+
+it('builds the tag selection from picked tags, leaving empty lists out', () => {
+  expect(buildTagSelection([
+    { id: 1, name: 'TUM', field: 'INSTITUTION' },
+    { id: 3, name: 'NUS', field: 'INSTITUTION' },
+    { id: 2, name: 'Algebra', field: 'TOPIC' },
+  ], [])).toEqual({
+    homeInstitutionId: 1, partnerInstitutionId: 3, institutionIds: [1, 3],
+    programIds: undefined, topicIds: [2], subtopicIds: undefined, proposals: [],
+  })
+})
+
+it('lists what the rules still need and reports it to the form', async () => {
+  const onRuleProblemsChange = vi.fn()
+  render(<TagAutocomplete selectedTags={[{ id: 1, name: 'Calculus', field: 'TOPIC', type: 'Course' }]} onChange={vi.fn()}
+                          checkRules onRuleProblemsChange={onRuleProblemsChange} />)
+
+  expect(await screen.findByText('Fix before saving')).toBeInTheDocument()
+  expect(screen.getByText('#Calculus (Course) needs 1 institution tag: add 1 more.')).toBeInTheDocument()
+  expect(onRuleProblemsChange).toHaveBeenLastCalledWith([
+    '#Calculus (Course) needs 1 institution tag: add 1 more.',
+    '#Calculus (Course) needs 1 program or position tag: add 1 more.',
+  ])
+})
+
+it('does not check the rules in filters', async () => {
+  render(<TagAutocomplete selectedTags={[{ id: 1, name: 'Calculus', field: 'TOPIC', type: 'Course' }]} onChange={vi.fn()} />)
+  await screen.findByPlaceholderText('Type to search existing tags...')
+  expect(screen.queryByText('Fix before saving')).not.toBeInTheDocument()
 })

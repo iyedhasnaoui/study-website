@@ -52,9 +52,9 @@ class WriteRateLimitIntegrationTest {
                 .andExpect(status().isCreated());
     }
 
-    /** A valid post proposing its own new topic tag, so every request can succeed on its own merits. */
+    /** A valid post proposing its own new institution tag (no type minimums), so every request can succeed on its own merits. */
     private static String postBody() {
-        String tag = "{\"name\":\"Rate limit topic " + UUID.randomUUID() + "\",\"field\":\"TOPIC\"}";
+        String tag = "{\"name\":\"Rate limit institution " + UUID.randomUUID() + "\",\"field\":\"INSTITUTION\"}";
         return "{\"title\":\"Rate limited post\",\"content\":\"A body for the rate limit test.\","
                 + "\"tagSelection\":{\"proposals\":[" + tag + "]}}";
     }

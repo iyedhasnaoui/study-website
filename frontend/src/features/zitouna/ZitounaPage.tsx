@@ -1,6 +1,6 @@
 import {lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
 import {MembersContributeNote} from '../../components/MembersContributeNote'
-import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
+import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem, type TagSelection} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
 import {MaterialCard} from './components/MaterialCard'
@@ -543,28 +543,15 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
         if (tab === 'admin') void loadAdmin(0)
     }, [tab, isAdmin, adminFilters.query, adminFilters.tagIds, adminAreas])
 
-    const tagSelection = useMemo(() => {
-        const selected = tags.filter((tag) => selectedTags.includes(tag.id))
-        const ids = (field: TagField) => selected.filter((tag) => tag.field === field).map((tag) => tag.id)
-        const institutions = ids('INSTITUTION')
-        return {
-            homeInstitutionId: institutions[0] ?? null,
-            partnerInstitutionId: institutions[1] ?? null,
-            institutionIds: institutions,
-            programIds: ids('PROGRAM'),
-            topicIds: ids('TOPIC'),
-            subtopicIds: ids('SUBTOPIC'),
-            proposals: [],
-        }
-    }, [selectedTags, tags])
+    const selectedFilterTags = useMemo(() => tags.filter((tag) => selectedTags.includes(tag.id)), [selectedTags, tags])
+    const tagSelection = useMemo(() => buildTagSelection(selectedFilterTags, []), [selectedFilterTags])
 
     const startPost = () => {
         if (!session) {
             onRequireLogin()
             return
         }
-        const selected = tags.filter((tag) => selectedTags.includes(tag.id))
-        window.sessionStorage.setItem('iac.zitouna.post-prefill', JSON.stringify({tags: selected, tagSelection}))
+        window.sessionStorage.setItem('iac.zitouna.post-prefill', JSON.stringify({tags: selectedFilterTags, tagSelection}))
         onCreatePost()
     }
 
@@ -680,6 +667,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                 <MaterialsPanel
                     materials={materials}
                     selectedTags={tagSelection}
+                    filterTags={selectedFilterTags}
                     signedIn={Boolean(session)}
                     canContribute={canContribute}
                     isAdmin={isAdmin}
@@ -861,6 +849,7 @@ function getGradeError(value: string): string | null {
 function MaterialsPanel({
                             materials,
                             selectedTags,
+                            filterTags,
                             signedIn,
                             canContribute,
                             isAdmin,
@@ -869,7 +858,8 @@ function MaterialsPanel({
                             onDelete,
                         }: {
     materials: LearningMaterial[]
-    selectedTags: Record<string, unknown>
+    selectedTags: TagSelection
+    filterTags: TagItem[]
     signedIn: boolean
     canContribute: boolean
     isAdmin: boolean
@@ -883,6 +873,13 @@ function MaterialsPanel({
     const [file, setFile] = useState<File | null>(null)
     const [formTags, setFormTags] = useState<TagItem[]>([])
     const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
+    const [tagProblems, setTagProblems] = useState<string[]>([])
+    // A field the member leaves empty keeps the active filter's tags (see the merge in submit)
+    const fields: TagField[] = ['INSTITUTION', 'PROGRAM', 'TOPIC', 'SUBTOPIC']
+    const ruleTags = fields.flatMap((field) => {
+        const picked = formTags.filter((tag) => tag.field === field)
+        return picked.length > 0 ? picked : filterTags.filter((tag) => tag.field === field)
+    })
     const [form, setForm] = useState({
         title: '',
         description: '',
@@ -907,24 +904,16 @@ function MaterialsPanel({
         setError(null)
         const type = file.type === 'application/pdf' ? 'PDF' : file.type.startsWith('audio/') ? 'AUDIO' : 'VIDEO'
 
-        // Distribute autocomplete tags into the correct TagSelectionDto fields by their field type
-        const ids = (field: string) => formTags.filter((t) => t.field === field).map((t) => t.id)
-        const institutions = ids('INSTITUTION')
-
-        const builtTagSelection: Record<string, unknown> = {}
-        if (institutions.length > 0) {
-            builtTagSelection.homeInstitutionId = institutions[0]
-            builtTagSelection.partnerInstitutionId = institutions[1] ?? null
-            builtTagSelection.institutionIds = institutions
+        // Only the fields the member filled in replace the filter's (home/partner go with the institutions)
+        const {homeInstitutionId, partnerInstitutionId, ...lists} = buildTagSelection(formTags, tagProposals)
+        const builtTagSelection = {
+            ...(lists.institutionIds ? {homeInstitutionId, partnerInstitutionId} : {}),
+            ...Object.fromEntries(Object.entries(lists).filter(([, value]) => value !== undefined)),
         }
-        if (ids('PROGRAM').length > 0) builtTagSelection.programIds = ids('PROGRAM')
-        if (ids('TOPIC').length > 0) builtTagSelection.topicIds = ids('TOPIC')
-        if (ids('SUBTOPIC').length > 0) builtTagSelection.subtopicIds = ids('SUBTOPIC')
-        builtTagSelection.proposals = tagProposals
 
         // Merge with pre-filtered tagSelection from the Zitouna filter panel (user autocomplete takes precedence)
         const tagPayload = {
-            ...(selectedTags as Record<string, unknown>),
+            ...selectedTags,
             ...builtTagSelection,
         }
 
@@ -1000,13 +989,16 @@ function MaterialsPanel({
                                 proposals={tagProposals}
                                 onProposalsChange={setTagProposals}
                                 allowProposals
+                                checkRules
+                                ruleTags={ruleTags}
+                                onRuleProblemsChange={setTagProblems}
                                 placeholder="Add relevant tags..."
                             />
                         </div>
 
                         <label className="material-form__wide file-field">File<input required type="file" accept="application/pdf,audio/*,video/*" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label>
                         {error ? <p className="form-error material-form__wide">{error}</p> : null}
-                        <button className="button button--gold material-form__wide" disabled={submitting} type="submit">{submitting ? 'Submitting…' : 'Send for approval'}</button>
+                        <button className="button button--gold material-form__wide disabled:cursor-not-allowed disabled:opacity-50" disabled={submitting || tagProblems.length > 0 || (ruleTags.length === 0 && tagProposals.length === 0)} type="submit">{submitting ? 'Submitting…' : 'Send for approval'}</button>
                     </form>
                 ) : null}
 
@@ -1040,6 +1032,7 @@ function QueueEditForm({item, onSave, onCancel}: {
     })
     const [tags, setTags] = useState<TagItem[]>(Array.isArray(d.tagItems) ? (d.tagItems as TagItem[]) : [])
     const [proposals, setProposals] = useState<TagProposalItem[]>([])
+    const [tagProblems, setTagProblems] = useState<string[]>([])
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
 
@@ -1047,17 +1040,7 @@ function QueueEditForm({item, onSave, onCancel}: {
         event.preventDefault()
         setSaving(true)
         setError(null)
-        const ids = (field: TagField) => tags.filter((t) => t.field === field).map((t) => t.id)
-        const institutions = ids('INSTITUTION')
-        const tagSelection = {
-            homeInstitutionId: institutions[0] ?? null,
-            partnerInstitutionId: institutions[1] ?? null,
-            institutionIds: institutions,
-            programIds: ids('PROGRAM'),
-            topicIds: ids('TOPIC'),
-            subtopicIds: ids('SUBTOPIC'),
-            proposals,
-        }
+        const tagSelection = buildTagSelection(tags, proposals)
         const payload = item.area === 'FORUM'
             ? {title: form.title, content: form.text, tagSelection}
             : item.area === 'ROADMAP'
@@ -1089,11 +1072,12 @@ function QueueEditForm({item, onSave, onCancel}: {
             ) : null}
             <div className="material-form__wide">
                 <TagAutocomplete selectedTags={tags} onChange={setTags} proposals={proposals}
-                                 onProposalsChange={setProposals} allowProposals placeholder="Add relevant tags..." />
+                                 onProposalsChange={setProposals} allowProposals checkRules
+                                 onRuleProblemsChange={setTagProblems} placeholder="Add relevant tags..." />
             </div>
             {error ? <p className="form-error material-form__wide">{error}</p> : null}
             <div className="material-form__wide flex flex-wrap gap-1.5">
-                <button disabled={saving} type="submit">{saving ? 'Saving…' : 'Save changes'}</button>
+                <button className="disabled:cursor-not-allowed disabled:opacity-50" disabled={saving || tagProblems.length > 0 || (tags.length === 0 && proposals.length === 0)} type="submit">{saving ? 'Saving…' : 'Save changes'}</button>
                 <button type="button" onClick={onCancel}>Cancel</button>
             </div>
         </form>
@@ -1459,29 +1443,21 @@ function FaqForm({initialData, availableTags: _availableTags, onSubmit}: {
 
     // Convert initial tag IDs into TagItem objects
     const [selectedTags, setSelectedTags] = useState<TagItem[]>(
-        initialData?.tags?.map((t) => ({id: t.id, name: t.name, field: t.field, parentId: t.parentId, status: t.status})) || []
+        initialData?.tags?.map((t) => ({id: t.id, name: t.name, field: t.field, parentId: t.parentId, status: t.status, type: t.type})) || []
     );
     const [proposals, setProposals] = useState<TagProposalItem[]>([]);
-
-    const ids = (field: TagField) => selectedTags.filter((t) => t.field === field).map((t) => t.id);
-    const institutions = ids('INSTITUTION');
+    const [tagProblems, setTagProblems] = useState<string[]>([]);
+    const hasNoTags = selectedTags.length === 0 && proposals.length === 0;
 
     return (
         <form onSubmit={(e) => {
             e.preventDefault();
+            if (tagProblems.length > 0 || hasNoTags) return;
             onSubmit({
                 question,
                 answer,
                 published,
-                tags: {
-                    homeInstitutionId: institutions[0] ?? null,
-                    partnerInstitutionId: institutions[1] ?? null,
-                    institutionIds: institutions,
-                    programIds: ids('PROGRAM'),
-                    topicIds: ids('TOPIC'),
-                    subtopicIds: ids('SUBTOPIC'),
-                    proposals,
-                },
+                tags: {...buildTagSelection(selectedTags, proposals)},
             });
         }}>
             <label>Question
@@ -1499,6 +1475,8 @@ function FaqForm({initialData, availableTags: _availableTags, onSubmit}: {
                 proposals={proposals}
                 onProposalsChange={setProposals}
                 allowProposals
+                checkRules
+                onRuleProblemsChange={setTagProblems}
                 placeholder="Add relevant tags..."
             />
 
@@ -1507,7 +1485,7 @@ function FaqForm({initialData, availableTags: _availableTags, onSubmit}: {
                 immediately
             </label>
 
-            <button type="submit" style={{marginTop: '1rem'}}>{initialData ? 'Save Changes' : 'Create FAQ'}</button>
+            <button type="submit" className="disabled:cursor-not-allowed disabled:opacity-50" disabled={tagProblems.length > 0 || hasNoTags} style={{marginTop: '1rem'}}>{initialData ? 'Save Changes' : 'Create FAQ'}</button>
         </form>
     );
 }

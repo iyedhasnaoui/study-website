@@ -1,4 +1,4 @@
-import { useState, useEffect, useId, useRef } from 'react'
+import { useState, useEffect, useId, useMemo, useRef } from 'react'
 import { getTags, getTagTypes, TAGS_UPDATED_EVENT } from '../features/zitouna/api'
 import type { TagTypeDefinition } from '../features/zitouna/types'
 
@@ -10,6 +10,8 @@ export interface TagItem {
     field?: TagField
     parentId?: number | null
     status?: 'PROPOSED' | 'APPROVED' | 'REJECTED'
+    /** The tag type's name, as `TagResponse.type` carries it. */
+    type?: string
 }
 
 export interface TagProposalItem {
@@ -17,6 +19,88 @@ export interface TagProposalItem {
     field: TagField
     typeId?: number
     parentId?: number | null
+}
+
+/** The request's tag lists, with every picked tag sorted into its field. */
+export interface TagSelection {
+    homeInstitutionId: number | null
+    partnerInstitutionId: number | null
+    institutionIds?: number[]
+    programIds?: number[]
+    topicIds?: number[]
+    subtopicIds?: number[]
+    proposals: TagProposalItem[]
+}
+
+/** Builds the `tagSelection` every content form sends. Empty lists are left out. */
+export function buildTagSelection(selectedTags: TagItem[], proposals: TagProposalItem[]): TagSelection {
+    const ids = (field: TagField) => {
+        const list = selectedTags.filter((tag) => tag.field === field).map((tag) => tag.id)
+        return list.length > 0 ? list : undefined
+    }
+    const institutions = ids('INSTITUTION') ?? []
+    return {
+        homeInstitutionId: institutions[0] ?? null,
+        partnerInstitutionId: institutions[1] ?? null,
+        institutionIds: ids('INSTITUTION'),
+        programIds: ids('PROGRAM'),
+        topicIds: ids('TOPIC'),
+        subtopicIds: ids('SUBTOPIC'),
+        proposals,
+    }
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/**
+ * What the picked tags still need, by the same rules the server applies: every tag (proposed or not, and the
+ * topics a subtopic belongs to) needs as many institution and program tags as its type asks for.
+ * A tag whose type isn't known here is skipped; the server still checks it.
+ */
+export function findTagRuleProblems(
+    selectedTags: TagItem[],
+    proposals: TagProposalItem[],
+    tagTypes: TagTypeDefinition[],
+    knownTags: TagItem[],
+): string[] {
+    if (tagTypes.length === 0) return []
+    const byId = new Map(knownTags.map((tag) => [tag.id, tag]))
+    const checked: { name: string; type?: TagTypeDefinition }[] = []
+    const seen = new Set<number>()
+    const addWithParents = (tag: TagItem | undefined) => {
+        let current = tag
+        while (current && !seen.has(current.id)) {
+            seen.add(current.id)
+            if (current.status !== 'REJECTED') {
+                const typeName = current.type ?? byId.get(current.id)?.type
+                checked.push({ name: current.name, type: tagTypes.find((type) => type.name === typeName) })
+            }
+            current = current.parentId == null ? undefined : byId.get(current.parentId)
+        }
+    }
+    selectedTags.forEach(addWithParents)
+    proposals.forEach((proposal) => {
+        checked.push({ name: proposal.name, type: tagTypes.find((type) => type.id === proposal.typeId) })
+        if (proposal.parentId != null) addWithParents(byId.get(proposal.parentId))
+    })
+
+    const count = (field: TagField) => selectedTags.filter((tag) => tag.field === field).length
+        + proposals.filter((proposal) => proposal.field === field).length
+    const institutions = count('INSTITUTION')
+    const programs = count('PROGRAM')
+    const problems: string[] = []
+    for (const { name, type } of checked) {
+        if (!type) continue
+        const missingInstitutions = type.minimumInstitutions - institutions
+        const missingPrograms = type.minimumPrograms - programs
+        if (missingInstitutions > 0) {
+            problems.push(`#${name} (${type.name}) needs ${plural(type.minimumInstitutions, 'institution tag')}: add ${missingInstitutions} more.`)
+        }
+        if (missingPrograms > 0) {
+            problems.push(`#${name} (${type.name}) needs ${plural(type.minimumPrograms, 'program or position tag')}: add ${missingPrograms} more.`)
+        }
+    }
+    return problems
 }
 
 const typeGroups: { field: TagField; label: string }[] = [
@@ -36,6 +120,12 @@ interface TagAutocompleteProps {
     allowProposals?: boolean
     placeholder?: string
     label?: string
+    /** Show what the type rules still need, below the input. Content forms set it; filters don't. */
+    checkRules?: boolean
+    /** The tags the rules apply to, when they differ from `selectedTags` (e.g. prefilled filters). */
+    ruleTags?: TagItem[]
+    /** Called with the current rule problems, so the form can hold back its submit button. */
+    onRuleProblemsChange?: (problems: string[]) => void
 }
 
 export function TagAutocomplete({
@@ -48,6 +138,9 @@ export function TagAutocomplete({
                                     allowProposals = false,
                                     placeholder = 'Type to search existing tags...',
                                     label = 'Tags',
+                                    checkRules = false,
+                                    ruleTags,
+                                    onRuleProblemsChange,
                                 }: TagAutocompleteProps) {
     const [loadedTags, setLoadedTags] = useState<TagItem[]>([])
     const [hasLoadedTags, setHasLoadedTags] = useState(false)
@@ -92,8 +185,9 @@ export function TagAutocomplete({
     }, [])
 
     const canPropose = allowProposals && !!onProposalsChange
+    const needsTypes = canPropose || checkRules
     useEffect(() => {
-        if (!canPropose) return
+        if (!needsTypes) return
         let active = true
         getTagTypes()
             .then((types) => {
@@ -103,7 +197,7 @@ export function TagAutocomplete({
         return () => {
             active = false
         }
-    }, [canPropose])
+    }, [needsTypes])
 
     // A topic type is preselected until the member picks one
     const proposalType = tagTypes.find((type) => type.id === Number(proposalTypeId))
@@ -119,6 +213,19 @@ export function TagAutocomplete({
             tag.name.toLowerCase().includes(tagInput.toLowerCase()) &&
             !selectedTags.some((selected) => selected.id === tag.id)
     )
+    const ruleProblems = useMemo(
+        () => checkRules ? findTagRuleProblems(ruleTags ?? selectedTags, proposals, tagTypes, tags) : [],
+        [checkRules, ruleTags, selectedTags, proposals, tagTypes, tags],
+    )
+    // Report only when the list itself changes, not on every render or new callback identity
+    const reportProblems = useRef(onRuleProblemsChange)
+    useEffect(() => {
+        reportProblems.current = onRuleProblemsChange
+    }, [onRuleProblemsChange])
+    const ruleProblemsKey = ruleProblems.join('\n')
+    useEffect(() => {
+        reportProblems.current?.(ruleProblemsKey ? ruleProblemsKey.split('\n') : [])
+    }, [ruleProblemsKey])
     const topicParents = tags.filter((tag) => tag.field === 'TOPIC'
         || (tag.field === 'SUBTOPIC' && tags.some((parent) => parent.id === tag.parentId && parent.field === 'TOPIC')))
     const proposalAlreadyExists = tags.some((tag) => tag.name.trim().toLocaleLowerCase() === tagInput.trim().toLocaleLowerCase()
@@ -299,6 +406,17 @@ export function TagAutocomplete({
                         >Propose “{tagInput.trim()}”</button>
                     </div>
                     {proposalAlreadyExists ? <p className="text-xs text-rose-700 dark:text-rose-300">An approved tag with this name already exists.</p> : null}
+                </div>
+            ) : null}
+            {/* Same box as the roadmap editor's "Fix before saving" list */}
+            {ruleProblems.length > 0 ? (
+                <div role="status" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                    <p className="font-bold uppercase tracking-wide">Fix before saving</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4">
+                        {ruleProblems.map((problem) => (
+                            <li key={problem}>{problem}</li>
+                        ))}
+                    </ul>
                 </div>
             ) : null}
         </div>

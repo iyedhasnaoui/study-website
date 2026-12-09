@@ -1,9 +1,9 @@
 import { useState } from 'react'
 
-import { TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
+import { buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
 import { getApiErrorMessage } from '../../../lib/apiClient'
 import { createRoadmap } from '../api/roadmapApi'
-import { MAX_DESCRIPTION, toTagSelection } from '../limits'
+import { MAX_DESCRIPTION } from '../limits'
 import type { RoadmapCreateDto } from '../types'
 import { CharacterCount } from './CharacterCount'
 
@@ -16,6 +16,8 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
   const [description, setDescription] = useState('')
   const [selectedTags, setSelectedTags] = useState<TagItem[]>([])
   const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
+  const [tagProblems, setTagProblems] = useState<string[]>([])
+  const hasNoTags = selectedTags.length === 0 && tagProposals.length === 0
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,7 +31,7 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
     const payload: RoadmapCreateDto = {
       title: title.trim(),
       description: description.trim() || null,
-      tagSelection: toTagSelection(selectedTags, tagProposals),
+      tagSelection: buildTagSelection(selectedTags, tagProposals),
     }
 
     if (!payload.title) {
@@ -103,6 +105,8 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
               proposals={tagProposals}
               onProposalsChange={setTagProposals}
               allowProposals
+              checkRules
+              onRuleProblemsChange={setTagProblems}
               placeholder="Search tags (e.g. Computer Science)..."
           />
 
@@ -114,7 +118,7 @@ export function CreateRoadmapForm({ onCreated }: CreateRoadmapFormProps) {
 
           <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || tagProblems.length > 0 || hasNoTags}
               className="button button--gold disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? 'Creating…' : 'Create roadmap'}

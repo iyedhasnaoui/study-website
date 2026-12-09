@@ -10,8 +10,7 @@ import { AttachmentCount } from '../../../components/AttachmentCount'
 import { AttachmentGallery } from './AttachmentGallery'
 import { PostContent } from './PostContent'
 import { RejectedEditNote } from '../../../components/RejectedEditNote'
-import { TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
-import { toTagSelection } from '../../roadmap/limits'
+import { buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem } from '../../../components/TagAutocomplete'
 
 interface PostCardProps {
   post: ForumPostResponseDto
@@ -41,6 +40,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
   const [error, setError] = useState<string | null>(null)
   const [draftTags, setDraftTags] = useState<TagItem[]>(post.tagItems ?? [])
   const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
+  const [tagProblems, setTagProblems] = useState<string[]>([])
 
   const tagKey = (tags: TagItem[]) => tags.map((tag) => tag.id).sort((a, b) => a - b).join(',')
   const tagsChanged = tagProposals.length > 0 || tagKey(draftTags) !== tagKey(post.tagItems ?? [])
@@ -115,7 +115,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
         title: nextTitle,
         content: nextContent,
         // Sent only when changed, so an edit of the text keeps the tags exactly as they are.
-        ...(tagsChanged ? { tagSelection: toTagSelection(draftTags, tagProposals) } : {}),
+        ...(tagsChanged ? { tagSelection: buildTagSelection(draftTags, tagProposals) } : {}),
       })
 
       onUpdated?.(saved)
@@ -168,6 +168,8 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                 proposals={tagProposals}
                 onProposalsChange={setTagProposals}
                 allowProposals
+                checkRules
+                onRuleProblemsChange={setTagProblems}
                 placeholder="Search tags (e.g. Computer Science)..."
               />
 
@@ -188,7 +190,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={isSaving || !hasChanges}
+                  disabled={isSaving || !hasChanges || (tagsChanged && (tagProblems.length > 0 || (draftTags.length === 0 && tagProposals.length === 0)))}
                   className="button button--gold disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSaving ? 'Saving…' : 'Save changes'}

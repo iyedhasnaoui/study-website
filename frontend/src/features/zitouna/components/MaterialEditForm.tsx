@@ -1,8 +1,7 @@
 import {type FormEvent, useState} from 'react'
-import {TagAutocomplete, type TagItem, type TagProposalItem} from '../../../components/TagAutocomplete'
+import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem} from '../../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../../components/RoadmapAutocomplete'
 import {getApiErrorMessage} from '../../../lib/apiClient'
-import {toTagSelection} from '../../roadmap/limits'
 import {updateLearningMaterial} from '../api'
 import type {LearningMaterial} from '../types'
 
@@ -24,6 +23,7 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
     })
     const [tags, setTags] = useState<TagItem[]>(material.tags)
     const [proposals, setProposals] = useState<TagProposalItem[]>([])
+    const [tagProblems, setTagProblems] = useState<string[]>([])
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const isPublished = material.moderationStatus === 'APPROVED' || material.pendingRevision
@@ -38,7 +38,7 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
                 title: form.title.trim(),
                 gradeNote: form.gradeNote.trim(),
                 type: material.type,
-                tags: toTagSelection(tags, proposals),
+                tags: buildTagSelection(tags, proposals),
             }))
         } catch (reason) {
             setError(getApiErrorMessage(reason, 'Unable to save the changes.'))
@@ -56,7 +56,8 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
             <RoadmapAutocomplete value={form.roadmapFollowed} onChange={(roadmapFollowed) => setForm({...form, roadmapFollowed})} />
             <div className="material-form__wide">
                 <TagAutocomplete selectedTags={tags} onChange={setTags} proposals={proposals}
-                                 onProposalsChange={setProposals} allowProposals placeholder="Add relevant tags..." />
+                                 onProposalsChange={setProposals} allowProposals checkRules
+                                 onRuleProblemsChange={setTagProblems} placeholder="Add relevant tags..." />
             </div>
             {error ? <p role="alert" className="form-error material-form__wide">{error}</p> : null}
             <p className="roadmap-muted material-form__wide text-xs">
@@ -65,7 +66,7 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
                     : 'Saving sends the material back for approval.'}
             </p>
             <div className="material-form__wide flex flex-wrap items-center gap-4">
-                <button className="button button--gold" disabled={saving} type="submit">{saving ? 'Saving…' : 'Send for approval'}</button>
+                <button className="button button--gold disabled:cursor-not-allowed disabled:opacity-50" disabled={saving || tagProblems.length > 0 || (tags.length === 0 && proposals.length === 0)} type="submit">{saving ? 'Saving…' : 'Send for approval'}</button>
                 <button type="button" className="roadmap-link" onClick={onCancel}>Cancel</button>
             </div>
         </form>

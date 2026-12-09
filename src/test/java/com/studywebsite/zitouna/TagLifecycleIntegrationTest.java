@@ -117,13 +117,18 @@ class TagLifecycleIntegrationTest {
     void proposalsAreCreatedThroughForumMaterialsAndRoadmapSubmissions() throws Exception {
         User author = user("tag.proposals.author");
         RequestPostProcessor contributor = TestAuth.contributor(author.getId());
+        Long tum = tagId("tum");
+        Long singapore = tagId("university of singapore");
+        Long exchange = tagId("exchange program");
 
+        // A proposed topic (Course) needs an institution and a program, like an approved one
         mvc.perform(post("/api/forum/posts").with(contributor)
                         .contentType("application/json")
                         .content("""
                                 {"title":"Proposal forum post","content":"A post with a proposed tag.",
-                                 "tagSelection":{"proposals":[{"name":"Forum proposal","field":"TOPIC"}]}}
-                                """))
+                                 "tagSelection":{"institutionIds":[%d,%d],"programIds":[%d],
+                                   "proposals":[{"name":"Forum proposal","field":"TOPIC"}]}}
+                                """.formatted(tum, singapore, exchange)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tags").value(org.hamcrest.Matchers.hasItem("Forum proposal")));
 
@@ -131,8 +136,9 @@ class TagLifecycleIntegrationTest {
                         .contentType("application/json")
                         .content("""
                                 {"title":"Proposal roadmap",
-                                 "tagSelection":{"proposals":[{"name":"Roadmap proposal","field":"PROGRAM"}]}}
-                                """))
+                                 "tagSelection":{"institutionIds":[%d],
+                                   "proposals":[{"name":"Roadmap proposal","field":"PROGRAM"}]}}
+                                """.formatted(tum)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tags").value(org.hamcrest.Matchers.hasItem("Roadmap proposal")));
 
@@ -148,7 +154,7 @@ class TagLifecycleIntegrationTest {
 
         mvc.perform(get("/api/admin/tags/proposals").with(TestAuth.admin(user("tag.proposals.admin").getId())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder(
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.hasItems(
                         "Forum proposal", "Roadmap proposal", "Material proposal")));
         assertThat(tags.findByNormalizedNameAndParentIsNull("forum proposal").orElseThrow().getStatus())
                 .isEqualTo(TagStatus.PROPOSED);
@@ -196,15 +202,64 @@ class TagLifecycleIntegrationTest {
         var rejected = tags.saveAndFlush(com.studywebsite.model.ZitounaTag.builder().name("Selectable rejected")
                 .normalizedName("selectable rejected").type(topicType).status(TagStatus.REJECTED).build());
         String body = """
-                {"title":"Select by id","content":"Selecting an existing tag by id.","tagSelection":{"topicIds":[%d]}}
+                {"title":"Select by id","content":"Selecting an existing tag by id.",
+                 "tagSelection":{"institutionIds":[%d,%d],"programIds":[%d],"topicIds":[%d]}}
                 """;
+        Long tum = tagId("tum");
+        Long singapore = tagId("university of singapore");
+        Long exchange = tagId("exchange program");
 
         mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
-                        .contentType("application/json").content(body.formatted(proposed.getId())))
+                        .contentType("application/json").content(body.formatted(tum, singapore, exchange, proposed.getId())))
                 .andExpect(status().isCreated());
         mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
-                        .contentType("application/json").content(body.formatted(rejected.getId())))
+                        .contentType("application/json").content(body.formatted(tum, singapore, exchange, rejected.getId())))
                 .andExpect(status().isBadRequest());
+        // The proposed tag's type (Course) still needs its institution and program
+        mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
+                        .contentType("application/json")
+                        .content("""
+                                {"title":"Select by id","content":"Selecting an existing tag by id.","tagSelection":{"topicIds":[%d]}}
+                                """.formatted(proposed.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Selectable proposed (Course) requires at least 1 institution tag(s)"));
+    }
+
+    @Test
+    void proposedTagsFollowTheirTypeMinimums() throws Exception {
+        User author = user("tag.rules.author");
+        Long exchangeType = types.findByNameIgnoreCase("Exchange").orElseThrow().getId();
+        Long courseType = types.findByNameIgnoreCase("Course").orElseThrow().getId();
+        Long tum = tagId("tum");
+        Long exchange = tagId("exchange program");
+        String body = """
+                {"title":"Rules post","content":"A post checking the type minimums.","tagSelection":%s}
+                """;
+
+        // A proposed Exchange program needs two institutions
+        mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
+                        .contentType("application/json").content(body.formatted("""
+                                {"institutionIds":[%d],"proposals":[{"name":"Erasmus Lyon","field":"PROGRAM","typeId":%d}]}
+                                """.formatted(tum, exchangeType))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Erasmus Lyon (Exchange) requires at least 2 institution tag(s)"));
+        assertThat(tags.findByNormalizedNameAndParentIsNull("erasmus lyon")).isEmpty();
+
+        // An approved Exchange program is satisfied by two proposed institutions
+        mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
+                        .contentType("application/json").content(body.formatted("""
+                                {"programIds":[%d],"proposals":[{"name":"Proposed home","field":"INSTITUTION"},
+                                  {"name":"Proposed host","field":"INSTITUTION"}]}
+                                """.formatted(exchange))))
+                .andExpect(status().isCreated());
+
+        // A proposed Course needs a program as well as an institution
+        mvc.perform(post("/api/forum/posts").with(TestAuth.contributor(author.getId()))
+                        .contentType("application/json").content(body.formatted("""
+                                {"institutionIds":[%d],"proposals":[{"name":"Proposed course","field":"TOPIC","typeId":%d}]}
+                                """.formatted(tum, courseType))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Proposed course (Course) requires at least 1 program or position tag(s)"));
     }
 
     @Test
@@ -234,6 +289,10 @@ class TagLifecycleIntegrationTest {
                 .email(username + "@example.test")
                 .passwordHash("external")
                 .build());
+    }
+
+    private Long tagId(String normalizedName) {
+        return tags.findByNormalizedNameAndParentIsNull(normalizedName).orElseThrow().getId();
     }
 
     private TagTypeDefinition type(TagField field) {

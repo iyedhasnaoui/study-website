@@ -462,7 +462,7 @@ class RoadmapGraphIntegrationTest {
                         .with(token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"description":"new text","tagSelection":{"proposals":[{"name":"Fresh topic","field":"TOPIC"}]}}
+                                {"description":"new text","tagSelection":{"proposals":[{"name":"Fresh institution","field":"INSTITUTION"}]}}
                                 """))
                 .andExpect(status().isOk());
 
@@ -470,7 +470,7 @@ class RoadmapGraphIntegrationTest {
         assertThat(graph.get("description").asText()).isEqualTo("new text");
         assertThat(graph.get("moderationStatus").asText()).isEqualTo("PENDING");
         assertThat(graph.get("tagItems")).hasSize(1);
-        assertThat(graph.get("tagItems").get(0).get("name").asText()).isEqualTo("Fresh topic");
+        assertThat(graph.get("tagItems").get(0).get("name").asText()).isEqualTo("Fresh institution");
         // The approved details stay public until the edit is approved.
         String published = mockMvc.perform(get("/api/roadmaps/{id}/graph", roadmapId))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

@@ -8,7 +8,8 @@ import type { TagItem } from '../components/TagAutocomplete'
 
 vi.mock('../features/roadmap/api/roadmapApi', () => ({ createRoadmap: vi.fn() }))
 vi.mock('../lib/apiClient', () => ({ getApiErrorMessage: () => 'Unable to create roadmap.' }))
-vi.mock('../components/TagAutocomplete', () => ({
+vi.mock('../components/TagAutocomplete', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../components/TagAutocomplete')>(),
   TagAutocomplete: ({ onChange, onProposalsChange }: {
     onChange: (tags: TagItem[]) => void
     onProposalsChange?: (proposals: { name: string; field: 'TOPIC' }[]) => void

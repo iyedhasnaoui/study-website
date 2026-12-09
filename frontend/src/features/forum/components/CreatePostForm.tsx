@@ -1,5 +1,5 @@
 import {useState, type ChangeEvent, type FormEvent} from 'react'
-import {TagAutocomplete, type TagField, type TagItem, type TagProposalItem} from '../../../components/TagAutocomplete'
+import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem} from '../../../components/TagAutocomplete'
 
 import {
     FORUM_POST_CONTENT_MAX_LENGTH,
@@ -19,7 +19,7 @@ interface CreatePostFormProps {
 }
 
 interface ZitounaPostPrefill {
-    tags?: Array<{ id: number; name: string }>
+    tags?: TagItem[]
     tagSelection?: TagSelectionDto
 }
 
@@ -39,6 +39,7 @@ const createInitialFormState = () => {
         title: '',
         content: '',
         tagsText: prefill?.tags?.map((tag) => tag.name).join(', ') ?? '',
+        prefillTags: prefill?.tags ?? [],
         tagSelection: prefill?.tagSelection,
     }
 }
@@ -85,7 +86,11 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
 
     const [selectedTags, setSelectedTags] = useState<TagItem[]>([])
     const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
-
+    const [tagProblems, setTagProblems] = useState<string[]>([])
+    // Without a pick of their own, the post keeps the prefilled Zitouna filters, so those are what the rules check
+    const ruleTags = selectedTags.length > 0 ? selectedTags : formState.prefillTags
+    // The server needs at least one tag
+    const hasNoTags = ruleTags.length === 0 && tagProposals.length === 0
 
     const handleChange = (field: TextField) => (
         event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -102,7 +107,7 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
         const nextErrors = validateForm(formState, files)
         setFieldErrors(nextErrors)
 
-        if (Object.keys(nextErrors).length > 0) {
+        if (Object.keys(nextErrors).length > 0 || tagProblems.length > 0 || hasNoTags) {
             return
         }
 
@@ -114,19 +119,7 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
 
             const tags = tagNames.length > 0 ? tagNames : parseTags(formState.tagsText)
 
-            // Distribute selected tags into the correct TagSelectionDto fields by their field type
-            const ids = (field: TagField) => selectedTags.filter((t) => t.field === field).map((t) => t.id)
-            const institutions = ids('INSTITUTION')
-
-            const builtTagSelection: TagSelectionDto = {
-                homeInstitutionId: institutions[0] ?? null,
-                partnerInstitutionId: institutions[1] ?? null,
-                institutionIds: institutions.length > 0 ? institutions : undefined,
-                programIds: ids('PROGRAM').length > 0 ? ids('PROGRAM') : undefined,
-                topicIds: ids('TOPIC').length > 0 ? ids('TOPIC') : undefined,
-                subtopicIds: ids('SUBTOPIC').length > 0 ? ids('SUBTOPIC') : undefined,
-                proposals: tagProposals,
-            }
+            const builtTagSelection: TagSelectionDto = buildTagSelection(selectedTags, tagProposals)
             /// The separation exists between two tag objects ( builtTagSelection and formState.tagSelection ) is
             // to support pre-filled session data (Zitouna filters) without losing initial values when the user selects or modifies tags manually.
             // Merge with any pre-filled tagSelection from Zitouna (user selection takes precedence)
@@ -222,6 +215,9 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
                     proposals={tagProposals}
                     onProposalsChange={setTagProposals}
                     allowProposals
+                    checkRules
+                    ruleTags={ruleTags}
+                    onRuleProblemsChange={setTagProblems}
                 />
 
                 {submitError ? (
@@ -234,7 +230,7 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
                     <button
                         type="submit"
                         className="button button--gold disabled:cursor-not-allowed disabled:opacity-50"
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || tagProblems.length > 0 || hasNoTags}
                     >
                         {isSubmitting ? 'Posting…' : 'Post'}
                     </button>

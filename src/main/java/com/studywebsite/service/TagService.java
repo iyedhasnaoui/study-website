@@ -251,12 +251,6 @@ public class TagService {
         if (tags.isEmpty()) {
             throw new IllegalArgumentException("At least one tag is required");
         }
-        boolean needsTwoNamedInstitutions = tags.stream()
-                .filter(tag -> tag.getStatus() == TagStatus.APPROVED)
-                .anyMatch(tag -> orZero(tag.getType().getMinimumInstitutions()) >= 2);
-        if (needsTwoNamedInstitutions && (home == null || partner == null)) {
-            throw new IllegalArgumentException("Exchange and double-degree content needs distinct home and partner institutions");
-        }
         return new AppliedTags(tags, home, partner);
     }
 
@@ -324,15 +318,15 @@ public class TagService {
         long programs = inherited.stream().filter(tag -> tag.getType().getField() == TagField.PROGRAM).count();
 
         for (ZitounaTag tag : inherited) {
-            // Proposed tags count toward the totals above, but only approved tags carry enforceable type minimums
-            if (tag.getStatus() != TagStatus.APPROVED) continue;
+            // Approved and proposed tags both carry their type's minimums; rejected tags no longer do
+            if (tag.getStatus() == TagStatus.REJECTED) continue;
             TagTypeDefinition type = tag.getType();
             if (institutions < orZero(type.getMinimumInstitutions())) {
-                throw new IllegalArgumentException(tag.getName() + " requires at least "
+                throw new IllegalArgumentException(tag.getName() + " (" + type.getName() + ") requires at least "
                         + type.getMinimumInstitutions() + " institution tag(s)");
             }
             if (programs < orZero(type.getMinimumPrograms())) {
-                throw new IllegalArgumentException(tag.getName() + " requires at least "
+                throw new IllegalArgumentException(tag.getName() + " (" + type.getName() + ") requires at least "
                         + type.getMinimumPrograms() + " program or position tag(s)");
             }
         }

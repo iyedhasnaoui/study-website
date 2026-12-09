@@ -8,7 +8,8 @@ vi.mock('../lib/apiClient', () => ({ getApiErrorMessage: () => 'Unable to create
 vi.mock('../features/forum/components/MediaComposer', () => ({
   MediaComposer: () => null,
 }))
-vi.mock('../components/TagAutocomplete', () => ({
+vi.mock('../components/TagAutocomplete', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../components/TagAutocomplete')>(),
   TagAutocomplete: ({ onChange, onProposalsChange }: {
     onChange: (tags: TagItem[]) => void
     onProposalsChange?: (proposals: { name: string; field: 'TOPIC' }[]) => void
