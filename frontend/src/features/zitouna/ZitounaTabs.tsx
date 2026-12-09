@@ -19,13 +19,15 @@ interface ZitounaTabsProps {
     onSelect: (tab: ZitounaTab) => void
     /** The quieter variant shown above detail pages. */
     muted?: boolean
+    /** Stays below the navbar while the feed scrolls. */
+    sticky?: boolean
 }
 
-export function ZitounaTabs({active, isAdmin, onSelect, muted = false}: ZitounaTabsProps) {
+export function ZitounaTabs({active, isAdmin, onSelect, muted = false, sticky = false}: ZitounaTabsProps) {
     const tabs: ZitounaTab[] = isAdmin ? [...PUBLIC_TABS, 'admin'] : PUBLIC_TABS
 
     return (
-        <nav className={`zitouna-tabs section-shell${muted ? ' zitouna-tabs--muted' : ''}`} aria-label="Zitouna sections">
+        <nav className={`zitouna-tabs section-shell${muted ? ' zitouna-tabs--muted' : ''}${sticky ? ' zitouna-tabs--sticky' : ''}`} aria-label="Zitouna sections">
             {tabs.map((tab) => (
                 <button key={tab} className={active === tab ? 'is-active' : ''} type="button" onClick={() => onSelect(tab)}>
                     {TAB_LABELS[tab]}

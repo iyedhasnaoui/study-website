@@ -272,3 +272,37 @@
 /* Size containment: the pages scroll inside the stage instead of stretching it. */
 .viewer-page .doc-viewer__stage { height: auto; flex: 1 1 0; contain: size; }
 @media (max-width: 900px) { .viewer-page .doc-viewer__body--side { grid-template-rows: 1fr auto; } }
+
+/* Discover hero: stays mounted on the feeds and collapses on the other tabs. */
+.zitouna-hero-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms ease, opacity 240ms ease, visibility 240ms; }
+/* Clipped only while collapsed or expanding, so the hero's shadow shows once it is open. */
+.zitouna-hero-collapse > div { min-height: 0; animation: zitouna-clip 240ms; }
+.zitouna-hero-collapse .zitouna-hero { margin-bottom: 16px; }
+.zitouna-hero-collapse.is-collapsed { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.zitouna-hero-collapse.is-collapsed > div { overflow: hidden; animation: none; }
+.zitouna-hero-collapse + .zitouna-tabs { margin-top: 0; }
+@keyframes zitouna-clip { from, to { overflow: hidden; } }
+
+/* The feed's tab bar stays just below the compact navbar. */
+.zitouna-tabs--sticky { position: sticky; top: calc(var(--nav-offset) + var(--nav-height) + var(--tabs-gap)); z-index: 90; background: var(--paper); }
+.dark .zitouna-tabs--sticky { background: var(--navy-950); }
+
+/* Search card: full on Discover, one low row on the other tabs. */
+.zitouna-global-filters { transition: padding 240ms ease; }
+.zitouna-global-filters__collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms ease, opacity 240ms ease, visibility 240ms; }
+.zitouna-global-filters__collapse > div { min-height: 0; overflow: hidden; }
+.zitouna-search { transition: min-height 240ms ease, padding 240ms ease, border-color 240ms ease, box-shadow 240ms ease; }
+.zitouna-global-filters.zitouna-global-filters--compact { padding: 4px; }
+.zitouna-global-filters--compact .zitouna-global-filters__collapse { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.zitouna-global-filters.zitouna-global-filters--compact .zitouna-search { min-height: 44px; padding: 0 4px; gap: 4px; border-color: transparent; box-shadow: none; }
+.zitouna-global-filters--compact .zitouna-tag-filters { margin: 12px; }
+.zitouna-search .zitouna-search__icon { position: relative; width: 36px; height: 36px; min-height: 36px; padding: 0; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: transparent; color: var(--gold-600); }
+.zitouna-search .zitouna-search__icon:hover { background: rgba(195,149,56,.12); }
+.zitouna-search__glyph span { display: inline-block; font-size: 1.7rem; line-height: 1; transform: rotate(-20deg); }
+.zitouna-search__count { position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--navy-900); color: white; font-size: .6rem; font-weight: 800; line-height: 1; }
+.zitouna-search .zitouna-search__clear { min-height: 36px; padding: 0 8px; flex: 0 0 auto; background: transparent; color: var(--gold-600); font-size: .72rem; }
+.zitouna-search .zitouna-search__clear:hover { text-decoration: underline; }
+.dark .zitouna-search .zitouna-search__icon,
+.dark .zitouna-search .zitouna-search__clear { background: transparent; color: var(--gold-400); }
+.dark .zitouna-search .zitouna-search__icon:hover { background: rgba(221,181,91,.1); }
+.dark .zitouna-search__count { background: var(--gold-500); color: var(--navy-950); }

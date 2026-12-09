@@ -83,7 +83,7 @@ it('shares search and field-specific tag filters across Zitouna content tabs', a
         <ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>,
     )
 
-    expect(container.querySelector('.zitouna-global-filters')?.compareDocumentPosition(container.querySelector('.zitouna-tabs')!))
+    expect(container.querySelector('.zitouna-tabs')?.compareDocumentPosition(container.querySelector('.zitouna-global-filters')!))
         .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
     fireEvent.click(screen.getByRole('button', {name: 'Filter'}))
@@ -450,16 +450,30 @@ it('opens a learning material from Discover in the viewer instead of the file', 
     get.mockRestore()
 })
 
-it('shows the hero on Discover only, and neither it nor the search card over a material', async () => {
+it('collapses the hero outside Discover, compacts the search card there, and shows neither over a material', async () => {
     const {container} = render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
-    expect(container.querySelector('.zitouna-hero')).toBeInTheDocument()
+    const hero = () => container.querySelector('.zitouna-hero-collapse')
+    expect(hero()).not.toHaveClass('is-collapsed')
+    expect(hero()).not.toHaveAttribute('inert')
+    expect(screen.getByRole('heading', {name: 'Find the right resource'})).toBeInTheDocument()
+    expect(container.querySelector('.zitouna-tabs')).toHaveClass('zitouna-tabs--sticky')
 
     act(() => {
         window.history.replaceState(null, '', '/#zitouna/forum')
         window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
-    expect(container.querySelector('.zitouna-hero')).not.toBeInTheDocument()
-    expect(container.querySelector('.zitouna-global-filters')).toBeInTheDocument()
+    expect(hero()).toHaveClass('is-collapsed')
+    expect(hero()).toHaveAttribute('inert')
+    expect(container.querySelector('.zitouna-global-filters')).toHaveClass('zitouna-global-filters--compact')
+    expect(screen.getByRole('button', {name: 'Search'})).toHaveAttribute('type', 'submit')
+    expect(screen.getByRole('button', {name: 'Filter'})).toHaveAttribute('aria-controls', 'zitouna-tag-filters')
+
+    act(() => {
+        window.history.replaceState(null, '', '/#zitouna')
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(hero()).not.toHaveClass('is-collapsed')
+    expect(container.querySelector('.zitouna-global-filters')).not.toHaveClass('zitouna-global-filters--compact')
 
     apiMocks.getLearningMaterial.mockReturnValue(new Promise(() => {}))
     act(() => {
@@ -468,5 +482,6 @@ it('shows the hero on Discover only, and neither it nor the search card over a m
     })
     expect(container.querySelector('.zitouna-global-filters')).not.toBeInTheDocument()
     expect(container.querySelector('.zitouna-hero')).not.toBeInTheDocument()
+    expect(container.querySelector('.zitouna-tabs')).not.toHaveClass('zitouna-tabs--sticky')
 })
 

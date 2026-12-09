@@ -1,6 +1,6 @@
 .iac-app {
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: clip;
   color: var(--ink);
 }
 

@@ -548,25 +548,29 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost}: ZitounaP
 
     return (
         <main className={`zitouna-page${isViewingMaterial ? ' zitouna-page--viewer' : ''}`}>
-            {tab === 'discover' && viewerId === null ? (
-                <section className="zitouna-hero section-shell">
+            {viewerId === null ? (
+                <div className={`zitouna-hero-collapse${tab === 'discover' ? '' : ' is-collapsed'}`} inert={tab !== 'discover'}>
                     <div>
-                        <p className="eyebrow">IAC set of tools</p>
-                        <h1>Zitouna</h1>
-                        <p>One searchable circle for roadmaps, discussions, learning materials, and answers — organised by
-                            tags, never buried in folders.</p>
+                        <section className="zitouna-hero section-shell">
+                            <div>
+                                <p className="eyebrow">IAC set of tools</p>
+                                <h1>Zitouna</h1>
+                                <p>One searchable circle for roadmaps, discussions, learning materials, and answers — organised by
+                                    tags, never buried in folders.</p>
+                            </div>
+                            <div className="zitouna-hero__mark"><img src="/assets/iac-logo.jpeg" alt="IAC palm tree"/></div>
+                        </section>
                     </div>
-                    <div className="zitouna-hero__mark"><img src="/assets/iac-logo.jpeg" alt="IAC palm tree"/></div>
-                </section>
+                </div>
             ) : null}
 
+            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial} sticky={!isViewingMaterial}/>
+
             {tab !== 'admin' && viewerId === null ? (
-                <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell"
+                <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell" compact={tab !== 'discover'}
                                   eyebrow="Explore Zitouna" heading="Find the right resource"
                                   label="Search and filter Zitouna content"/>
             ) : null}
-
-            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial}/>
 
             {notice ? (
                 <div className="zitouna-notice section-shell flex items-center justify-between" role="status">
