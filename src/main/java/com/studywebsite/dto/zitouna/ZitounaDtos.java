@@ -83,6 +83,19 @@ public final class ZitounaDtos {
     ) {
     }
 
+    public record TagUpdateRequest(
+            @NotBlank @Size(max = 120) String name,
+            @NotNull Long typeId
+    ) {
+    }
+
+    /** {@code affected}: published contributions that stop following the tag rules (they become "needs fixing"). */
+    public record TagEditImpactResponse(int affected) {
+    }
+
+    public record TagUpdateResponse(TagResponse tag, int needsFixing) {
+    }
+
     public record TagMergeRequest(
             @NotNull @Size(min = 2) List<Long> ids,
             @NotBlank @Size(max = 120) String name,

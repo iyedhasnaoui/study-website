@@ -242,6 +242,17 @@ export async function getTagProposals(): Promise<ZitounaTag[]> {
     return response.data
 }
 
+/** Published contributions this edit would send to "needs fixing"; rejects with the server's reason when not allowed. */
+export async function getTagEditImpact(id: number, name: string, typeId: number): Promise<number> {
+    const response = await apiClient.get<{affected: number}>(`/api/admin/tags/${id}/edit-impact`, {params: {name, typeId}})
+    return response.data.affected
+}
+
+export async function updateTag(id: number, name: string, typeId: number): Promise<{tag: ZitounaTag, needsFixing: number}> {
+    const response = await apiClient.put<{tag: ZitounaTag, needsFixing: number}>(`/api/admin/tags/${id}`, {name, typeId})
+    return response.data
+}
+
 export async function mergeTags(ids: number[], name: string, typeId: number, field: string): Promise<void> {
     await apiClient.post('/api/admin/tags/merge', {ids, name, typeId, field})
 }

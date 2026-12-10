@@ -15,6 +15,9 @@
 .zitouna-tabs { margin-top: 16px; padding: 4px; display: flex; gap: 4px; overflow-x: auto; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,253,248,.9); box-shadow: 0 14px 40px rgba(6,25,54,.06); }
 .zitouna-tabs button { min-height: 32px; padding: 0 16px; flex: 0 0 auto; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .78rem; font-weight: 800; }
 .zitouna-tabs button.is-active { background: var(--navy-900); color: white; }
+/* Shrinks smoothly into the muted variant when the admin tag manager opens (and back). */
+.zitouna-tabs { transition: padding 240ms ease, background-color 240ms ease, box-shadow 240ms ease; }
+.zitouna-tabs button { transition: min-height 240ms ease, padding 240ms ease, font-size 240ms ease, background-color 240ms ease, color 240ms ease; }
 /* Above detail pages, where there is no .zitouna-page to supply the top spacing. */
 .zitouna-tabs--muted { margin-top: var(--tabs-gap); padding: 2px; background: transparent; box-shadow: none; }
 .zitouna-tabs--muted button { min-height: 28px; padding: 0 12px; font-size: .72rem; }
@@ -313,3 +316,39 @@
 .dark .zitouna-search .zitouna-search__clear { background: transparent; color: var(--gold-400); }
 .dark .zitouna-search .zitouna-search__icon:hover { background: rgba(221,181,91,.1); }
 .dark .zitouna-search__count { background: var(--gold-500); color: var(--navy-950); }
+
+/* Admin tag manager (#zitouna/admin/tags) */
+.admin-manage-tags { margin-top: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--navy-900); font-size: .72rem; font-weight: 800; }
+.admin-manage-tags:hover { border-color: var(--gold-500); }
+.tag-manager__filters { padding: 16px; display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); gap: 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper); }
+.tag-manager__count { margin: 16px 0 8px; color: var(--muted); font-size: .72rem; font-weight: 800; }
+.tag-manager__row > .tag-manager__fields { margin-top: 8px; display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto; align-items: end; gap: 12px; }
+.tag-manager label { min-width: 0; display: grid; gap: 4px; color: var(--navy-900); font-size: .7rem; font-weight: 800; }
+.tag-manager input,.tag-manager select { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--navy-900); font: inherit; font-weight: 400; }
+.tag-manager select:disabled,.tag-manager input:disabled { opacity: .6; }
+.review-card.tag-manager__row button { min-height: 40px; padding: 8px 16px; }
+.review-card.tag-manager__row button[type="submit"]:not(.danger) { border-color: var(--navy-900); background: var(--navy-900); color: white; }
+.review-card.tag-manager__row button:disabled { opacity: .45; cursor: default; }
+.tag-manager__row .form-error,.tag-manager__row p[role="status"] { margin-top: 12px; }
+/* .review-card p would otherwise mute the error text */
+.review-card.tag-manager__row .form-error { color: #9c2b21; }
+.dark .review-card.tag-manager__row .form-error { color: #fca5a5; }
+.tag-manager__row > .tag-manager__confirm { display: block; }
+.tag-manager__confirm > div { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-manage-tags:focus-visible,.tag-manager input:focus-visible,.tag-manager select:focus-visible,.tag-manager__row button:focus-visible { outline: 2px solid var(--gold-500); outline-offset: 2px; }
+.dark .admin-manage-tags { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.6); color: #e2e8f0; }
+.dark .admin-manage-tags:hover { border-color: var(--gold-500); }
+.dark .tag-manager__filters { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
+.dark .tag-manager label { color: #f7f1e2; }
+.dark .tag-manager input,.dark .tag-manager select { border-color: rgba(255,255,255,.12); background: #06152f; color: white; }
+.dark .tag-manager__count { color: #aebbd0; }
+.dark .review-card.tag-manager__row button[type="submit"]:not(.danger) { border-color: var(--gold-500); background: var(--gold-500); color: var(--navy-950); }
+@media (max-width: 768px) {
+  .tag-manager__filters { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .tag-manager__filters > label:first-child { grid-column: 1 / -1; }
+  .tag-manager__row > .tag-manager__fields { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .tag-manager__row > .tag-manager__fields > label:first-child,.tag-manager__row > .tag-manager__fields > button { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .tag-manager__filters,.tag-manager__row > .tag-manager__fields { grid-template-columns: minmax(0,1fr); }
+}

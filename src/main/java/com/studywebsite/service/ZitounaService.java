@@ -428,6 +428,86 @@ public class ZitounaService {
         return tagService.toResponse(target);
     }
 
+    /** How many published contributions would stop following the tag rules (and need fixing) after this edit. */
+    @Transactional(readOnly = true)
+    public ZitounaDtos.TagEditImpactResponse tagEditImpact(Long id, String name, Long typeId) {
+        TagService.TagEdit edit = tagService.checkTagEdit(id, name, typeId);
+        int affected = 0;
+        for (ForumPost post : forumPostRepository.findAll()) {
+            if (breaksAfter(post.getModerationStatus(), post.getTags(), edit)) affected++;
+        }
+        for (Roadmap roadmap : roadmapRepository.findAll()) {
+            if (breaksAfter(roadmap.getModerationStatus(), roadmap.getTags(), edit)) affected++;
+        }
+        for (Resource material : resourceRepository.findAll()) {
+            if (breaksAfter(material.getModerationStatus(), material.getTags(), edit)) affected++;
+        }
+        return new ZitounaDtos.TagEditImpactResponse(affected);
+    }
+
+    private boolean breaksAfter(ModerationStatus status, Set<ZitounaTag> tags, TagService.TagEdit edit) {
+        if (!isPublished(status) || tags == null || tags.stream().noneMatch(tag -> tag.getId().equals(edit.tag().getId()))) {
+            return false;
+        }
+        return tagService.followsCurrentRules(tags) && !tagService.followsRulesAfter(tags, edit);
+    }
+
+    /**
+     * Renames a tag and/or changes its type (the field follows the type). An institution that moves to another
+     * field leaves every saved institution order; published content that breaks the rules then needs fixing.
+     */
+    @Transactional
+    public ZitounaDtos.TagUpdateResponse updateTag(Long id, ZitounaDtos.TagUpdateRequest request) {
+        TagService.TagEdit edit = tagService.checkTagEdit(id, request.name(), request.typeId());
+        boolean leavesInstitutions = edit.leavesField(TagField.INSTITUTION);
+        ZitounaTag tag = tagService.applyTagEdit(edit);
+        if (leavesInstitutions) removeFromInstitutionOrders(tag.getId());
+        int needsFixing = markContentThatBreaksCurrentTagRules();
+        return new ZitounaDtos.TagUpdateResponse(tagService.toResponse(tag), needsFixing);
+    }
+
+    /** Takes a tag out of every institution order (published and pending); the institutions after it move up. */
+    private void removeFromInstitutionOrders(Long tagId) {
+        for (ForumPost post : forumPostRepository.findAll()) {
+            // Non-short-circuit: both orders lose the tag
+            boolean changed = removeFromOrder(post.getInstitutionOrder(), tagId) | removeFromOrder(post.getPendingInstitutionOrder(), tagId)
+                    | isTag(post.getHomeInstitution(), tagId) | isTag(post.getPartnerInstitution(), tagId)
+                    | isTag(post.getPendingHomeInstitution(), tagId) | isTag(post.getPendingPartnerInstitution(), tagId);
+            if (!changed) continue;
+            // Home and partner are the first two of the order (posts saved before the order existed only have these two)
+            List<ZitounaTag> published = firstTwo(post.getInstitutionOrder(), tagId, post.getHomeInstitution(), post.getPartnerInstitution());
+            post.setHomeInstitution(published.isEmpty() ? null : published.get(0));
+            post.setPartnerInstitution(published.size() < 2 ? null : published.get(1));
+            List<ZitounaTag> pending = firstTwo(post.getPendingInstitutionOrder(), tagId, post.getPendingHomeInstitution(), post.getPendingPartnerInstitution());
+            post.setPendingHomeInstitution(pending.isEmpty() ? null : pending.get(0));
+            post.setPendingPartnerInstitution(pending.size() < 2 ? null : pending.get(1));
+            forumPostRepository.save(post);
+        }
+        for (Roadmap roadmap : roadmapRepository.findAll()) {
+            boolean published = removeFromOrder(roadmap.getInstitutionOrder(), tagId);
+            boolean pending = removeFromOrder(roadmap.getPendingInstitutionOrder(), tagId);
+            if (published || pending) roadmapRepository.save(roadmap);
+        }
+        for (Resource material : resourceRepository.findAll()) {
+            boolean published = removeFromOrder(material.getInstitutionOrder(), tagId);
+            boolean pending = removeFromOrder(material.getPendingInstitutionOrder(), tagId);
+            if (published || pending) resourceRepository.save(material);
+        }
+    }
+
+    private static boolean removeFromOrder(List<ZitounaTag> order, Long tagId) {
+        return order != null && order.removeIf(tag -> isTag(tag, tagId));
+    }
+
+    private static boolean isTag(ZitounaTag tag, Long tagId) {
+        return tag != null && tagId.equals(tag.getId());
+    }
+
+    private static List<ZitounaTag> firstTwo(List<ZitounaTag> order, Long tagId, ZitounaTag home, ZitounaTag partner) {
+        List<ZitounaTag> source = order != null && !order.isEmpty() ? order : Arrays.asList(home, partner);
+        return source.stream().filter(tag -> tag != null && !isTag(tag, tagId)).limit(2).toList();
+    }
+
     /** Swaps {@code fromIds} for {@code to} (or just removes them when null); a content item never gets a tag twice. */
     private void replaceTag(Set<Long> fromIds, ZitounaTag to, boolean queuedOnly) {
         for (ForumPost post : forumPostRepository.findAll()) {

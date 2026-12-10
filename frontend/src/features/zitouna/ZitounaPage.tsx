@@ -32,6 +32,8 @@ import {
     moderate,
     editQueuedItem,
     mergeTags,
+    getTagEditImpact,
+    updateTag,
     notifyTagsUpdated,
     submitLearningMaterial,
     TAGS_UPDATED_EVENT,
@@ -49,6 +51,8 @@ import type {
     ZitounaTag,
 } from './types'
 import {ZitounaTabs, TAB_LABELS, type ZitounaTab} from './ZitounaTabs'
+import {TagManager} from './components/TagManager'
+import {BackLink} from '../../components/BackLink'
 import {forgetDiscoverOrigins, getZitounaOrigin, rememberDiscoverOrigin} from '../../lib/zitounaOrigin'
 import {getForumHash} from '../forum/forumRoutes'
 import './zitouna.css'
@@ -56,6 +60,8 @@ import './zitouna.css'
 const validTabs: ZitounaTab[] = ['discover', 'materials', 'faq', 'admin', 'roadmaps', 'forum']
 
 const MaterialViewer = lazy(() => import('./components/MaterialViewer'))
+
+const TAG_MANAGER_HASH = '#zitouna/admin/tags'
 
 const getMaterialIdFromHash = (hash: string): number | null => {
     const match = /^#zitouna\/materials\/(\d+)$/.exec(hash)
@@ -65,6 +71,7 @@ const getMaterialIdFromHash = (hash: string): number | null => {
 function getZitounaTabFromHash(hash: string): ZitounaTab | undefined {
     if (hash === '#zitouna') return 'discover'
     if (!hash.startsWith('#zitouna/')) return undefined
+    if (hash === TAG_MANAGER_HASH) return 'admin'
     const sub = getMaterialIdFromHash(hash) !== null ? 'materials' : hash.slice('#zitouna/'.length)
     return validTabs.includes(sub as ZitounaTab) ? (sub as ZitounaTab) : undefined
 }
@@ -312,6 +319,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
     const [viewerId, setViewerId] = useState<number | null>(() => getMaterialIdFromHash(window.location.hash))
+    const [managingTags, setManagingTags] = useState(() => window.location.hash === TAG_MANAGER_HASH)
     const [tags, setTags] = useState<ZitounaTag[]>([])
     const sharedFilters = useContentFilters()
     const {query, tagIds: selectedTags} = sharedFilters
@@ -372,6 +380,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
             const tabFromHash = getZitounaTabFromHash(window.location.hash)
             if (tabFromHash) setTab(tabFromHash)
             setViewerId(getMaterialIdFromHash(window.location.hash))
+            setManagingTags(window.location.hash === TAG_MANAGER_HASH)
             // Switching between Zitouna tabs already fetches; only a return from elsewhere needs a reload.
             const previousHash = event.oldURL ? new URL(event.oldURL).hash : ''
             if (getZitounaTabFromHash(previousHash)) return
@@ -576,6 +585,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
     }
 
     const isViewingMaterial = tab === 'materials' && viewerId !== null
+    const isManagingTags = tab === 'admin' && managingTags
     const materialOrigin = getZitounaOrigin(`#zitouna/materials/${viewerId}`, 'materials')
 
     return (
@@ -596,7 +606,8 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                 </div>
             ) : null}
 
-            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial} sticky={!isViewingMaterial}/>
+            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial || isManagingTags}
+                         sticky={!isViewingMaterial && !isManagingTags}/>
 
             {tab !== 'admin' && viewerId === null ? (
                 <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell" compact={tab !== 'discover'}
@@ -780,7 +791,23 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                 </section>
             ) : null}
 
-            {tab === 'admin' && isAdmin ? (
+            {isManagingTags && isAdmin ? (
+                <section className="section-shell mt-4">
+                    <BackLink label={TAB_LABELS.admin} onClick={() => onBack ? onBack('admin') : navigateToTab('admin')}/>
+                    <TagManager tags={tags} tagTypes={tagTypes}
+                                onCheck={(tag, name, typeId) => getTagEditImpact(tag.id, name, typeId)}
+                                onSave={async (tag, name, typeId) => {
+                                    const {needsFixing} = await updateTag(tag.id, name, typeId)
+                                    notifyTagsUpdated()
+                                    setTags(await getTags())
+                                    // Contributions sent to "needs fixing" join the queue
+                                    if (needsFixing > 0) await loadAdmin(adminPage)
+                                    return needsFixing
+                                }}/>
+                </section>
+            ) : null}
+
+            {tab === 'admin' && isAdmin && !managingTags ? (
                 <AdminPanel
                     loading={loading}
                     queue={queue}
@@ -805,6 +832,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                         notifyTagsUpdated()
                         await loadAdmin(adminPage)
                     }}
+                    onManageTags={() => { window.location.hash = TAG_MANAGER_HASH }}
                     onMergeTags={async (ids, name, typeId, field) => {
                         await mergeTags(ids, name, typeId, field)
                         notifyTagsUpdated()
@@ -1101,6 +1129,7 @@ function AdminPanel({
                         onModerate,
                         onEdit,
                         onMergeTags,
+                        onManageTags,
                         onTagDecision,
                         onCreateType,
                         onCreateTag,
@@ -1122,6 +1151,7 @@ function AdminPanel({
     onModerate:(item: ModerationQueueItem, decision: 'approve' | 'reject' | 'needs-fixing') => Promise<void>
     onEdit: (item: ModerationQueueItem, payload: Record<string, unknown>) => Promise<void>
     onMergeTags: (ids: number[], name: string, typeId: number, field: string) => Promise<void>
+    onManageTags: () => void
     onTagDecision: (tag: ZitounaTag, decision: 'approve' | 'reject') => Promise<void>
     onCreateType: (payload: TagTypePayload) => Promise<void>
     onCreateTag: (payload: TagCreatePayload) => Promise<void>
@@ -1297,7 +1327,9 @@ function AdminPanel({
                         </div>
                     </form>
                 ) : null}{!loading && proposals.length === 0 ?
-                    <p className="empty-state">No tag proposals are waiting.</p> : null}</div>
+                    <p className="empty-state">No tag proposals are waiting.</p> : null}
+                    <button type="button" className="admin-manage-tags" onClick={onManageTags}>Manage tags</button>
+                </div>
             </div>
             <div className="admin-tools">
                 <form className="review-card" onSubmit={async (event) => {
