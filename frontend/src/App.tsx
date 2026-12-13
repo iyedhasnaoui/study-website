@@ -1,50 +1,228 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import './App.css'
-import { AuthModal, type AuthMode } from './auth/AuthModal'
-import { VerifyEmailPage } from './auth/VerifyEmailPage'
 import { useAuth } from './auth/AuthContext'
-import { getAuthError } from './auth/authApi'
 import { Navbar } from './components/Navbar'
 import { CreatePostPage } from './features/forum/CreatePostPage'
-import { ForumFeedPage } from './features/forum/ForumFeedPage'
-import { getForumHash, getForumRouteFromHash, type ForumRoute } from './features/forum/forumRoutes'
+import { ForumPostPage } from './features/forum/ForumPostPage'
+import { getAttachmentIdFromHash, getForumHash, getForumRouteFromHash, getPostIdFromHash, type ForumRoute } from './features/forum/forumRoutes'
 import { RoadmapPage } from './features/roadmap/RoadmapPage'
+import { getRoadmapRouteFromHash, UNSAVED_MESSAGE } from './features/roadmap/roadmapRoutes'
 import { ZitounaPage } from './features/zitouna/ZitounaPage'
+import { ZitounaTabs, type ZitounaTab } from './features/zitouna/ZitounaTabs'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
+import { AdminUsersPage } from './features/admin/AdminUsersPage'
+import { getZitounaOrigin } from './lib/zitounaOrigin'
 
-export type AppSection = 'home' | 'zitouna' | 'forum' | 'roadmaps' | 'about' | 'verify-email'
+const AttachmentViewerPage = lazy(() => import('./features/forum/AttachmentViewerPage'))
+
+export type AppSection = 'home' | 'zitouna' | 'forum' | 'roadmaps' | 'about' | 'admin'
 
 const getSectionFromHash = (hash: string): AppSection => {
-  if (hash.startsWith('#verify-email')) return 'verify-email'
-  if (hash.startsWith('#roadmaps')) return 'roadmaps'
-  if (hash.startsWith('#forum')) return 'forum'
+  // Roadmap and forum pages live under #zitouna/, so they must be matched before the Zitouna feeds.
+  if (getRoadmapRouteFromHash(hash)) return 'roadmaps'
+  if (getForumRouteFromHash(hash)) return 'forum'
   if (hash.startsWith('#zitouna')) return 'zitouna'
   if (hash.startsWith('#about')) return 'about'
+  if (hash.startsWith('#admin')) return 'admin'
   return 'home'
 }
 
+const isZitounaHash = (hash: string) => getSectionFromHash(hash) === 'zitouna'
+const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps|materials)\/\d+/.test(hash)
+
+// Links shared before roadmaps and the forum moved under #zitouna/ keep working.
+const redirectLegacyHash = () => {
+  const { hash } = window.location
+  const nextHash = hash.replace(/^#(roadmaps|forum)(?=\/|$)/, '#zitouna/$1')
+  if (nextHash !== hash) window.history.replaceState(window.history.state, '', nextHash)
+}
+const HISTORY_ENTRY_ID = '__studyWebsiteHistoryEntryId'
+
 function App() {
-  const { session, logout, removeAccount } = useAuth()
+  const { session, logout, login, register, isAdmin } = useAuth()
+  // First, so that everything below reads the redirected hash.
+  const [hash, setHash] = useState(() => {
+    redirectLegacyHash()
+    return window.location.hash
+  })
   const [section, setSection] = useState<AppSection>(() => getSectionFromHash(window.location.hash))
-  const [forumRoute, setForumRoute] = useState<ForumRoute>(() => getForumRouteFromHash(window.location.hash))
-  const [authDialog, setAuthDialog] = useState<{ open: boolean; mode: AuthMode }>({ open: false, mode: 'login' })
+  const [hasVisitedZitouna, setHasVisitedZitouna] = useState(() => isZitounaHash(window.location.hash))
+  const [forumRoute, setForumRoute] = useState<ForumRoute | null>(() => getForumRouteFromHash(window.location.hash))
+  const [forumPostId, setForumPostId] = useState<number | null>(() => getPostIdFromHash(window.location.hash))
   const [toast, setToast] = useState<string | null>(null)
-  const [verificationRoute, setVerificationRoute] = useState(() => window.location.hash)
+  const hasUnsavedRoadmap = useRef(false)
+  const handleUnsavedChange = useCallback((value: boolean) => { hasUnsavedRoadmap.current = value }, [])
+  const pendingScrollY = useRef<number | null>(null)
+  const isTraversingHistory = useRef(false)
+  const isProgrammaticHashChange = useRef(false)
+  const lastHandledHash = useRef(window.location.hash)
+  const currentHash = useRef(window.location.hash)
+  const currentEntryId = useRef<string | null>(null)
+  const historyEntryIds = useRef<string[]>([])
+  const historyEntryIndex = useRef<number | null>(null)
+  const zitounaEntryId = useRef<string | null>(null)
+  const zitounaEntryHash = useRef('')
+  const scrollPositions = useRef(new Map<string, number>())
+  const nextEntryId = useRef(0)
+  const syncCurrentHashEntryRef = useRef<() => void>(() => {})
+  const entryIdBeforeTransition = useRef<string | null>(null)
 
   useEffect(() => {
+    const previousScrollRestoration = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+
+    const createEntryId = () => `study-${Date.now()}-${nextEntryId.current++}`
+    const saveEntryId = (entryId: string) => {
+      const state = window.history.state
+      window.history.replaceState(
+        {...(state && typeof state === 'object' ? state : {}), [HISTORY_ENTRY_ID]: entryId},
+        '',
+        window.location.href,
+      )
+    }
+    const pushCurrentHashEntry = (nextHash: string) => {
+      const previousEntryId = entryIdBeforeTransition.current
+      const entryId = createEntryId()
+      saveEntryId(entryId)
+      currentEntryId.current = entryId
+      const previousHash = currentHash.current
+      const sameZitounaTabSwitch = isZitounaHash(previousHash) && isZitounaHash(nextHash)
+        && !isDetailHash(previousHash) && !isDetailHash(nextHash)
+      scrollPositions.current.set(entryId, sameZitounaTabSwitch ? window.scrollY : 0)
+
+      const currentIndex = historyEntryIndex.current
+      if (currentIndex === null) {
+        historyEntryIds.current = [entryId]
+        historyEntryIndex.current = 0
+      } else {
+        historyEntryIds.current = historyEntryIds.current.slice(0, currentIndex + 1)
+        historyEntryIds.current.push(entryId)
+        historyEntryIndex.current = historyEntryIds.current.length - 1
+      }
+
+      if (isDetailHash(nextHash) && isZitounaHash(previousHash) && !isDetailHash(previousHash)) {
+        zitounaEntryId.current = previousEntryId
+        zitounaEntryHash.current = previousHash
+      } else if (!(isDetailHash(nextHash) && isDetailHash(previousHash))) {
+        zitounaEntryId.current = null
+      }
+      currentHash.current = nextHash
+    }
+    const synchronizeCurrentHashEntry = () => {
+      const nextHash = window.location.hash
+      if (currentHash.current === nextHash) return
+      entryIdBeforeTransition.current = currentEntryId.current
+      pushCurrentHashEntry(nextHash)
+    }
+    syncCurrentHashEntryRef.current = synchronizeCurrentHashEntry
+    const initializeCurrentEntry = () => {
+      const state = window.history.state
+      const existingId = state && typeof state === 'object' ? state[HISTORY_ENTRY_ID] : null
+      const entryId = typeof existingId === 'string' ? existingId : createEntryId()
+      if (typeof existingId !== 'string') saveEntryId(entryId)
+      currentEntryId.current = entryId
+      historyEntryIds.current = [entryId]
+      historyEntryIndex.current = 0
+      scrollPositions.current.set(entryId, window.scrollY)
+    }
+
+    const saveScrollPosition = () => {
+      if (isTraversingHistory.current || !currentEntryId.current) return
+      if (window.location.hash !== currentHash.current) {
+        entryIdBeforeTransition.current = currentEntryId.current
+        pushCurrentHashEntry(window.location.hash)
+      }
+      scrollPositions.current.set(currentEntryId.current!, window.scrollY)
+    }
+    const handlePopState = () => {
+      if (isProgrammaticHashChange.current) {
+        isProgrammaticHashChange.current = false
+        return
+      }
+      const state = window.history.state
+      const entryId = state && typeof state === 'object' ? state[HISTORY_ENTRY_ID] : null
+      // Only handle browser back/forward: entry must be in our tracked list
+      if (typeof entryId !== 'string' || !historyEntryIds.current.includes(entryId)) {
+        return
+      }
+      entryIdBeforeTransition.current = currentEntryId.current
+      currentEntryId.current = entryId
+      historyEntryIndex.current = historyEntryIds.current.indexOf(entryId)
+      pendingScrollY.current = scrollPositions.current.get(entryId) ?? 0
+      isTraversingHistory.current = true
+
+      if (window.location.hash === currentHash.current) {
+        window.scrollTo({top: pendingScrollY.current})
+        pendingScrollY.current = null
+        isTraversingHistory.current = false
+      }
+    }
     const handleHashChange = () => {
-      if (window.location.hash.startsWith('#verify-email')) setVerificationRoute(window.location.hash)
-      setSection(getSectionFromHash(window.location.hash))
-      setForumRoute(getForumRouteFromHash(window.location.hash))
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      const nextHash = window.location.hash
+      if (nextHash === currentHash.current) return
+      if (isTraversingHistory.current) {
+        const state = window.history.state
+        const entryId = state && typeof state === 'object' ? state[HISTORY_ENTRY_ID] : null
+        if (typeof entryId === 'string') {
+          currentEntryId.current = entryId
+          const entryIndex = historyEntryIds.current.indexOf(entryId)
+          historyEntryIndex.current = entryIndex < 0 ? null : entryIndex
+        } else {
+          currentEntryId.current = null
+        }
+        const previousHash = currentHash.current
+        if (isDetailHash(nextHash) && isZitounaHash(previousHash) && !isDetailHash(previousHash)) {
+          zitounaEntryId.current = entryIdBeforeTransition.current
+          zitounaEntryHash.current = previousHash
+        } else if (!(isDetailHash(nextHash) && isDetailHash(previousHash))) {
+          zitounaEntryId.current = null
+        }
+        currentHash.current = nextHash
+        setHash(nextHash)
+        setSection(getSectionFromHash(nextHash))
+        setForumRoute(getForumRouteFromHash(nextHash))
+        setForumPostId(getPostIdFromHash(nextHash))
+        if (isZitounaHash(nextHash)) setHasVisitedZitouna(true)
+        return
+      }
+      entryIdBeforeTransition.current = currentEntryId.current
+      const previousHash = currentHash.current
+      pushCurrentHashEntry(nextHash)
+      if (isZitounaHash(previousHash) && isZitounaHash(nextHash) && !isDetailHash(nextHash)) {
+        pendingScrollY.current = scrollPositions.current.get(currentEntryId.current!) ?? window.scrollY
+      }
+      setHash(nextHash)
+      setSection(getSectionFromHash(nextHash))
+      setForumRoute(getForumRouteFromHash(nextHash))
+      setForumPostId(getPostIdFromHash(nextHash))
+      if (isZitounaHash(nextHash)) setHasVisitedZitouna(true)
     }
 
     if (!window.location.hash) window.location.hash = '#home'
+    initializeCurrentEntry()
+    window.addEventListener('scroll', saveScrollPosition, {passive: true})
+    window.addEventListener('popstate', handlePopState)
+    // Capture, so the redirect runs before any other hashchange listener reads the hash.
+    window.addEventListener('hashchange', redirectLegacyHash, true)
     window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
+    return () => {
+      window.removeEventListener('scroll', saveScrollPosition)
+      window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('hashchange', redirectLegacyHash, true)
+      window.removeEventListener('hashchange', handleHashChange)
+      window.history.scrollRestoration = previousScrollRestoration
+    }
   }, [])
+
+  useLayoutEffect(() => {
+    if (hash === lastHandledHash.current) return
+    lastHandledHash.current = hash
+    window.scrollTo({top: pendingScrollY.current ?? 0})
+    pendingScrollY.current = null
+    isTraversingHistory.current = false
+  }, [hash])
 
   useEffect(() => {
     if (!toast) return
@@ -53,37 +231,76 @@ function App() {
   }, [toast])
 
   const navigateHome = () => {
+    syncCurrentHashEntryRef.current()
+    isProgrammaticHashChange.current = true
     window.location.hash = '#home'
     setSection('home')
   }
 
-  const navigateForum = (nextRoute: ForumRoute) => {
+  const navigateForum = (nextRoute: 'create' | 'post', postId?: number) => {
     if (nextRoute === 'create' && !session) {
-      setAuthDialog({ open: true, mode: 'login' })
+      openAuth('login')
       return
     }
-    const nextHash = getForumHash(nextRoute)
-    if (window.location.hash !== nextHash) window.location.hash = nextHash
+    syncCurrentHashEntryRef.current()
+    const nextHash = getForumHash(nextRoute, postId)
+    if (window.location.hash !== nextHash) {
+      isProgrammaticHashChange.current = true
+      window.location.hash = nextHash
+    }
     setSection('forum')
     setForumRoute(nextRoute)
-  }
-
-  const navigateRoadmaps = () => {
-    window.location.hash = '#roadmaps'
-    setSection('roadmaps')
+    setForumPostId(postId ?? null)
   }
 
   const navigateZitouna = () => {
-    window.location.hash = '#zitouna'
+    syncCurrentHashEntryRef.current()
+    if (window.location.hash !== '#zitouna') {
+      isProgrammaticHashChange.current = true
+      window.location.hash = '#zitouna'
+    }
+    setHasVisitedZitouna(true)
     setSection('zitouna')
   }
 
+  const navigateZitounaToTab = (tab: ZitounaTab) => {
+    syncCurrentHashEntryRef.current()
+    isProgrammaticHashChange.current = true
+    window.location.hash = `#zitouna/${tab}`
+    setHasVisitedZitouna(true)
+    setSection('zitouna')
+  }
+
+  const navigateAdmin = () => {
+    syncCurrentHashEntryRef.current()
+    isProgrammaticHashChange.current = true
+    window.location.hash = '#admin'
+    setSection('admin')
+  }
+
   const navigateAbout = () => {
+    syncCurrentHashEntryRef.current()
+    isProgrammaticHashChange.current = true
     window.location.hash = '#about'
     setSection('about')
   }
 
-  const openAuth = (mode: AuthMode) => setAuthDialog({ open: true, mode })
+  // Credentials live in Keycloak, so signing in and joining hand off to its hosted pages.
+  const openAuth = (mode: 'login' | 'register') => (mode === 'login' ? login() : register())
+
+  const returnToZitouna = (tab: ZitounaTab) => {
+    syncCurrentHashEntryRef.current()
+    const originIndex = zitounaEntryId.current ? historyEntryIds.current.indexOf(zitounaEntryId.current) : -1
+    const currentIndex = historyEntryIndex.current
+    // History is only used when it leads to the tab the back button names.
+    const leadsToTab = zitounaEntryHash.current === `#zitouna/${tab}`
+      || (tab === 'discover' && zitounaEntryHash.current === '#zitouna')
+    if (leadsToTab && originIndex >= 0 && currentIndex !== null && originIndex < currentIndex) {
+      window.history.go(originIndex - currentIndex)
+      return
+    }
+    navigateZitounaToTab(tab)
+  }
 
   const handleLogout = async () => {
     await logout()
@@ -91,15 +308,10 @@ function App() {
     navigateHome()
   }
 
-  const handleDeleteAccount = async () => {
-    try {
-      await removeAccount()
-      setToast('Your account has been deleted.')
-      navigateHome()
-    } catch (error) {
-      setToast(getAuthError(error, 'The account could not be deleted.').message)
-    }
-  }
+  const confirmLeave = () => !hasUnsavedRoadmap.current || window.confirm(UNSAVED_MESSAGE)
+
+  // Every #zitouna/ page: the feeds plus the roadmap and forum pages.
+  const isInZitouna = section === 'zitouna' || section === 'roadmaps' || section === 'forum'
 
   return (
     <div className="iac-app">
@@ -107,49 +319,66 @@ function App() {
         activeSection={section}
         activeForumRoute={forumRoute}
         user={session?.user ?? null}
-        onNavigateHome={navigateHome}
+        onNavigateHome={() => { if (confirmLeave()) navigateHome() }}
         onNavigateZitouna={navigateZitouna}
         onNavigateAbout={navigateAbout}
         onOpenLogin={() => openAuth('login')}
         onOpenRegister={() => openAuth('register')}
         onLogout={handleLogout}
-        onDeleteAccount={handleDeleteAccount}
+        onNavigateAdmin={navigateAdmin}
+        isAdmin={isAdmin}
+        compact={isInZitouna}
       />
 
-      {section === 'verify-email' ? (
-        <VerifyEmailPage
-          key={verificationRoute}
-          onSignIn={() => { navigateHome(); openAuth('login') }}
-          onRegister={() => { navigateHome(); openAuth('register') }}
-        />
-      ) : section === 'home' ? (
+      {hasVisitedZitouna ? (
+        <div hidden={section !== 'zitouna'}>
+          <ZitounaPage
+            onCreatePost={() => navigateForum('create')}
+            onRequireLogin={() => openAuth('login')}
+            onOpenPost={(postId) => navigateForum('post', postId)}
+            onBack={returnToZitouna}
+          />
+        </div>
+      ) : null}
+
+      {section === 'roadmaps' || section === 'forum' ? (
+        <ZitounaTabs active={section} isAdmin={isAdmin} onSelect={(tab) => { if (confirmLeave()) navigateZitounaToTab(tab) }} muted />
+      ) : null}
+
+      {section === 'zitouna' ? null : section === 'home' ? (
         <HomePage
           onOpenZitouna={navigateZitouna}
           onOpenAbout={navigateAbout}
           onOpenProfile={() => session ? navigateZitouna() : openAuth('register')}
         />
-      ) : section === 'zitouna' ? (
-        <ZitounaPage
-          onCreatePost={() => navigateForum('create')}
-          onOpenForum={() => navigateForum('feed')}
-          onOpenRoadmaps={navigateRoadmaps}
-          onRequireLogin={() => openAuth('login')}
-        />
       ) : section === 'about' ? (
         <AboutPage />
+      ) : section === 'admin' ? (
+        <AdminUsersPage />
       ) : section === 'roadmaps' ? (
-        <RoadmapPage />
+        <RoadmapPage onBackToFeed={() => returnToZitouna(getZitounaOrigin(window.location.hash, 'roadmaps'))} onUnsavedChange={handleUnsavedChange} />
       ) : forumRoute === 'create' ? (
         <CreatePostPage
-          onBackToFeed={() => navigateForum('feed')}
+          onBackToFeed={() => navigateZitounaToTab('forum')}
           onCreated={() => {
             setToast('Your post is waiting for admin approval.')
-            navigateForum('feed')
+            navigateZitounaToTab('forum')
           }}
         />
-      ) : (
-        <ForumFeedPage onCreateNew={() => navigateForum('create')} />
-      )}
+      ) : forumRoute === 'attachment' && forumPostId && getAttachmentIdFromHash(hash) !== null ? (
+        <Suspense fallback={<main className="section-shell mt-4"><p className="empty-state">Loading viewer…</p></main>}>
+          <AttachmentViewerPage
+            postId={forumPostId}
+            attachmentId={getAttachmentIdFromHash(hash)!}
+            onBack={() => navigateForum('post', forumPostId)}
+          />
+        </Suspense>
+      ) : forumRoute === 'post' && forumPostId ? (
+        <ForumPostPage
+          postId={forumPostId}
+          onBack={() => returnToZitouna(getZitounaOrigin(window.location.hash, 'forum'))}
+        />
+      ) : null}
 
       <footer className="site-footer">
         <div className="section-shell site-footer__inner">
@@ -163,12 +392,6 @@ function App() {
         </div>
       </footer>
 
-      <AuthModal
-        key={`${authDialog.mode}-${authDialog.open}`}
-        isOpen={authDialog.open}
-        initialMode={authDialog.mode}
-        onClose={() => setAuthDialog((current) => ({ ...current, open: false }))}
-      />
 
       {toast ? <div className="toast" role="status">{toast}</div> : null}
     </div>

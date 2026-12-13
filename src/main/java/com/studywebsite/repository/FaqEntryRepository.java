@@ -5,6 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 
-public interface FaqEntryRepository extends JpaRepository<FaqEntry, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<FaqEntry> {
+public interface FaqEntryRepository extends JpaRepository<FaqEntry, Long> {
     List<FaqEntry> findByPublishedTrueOrderByUpdatedAtDesc();
 }

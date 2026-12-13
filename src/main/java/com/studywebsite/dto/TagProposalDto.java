@@ -22,4 +22,10 @@ public class TagProposalDto {
     private TagField field;
 
     private Long parentId;
+
+    /** The proposed tag type; the field's default type when absent. */
+    private Long typeId;
+
+    /** For a proposed institution: its 1-based position among the content's institutions (1 = home). */
+    private Integer institutionPosition;
 }

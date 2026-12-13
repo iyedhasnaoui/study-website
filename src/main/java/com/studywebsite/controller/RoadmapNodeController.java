@@ -5,22 +5,24 @@ import com.studywebsite.dto.RoadmapNodeResponseDto;
 import com.studywebsite.dto.RoadmapNodeUpdateDto;
 import com.studywebsite.model.Roadmap;
 import com.studywebsite.model.RoadmapNode;
+import com.studywebsite.model.RoadmapNodeType;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
-import com.studywebsite.service.RoadmapNodeService;
+import com.studywebsite.security.CurrentUser;
 import com.studywebsite.service.RoadmapService;
+import com.studywebsite.service.roadmap.RoadmapGraphService;
+import com.studywebsite.service.roadmap.RoadmapRevisionService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
-import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.List;
-//import java.util.Map;
-//import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/roadmaps/{roadmapId}/nodes")
@@ -28,13 +30,15 @@ import java.util.List;
 public class RoadmapNodeController {
 
     private final RoadmapService roadmapService;
-    private final RoadmapNodeService roadmapNodeService;
+    private final RoadmapGraphService roadmapGraphService;
+    private final RoadmapMapper mapper;
+    private final RoadmapRevisionService revisions;
 
     @GetMapping
     public ResponseEntity<List<RoadmapNodeResponseDto>> getAll(@PathVariable Long roadmapId) {
-        roadmapService.getPublishedById(roadmapId);
-        List<RoadmapNode> nodes = roadmapNodeService.findByRoadmapId(roadmapId);
-        return ResponseEntity.ok(nodes.stream().map(this::toDto).toList());
+        requireVisibleRoadmap(roadmapId);
+        return ResponseEntity.ok(
+                roadmapGraphService.findNodes(roadmapId).stream().map(mapper::toNodeDto).toList());
     }
 
     @GetMapping("/{nodeId}")
@@ -42,114 +46,98 @@ public class RoadmapNodeController {
             @PathVariable Long roadmapId,
             @PathVariable Long nodeId) {
 
-        roadmapService.getPublishedById(roadmapId);
-        RoadmapNode node = roadmapNodeService.getById(nodeId);
-
-        if (node.getRoadmap() == null || !roadmapId.equals(node.getRoadmap().getId())) {
-            return ResponseEntity.notFound().build();
-        }
-
-        return ResponseEntity.ok(toDto(node));
+        requireVisibleRoadmap(roadmapId);
+        return ResponseEntity.ok(mapper.toNodeDto(roadmapGraphService.getNode(roadmapId, nodeId)));
     }
 
-    @PostMapping
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     @Transactional
+    @PostMapping
     public ResponseEntity<RoadmapNodeResponseDto> create(
-            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long roadmapId,
             @Valid @RequestBody RoadmapNodeCreateDto dto) {
 
-        Roadmap roadmap = roadmapService.getById(roadmapId);
-        requireOwner(roadmap, principal.userId());
+        Roadmap roadmap = requireEditableRoadmap(roadmapId);
 
         RoadmapNode node = new RoadmapNode();
-        node.setRoadmap(roadmap);
         node.setTitle(dto.getTitle());
+        node.setDescription(dto.getDescription());
         node.setContent(dto.getContent());
-        node.setOrderIndex(dto.getOrderIndex());
+        node.setNodeType(dto.getNodeType() == null ? RoadmapNodeType.PRIMARY : dto.getNodeType());
+        node.setPositionX(dto.getPositionX() == null ? 0.0 : dto.getPositionX());
+        node.setPositionY(dto.getPositionY() == null ? 0.0 : dto.getPositionY());
+        node.setGate(Boolean.TRUE.equals(dto.getGate()));
 
-        if (dto.getParentStepId() != null) {
-            RoadmapNode parent = roadmapNodeService.getById(dto.getParentStepId());
-            if (parent.getRoadmap() == null || !roadmapId.equals(parent.getRoadmap().getId())) {
-                throw new RuntimeException("Parent node does not belong to this roadmap");
-            }
-            node.setParentStep(parent);
-        }
-
-        RoadmapNode saved = roadmapNodeService.create(node);
+        RoadmapNode saved = roadmapGraphService.createNode(roadmap, node);
         return ResponseEntity.created(URI.create("/api/roadmaps/" + roadmapId + "/nodes/" + saved.getId()))
-                .body(toDto(saved));
+                .body(mapper.toNodeDto(saved));
     }
 
-    @PutMapping("/{nodeId}")
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     @Transactional
+    @PutMapping("/{nodeId}")
     public ResponseEntity<RoadmapNodeResponseDto> update(
-            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long roadmapId,
             @PathVariable Long nodeId,
             @Valid @RequestBody RoadmapNodeUpdateDto dto) {
 
-        RoadmapNode existing = roadmapNodeService.getById(nodeId);
-        if (existing.getRoadmap() == null || !roadmapId.equals(existing.getRoadmap().getId())) {
-            return ResponseEntity.notFound().build();
-        }
-        requireOwner(existing.getRoadmap(), principal.userId());
+        requireEditableRoadmap(roadmapId);
+        RoadmapNode existing = roadmapGraphService.getNode(roadmapId, nodeId);
 
         if (dto.getTitle() != null) {
             existing.setTitle(dto.getTitle());
         }
+        if (dto.getDescription() != null) {
+            existing.setDescription(dto.getDescription());
+        }
         if (dto.getContent() != null) {
             existing.setContent(dto.getContent());
         }
-        if (dto.getOrderIndex() != null) {
-            existing.setOrderIndex(dto.getOrderIndex());
+        if (dto.getNodeType() != null && existing.getNodeType() != RoadmapNodeType.ROOT) {
+            existing.setNodeType(dto.getNodeType());
         }
-        if (dto.getParentStepId() != null) {
-            RoadmapNode parent = roadmapNodeService.getById(dto.getParentStepId());
-            if (parent.getRoadmap() == null || !roadmapId.equals(parent.getRoadmap().getId())) {
-                throw new RuntimeException("Parent node does not belong to this roadmap");
-            }
-            existing.setParentStep(parent);
-        } else {
-            existing.setParentStep(null);
+        if (dto.getPositionX() != null) {
+            existing.setPositionX(dto.getPositionX());
+        }
+        if (dto.getPositionY() != null) {
+            existing.setPositionY(dto.getPositionY());
+        }
+        if (dto.getGate() != null) {
+            existing.setGate(dto.getGate());
         }
 
-        RoadmapNode saved = roadmapNodeService.create(existing);
-        return ResponseEntity.ok(toDto(saved));
+        return ResponseEntity.ok(mapper.toNodeDto(roadmapGraphService.updateNode(existing)));
     }
 
-    @DeleteMapping("/{nodeId}")
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     @Transactional
+    @DeleteMapping("/{nodeId}")
     public ResponseEntity<Void> delete(
-            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long roadmapId,
             @PathVariable Long nodeId) {
 
-        RoadmapNode existing = roadmapNodeService.getById(nodeId);
-        if (existing.getRoadmap() == null || !roadmapId.equals(existing.getRoadmap().getId())) {
-            return ResponseEntity.notFound().build();
-        }
-        requireOwner(existing.getRoadmap(), principal.userId());
-
-        roadmapNodeService.delete(nodeId);
+        requireEditableRoadmap(roadmapId);
+        roadmapGraphService.deleteNode(roadmapId, nodeId);
         return ResponseEntity.noContent().build();
     }
 
-    private RoadmapNodeResponseDto toDto(RoadmapNode node) {
-        return RoadmapNodeResponseDto.builder()
-                .id(node.getId())
-                .roadmapId(node.getRoadmap() != null ? node.getRoadmap().getId() : null)
-                .parentStepId(node.getParentStep() != null ? node.getParentStep().getId() : null)
-                .title(node.getTitle())
-                .content(node.getContent())
-                .orderIndex(node.getOrderIndex())
-                .childSteps(List.of())
-                .build();
+    private void requireVisibleRoadmap(Long roadmapId) {
+        Roadmap roadmap = roadmapService.getByIdWithTags(roadmapId);
+        if (!RoadmapController.isVisibleTo(roadmap, CurrentUser.find().orElse(null))) {
+            throw new EntityNotFoundException("Roadmap entity not found");
+        }
     }
 
-    private void requireOwner(Roadmap roadmap, Long userId) {
-        if (roadmap.getAuthor() == null || !userId.equals(roadmap.getAuthor().getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can change this roadmap");
+    private Roadmap requireEditableRoadmap(Long roadmapId) {
+        AuthenticatedUserPrincipal principal = CurrentUser.require();
+        Roadmap roadmap = roadmapService.getById(roadmapId);
+        roadmapService.assertCanEdit(roadmap, principal);
+        if (revisions.editsGoToRevision(roadmap)) {
+            // Single-node writes would change the public graph; published roadmaps are edited as a whole revision.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Published roadmaps are changed in the roadmap editor, so the approved version stays public until the changes are approved");
         }
+        roadmapService.markChangedForReview(roadmap);
+        return roadmap;
     }
 }

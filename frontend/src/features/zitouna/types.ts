@@ -22,6 +22,8 @@ export interface TagTypeDefinition {
   minimumInstitutions: number
   minimumPrograms: number
   active: boolean
+  /** Labels for the ordered institutions (e.g. Home, Host); "Institution 1", "Institution 2"… when missing. */
+  institutionLabels?: string[]
 }
 
 export interface TagTypePayload {
@@ -30,6 +32,14 @@ export interface TagTypePayload {
   minimumInstitutions: number
   minimumPrograms: number
   active: boolean
+  institutionLabels?: string[]
+}
+
+export interface TagCreatePayload {
+  name: string
+  typeId: number
+  parentId?: number | null
+  aliases?: string[]
 }
 
 export interface FeedItem {
@@ -42,7 +52,6 @@ export interface FeedItem {
   updatedAt: string | null
   moderationStatus: ModerationStatus
   tags: ZitounaTag[]
-  contentUrl: string | null
 }
 
 export interface LearningMaterial {
@@ -60,10 +69,18 @@ export interface LearningMaterial {
   authorId: number | null
   authorUsername: string | null
   moderationStatus: ModerationStatus
+  moderationNote: string | null
   tags: ZitounaTag[]
-  contentUrl: string
+  /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+  institutionOrder?: number[]
+  thumbnailUrl: string | null
   createdAt: string | null
   updatedAt: string | null
+  /** True when this is the owner's own pending edit; readers still see the approved version. */
+  pendingRevision?: boolean
+  /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
+  editRejectedAt?: string | null
+  editRejectionNote?: string | null
 }
 
 export interface FaqEntry {
@@ -71,12 +88,13 @@ export interface FaqEntry {
   question: string
   answer: string
   published: boolean
+  tags: ZitounaTag[]
   createdAt: string | null
   updatedAt: string | null
 }
 
 export interface ModerationQueueItem {
-  area: Exclude<FeedArea, 'FAQ'> | 'REPLY_ATTACHMENT'
+  area: Exclude<FeedArea, 'FAQ'>
   id: number
   title: string
   authorId: number | null

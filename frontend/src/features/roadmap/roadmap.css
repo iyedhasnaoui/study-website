@@ -1,0 +1,79 @@
+/* Roadmap nodes, shared by every board. Dark values are the ones listed in STYLE.md. */
+.roadmap-node--root { border-color: var(--navy-900); background: var(--navy-900); color: var(--paper); }
+.roadmap-node--primary { border-color: var(--gold-500); background: var(--gold-400); color: var(--navy-950); }
+.roadmap-node--secondary { border-color: var(--line); background: var(--cream); color: var(--ink); }
+.roadmap-node--optional { border-style: dashed; border-color: var(--muted); background: var(--paper); color: var(--ink); }
+.roadmap-node--note { border-color: transparent; background: transparent; color: var(--muted); }
+.roadmap-node.is-selected { outline: 2px solid var(--navy-900); outline-offset: 2px; }
+
+.roadmap-pill { border: 1px solid var(--gold-400); border-radius: 999px; background: var(--navy-900); color: var(--paper); }
+
+.roadmap-node .react-flow__handle { border: 2px solid var(--paper); background: var(--navy-900); }
+
+.dark .roadmap-node--root { border-color: var(--gold-400); }
+.dark .roadmap-node--secondary { border-color: rgba(221,181,91,.16); background: var(--navy-800); color: #f7f1e2; }
+.dark .roadmap-node--optional { border-color: #aebbd0; background: var(--navy-950); color: #f7f1e2; }
+.dark .roadmap-node--note { color: #aebbd0; }
+.dark .roadmap-node.is-selected { outline-color: var(--gold-400); }
+.dark .roadmap-node .react-flow__handle { border-color: var(--navy-950); background: var(--gold-400); }
+
+/* Cards, text and links around the boards. */
+.roadmap-card { border: 1px solid var(--line); border-radius: 28px; background: var(--paper); box-shadow: 0 20px 50px rgba(6,25,54,.07); }
+.roadmap-panel__title { margin: 0; font: 400 1.5rem/1.2 Georgia, "Times New Roman", serif; }
+.roadmap-muted { color: var(--muted); }
+.roadmap-icon-button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: color .2s ease; }
+.roadmap-icon-button:hover, .roadmap-icon-button:focus-visible { color: var(--gold-600); }
+.roadmap-icon-button:focus-visible { outline: 2px solid var(--gold-500); outline-offset: -4px; }
+.dark .roadmap-icon-button { color: #aebbd0; }
+.dark .roadmap-icon-button:hover, .dark .roadmap-icon-button:focus-visible { color: var(--gold-400); }
+.roadmap-count { display: flex; flex-wrap: wrap; gap: 8px; font-size: .72rem; }
+.roadmap-count__error { color: #9c2b21; font-weight: 700; }
+.dark .roadmap-count__error { color: #fca5a5; }
+.roadmap-field { width: 100%; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink); font-size: .875rem; }
+.roadmap-field:focus { border-color: var(--gold-500); outline: 2px solid var(--gold-500); outline-offset: 0; }
+.dark .roadmap-field { border-color: rgba(221,181,91,.16); color: #f7f1e2; }
+.roadmap-close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 1.5rem; line-height: 1; }
+.roadmap-close:hover { background: var(--line); }
+.roadmap-link { padding: 0; border: 0; background: transparent; color: var(--navy-900); font-size: .78rem; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+.dark .roadmap-card { border-color: rgba(221,181,91,.16); background: rgba(8,25,52,.92); }
+.dark .roadmap-muted { color: #aebbd0; }
+.dark .roadmap-link { color: #f7f1e2; }
+.dark .roadmap-close { color: #aebbd0; }
+.roadmap-link--muted { color: var(--muted); }
+.dark .roadmap-link--muted { color: #aebbd0; }
+
+/* Node details laid over a board, clear of the React Flow attribution; a bottom sheet when narrow. */
+.roadmap-overlay { position: absolute; z-index: 10; top: 16px; right: 16px; bottom: 32px; width: min(340px, 33%); max-width: calc(100% - 32px); display: flex; flex-direction: column; }
+/* Long words, links and code wrap instead of widening the panel. */
+.roadmap-overlay__body { overflow-wrap: anywhere; }
+.roadmap-overlay__body pre { white-space: pre-wrap; }
+@media (max-width: 640px) {
+  .roadmap-overlay { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-width: none; max-height: 60%; border-radius: 28px 28px 0 0; }
+}
+/* Keep the editor's toolbar and messages out from under the side panel. */
+@media (min-width: 641px) {
+  .roadmap-board--panel-open .react-flow__panel.top.left { max-width: calc(100% - min(340px, 33%) - 48px); }
+}
+
+/* Fills the screen below the compact navbar and muted tabs. */
+.roadmap-page { display: flex; flex-direction: column; min-height: calc(100dvh - var(--chrome-height)); }
+
+/* Boards: paper with a faint dot grid. */
+.roadmap-board .react-flow {
+  --xy-background-color: var(--paper);
+  --xy-background-pattern-color: var(--line);
+}
+/* The read-only board has no connection dots. */
+.roadmap-preview .react-flow__node { cursor: pointer; }
+.roadmap-preview .react-flow__handle { opacity: 0; pointer-events: none; }
+.dark .roadmap-board .react-flow {
+  --xy-background-color: rgba(8,25,52,.92);
+  --xy-background-pattern-color: rgba(221,181,91,.16);
+  --xy-controls-button-background-color: var(--navy-900);
+  --xy-controls-button-background-color-hover: var(--navy-800);
+  --xy-controls-button-color: #f7f1e2;
+  --xy-controls-button-color-hover: #f7f1e2;
+  --xy-controls-button-border-color: rgba(221,181,91,.16);
+  --xy-attribution-background-color: transparent;
+}

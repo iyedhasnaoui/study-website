@@ -7,11 +7,13 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ZitounaDtos {
     private ZitounaDtos() {
@@ -23,7 +25,8 @@ public final class ZitounaDtos {
             TagField field,
             Integer minimumInstitutions,
             Integer minimumPrograms,
-            Boolean active
+            Boolean active,
+            List<String> institutionLabels
     ) {
     }
 
@@ -32,8 +35,13 @@ public final class ZitounaDtos {
             @NotNull TagField field,
             @Min(0) @Max(10) Integer minimumInstitutions,
             @Min(0) @Max(10) Integer minimumPrograms,
-            Boolean active
+            Boolean active,
+            @Size(max = 10) List<@Size(max = 40) String> institutionLabels
     ) {
+        public TagTypeRequest(String name, TagField field, Integer minimumInstitutions, Integer minimumPrograms,
+                              Boolean active) {
+            this(name, field, minimumInstitutions, minimumPrograms, active, null);
+        }
     }
 
     public record TagResponse(
@@ -52,7 +60,19 @@ public final class ZitounaDtos {
     public record TagProposalRequest(
             @NotBlank @Size(max = 120) String name,
             @NotNull TagField field,
-            Long parentId
+            Long parentId,
+            Long typeId
+    ) {
+        public TagProposalRequest(String name, TagField field, Long parentId) {
+            this(name, field, parentId, null);
+        }
+    }
+
+    public record TagCreateRequest(
+            @NotBlank @Size(max = 120) String name,
+            @NotNull Long typeId,
+            Long parentId,
+            List<@NotBlank @Size(max = 120) String> aliases
     ) {
     }
 
@@ -60,6 +80,14 @@ public final class ZitounaDtos {
             @NotNull Long typeId,
             List<@Size(max = 120) String> aliases,
             @Size(max = 1000) String reason
+    ) {
+    }
+
+    public record TagMergeRequest(
+            @NotNull @Size(min = 2) List<Long> ids,
+            @NotBlank @Size(max = 120) String name,
+            @NotNull Long typeId,
+            @NotNull TagField field
     ) {
     }
 
@@ -72,8 +100,7 @@ public final class ZitounaDtos {
             String authorUsername,
             LocalDateTime updatedAt,
             ModerationStatus moderationStatus,
-            List<TagResponse> tags,
-            String contentUrl
+            List<TagResponse> tags
     ) {
     }
 
@@ -81,7 +108,9 @@ public final class ZitounaDtos {
             @NotBlank @Size(max = 200) String title,
             @Size(max = 5000) String description,
             @NotNull ResourceType type,
-            @Size(max = 120) String gradeNote,
+            @Size(max = 120)
+            @Pattern(regexp = "^$|^(?:[1-3](?:\\.\\d)?|4(?:\\.0)?)$", message = "Grade must be between 1.0 and 4.0 with at most one decimal place")
+            String gradeNote,
             @Size(max = 3000) String solutionApproach,
             @Size(max = 3000) String methodUsed,
             @Size(max = 3000) String roadmapFollowed,
@@ -104,17 +133,26 @@ public final class ZitounaDtos {
             Long authorId,
             String authorUsername,
             ModerationStatus moderationStatus,
+            String moderationNote,
             List<TagResponse> tags,
-            String contentUrl,
+            /* Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+            List<Long> institutionOrder,
+            String thumbnailUrl,
             LocalDateTime createdAt,
-            LocalDateTime updatedAt
+            LocalDateTime updatedAt,
+            /* True when this is the owner's own pending edit; readers still see the approved version. */
+            boolean pendingRevision,
+            /* Owner only: when their last edit was rejected (and discarded), with the administrator's note. */
+            LocalDateTime editRejectedAt,
+            String editRejectionNote
     ) {
     }
 
     public record FaqRequest(
             @NotBlank @Size(max = 300) String question,
             @NotBlank @Size(max = 10000) String answer,
-            Boolean published
+            Boolean published,
+            @Valid TagSelectionDto tags
     ) {
     }
 
@@ -123,13 +161,15 @@ public final class ZitounaDtos {
             String question,
             String answer,
             Boolean published,
+            List<TagResponse> tags,
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {
     }
 
     public record ModerationDecisionRequest(
-            @Size(max = 2000) String note
+            @Size(max = 2000) String note,
+            Long version
     ) {
     }
 
@@ -143,5 +183,17 @@ public final class ZitounaDtos {
             LocalDateTime submittedAt,
             Map<String, Object> details
     ) {
+    }
+
+    public record PaginatedResponse<T>(
+            List<T> content,
+            int page,
+            int size,
+            long total,
+            int totalPages
+    ) {
+        public PaginatedResponse(List<T> content, int page, int size, long total) {
+            this(content, page, size, total, size == 0 ? 0 : (int) Math.ceil((double) total / size));
+        }
     }
 }

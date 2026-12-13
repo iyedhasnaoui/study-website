@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react'
 
+import { useAuth } from '../../auth/AuthContext'
+import { BackLink } from '../../components/BackLink'
+import { MembersContributeNote } from '../../components/MembersContributeNote'
+import { CreateRoadmapForm } from './components/CreateRoadmapForm'
 import { RoadmapDetailPage } from './RoadmapDetailPage'
-import { RoadmapFeedPage } from './RoadmapFeedPage'
-import { RoadmapNodeDetailPage } from './RoadmapNodeDetailPage'
 import { getRoadmapHash, getRoadmapRouteFromHash, type RoadmapRoute } from './roadmapRoutes'
 
-export function RoadmapPage() {
-  const [route, setRoute] = useState<RoadmapRoute>(() => {
-    if (typeof window === 'undefined') return { name: 'feed' }
-    return getRoadmapRouteFromHash(window.location.hash)
-  })
+export interface RoadmapPageProps {
+  onBackToFeed: () => void
+  onUnsavedChange?: (hasUnsavedChanges: boolean) => void
+}
+
+export function RoadmapPage({ onBackToFeed, onUnsavedChange }: RoadmapPageProps) {
+  const { canContribute } = useAuth()
+  const [route, setRoute] = useState<RoadmapRoute | null>(() => getRoadmapRouteFromHash(window.location.hash))
 
   useEffect(() => {
-    if (!window.location.hash) {
-      window.location.hash = getRoadmapHash({ name: 'feed' })
-    }
-
     const onHashChange = () => setRoute(getRoadmapRouteFromHash(window.location.hash))
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -27,31 +28,36 @@ export function RoadmapPage() {
     setRoute(next)
   }
 
-  if (route.name === 'detail') {
+  // The hash has left the roadmap pages; App is about to render something else.
+  if (!route) return null
+
+  if (route.name === 'detail' || route.name === 'node' || route.name === 'edit') {
+    const roadmapId = route.roadmapId
+
     return (
       <RoadmapDetailPage
-        roadmapId={route.roadmapId}
-        onBackToFeed={() => navigate({ name: 'feed' })}
-        onOpenNode={(nodeId) => navigate({ name: 'node', roadmapId: route.roadmapId, nodeId })}
-      />
-    )
-  }
-
-  if (route.name === 'node') {
-    return (
-      <RoadmapNodeDetailPage
-        roadmapId={route.roadmapId}
-        nodeId={route.nodeId}
-        onBack={() => navigate({ name: 'detail', roadmapId: route.roadmapId })}
-        onOpenNode={(nodeId) => navigate({ name: 'node', roadmapId: route.roadmapId, nodeId })}
+        key={roadmapId}
+        roadmapId={roadmapId}
+        focusNodeId={route.name === 'node' ? route.nodeId : null}
+        isEditing={route.name === 'edit'}
+        onBackToFeed={onBackToFeed}
+        onUnsavedChange={onUnsavedChange}
       />
     )
   }
 
   return (
-    <RoadmapFeedPage
-      onOpenRoadmap={(roadmapId) => navigate({ name: 'detail', roadmapId })}
-      onCreateRoadmapDone={() => navigate({ name: 'feed' })}
-    />
+    <main className="section-shell py-4">
+      <BackLink label="Roadmaps" onClick={onBackToFeed} />
+      {canContribute ? (
+        <CreateRoadmapForm
+          onCreated={(roadmapId) => navigate({ name: 'edit', roadmapId })}
+        />
+      ) : (
+        <MembersContributeNote>
+          Ask an administrator for contributor access to publish your own roadmap.
+        </MembersContributeNote>
+      )}
+    </main>
   )
 }

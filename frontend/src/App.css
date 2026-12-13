@@ -1,6 +1,6 @@
 .iac-app {
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: clip;
   color: var(--ink);
 }
 
@@ -190,10 +190,13 @@
 }
 
 .profile-menu {
+  min-width: 0;
   position: relative;
 }
 
 .profile-trigger {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -215,7 +218,17 @@
   font-weight: 800;
 }
 
+/* Keep the existing badge styling, but let its text determine its width. */
+.profile-trigger > span { flex-shrink: 0; }
+.profile-trigger > span:not(:first-child) {
+  width: max-content;
+  padding-inline: 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 .profile-trigger div {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -228,7 +241,8 @@
 }
 
 .profile-trigger strong {
-  max-width: 115px;
+  max-width: min(115px, 100%);
+  white-space: nowrap;
   overflow: hidden;
   font-size: 0.76rem;
   text-overflow: ellipsis;
@@ -584,11 +598,33 @@
 }
 
 .signal-strip__inner {
+  display: flex;
+  width: max-content;
+  animation: signal-drift 48s linear infinite;
+}
+
+.signal-strip__group {
+  min-width: 100vw;
   min-height: 72px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: space-around;
   gap: 24px;
+  padding-inline: 24px;
+}
+
+@keyframes signal-drift {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+
+.signal-strip:hover .signal-strip__inner { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .signal-strip__inner { width: 100%; animation: none; transform: none; }
+  .signal-strip__group { min-width: 0; width: 100%; flex-wrap: wrap; justify-content: center; padding-block: 20px; }
+  .signal-strip__group[aria-hidden="true"] { display: none; }
 }
 
 .signal-strip p {
@@ -763,6 +799,7 @@
 }
 
 .feature-card {
+  text-decoration: none;
   min-height: 460px;
   padding: 30px;
   display: flex;
@@ -776,6 +813,11 @@
 .feature-card:hover {
   transform: translateY(-8px);
   box-shadow: 0 30px 70px rgba(6, 25, 54, 0.12);
+}
+
+.feature-card:focus-visible {
+  outline: 3px solid var(--gold-600);
+  outline-offset: 4px;
 }
 
 .feature-card--2 {
@@ -853,7 +895,7 @@
   color: #b9c6d8;
 }
 
-.feature-card button {
+.feature-card__action {
   align-self: flex-start;
   margin-top: 25px;
   padding: 0 0 5px;
@@ -865,7 +907,7 @@
   font-weight: 800;
 }
 
-.feature-card--2 button {
+.feature-card--2 .feature-card__action {
   color: var(--gold-400);
 }
 
@@ -1252,7 +1294,7 @@
 .dark .section-heading h2,
 .dark .closing-cta h2,
 .dark .feature-card h3,
-.dark .feature-card button,
+.dark .feature-card__action,
 .dark .auth-card h2,
 .dark .auth-form label {
   color: #f7f1e2;
@@ -1285,12 +1327,23 @@
   background: rgba(3,15,34,.48);
 }
 
+/* Reuse the page's gold radial illumination, with a different balance per card. */
+.dark .feature-card--1 {
+  background:
+    radial-gradient(circle at 90% 5%, rgba(195, 149, 56, .12), transparent 22rem),
+    rgba(8, 25, 52, .94);
+}
+
 .dark .feature-card--2 {
-  background: #020f24;
+  background:
+    radial-gradient(circle at 15% 100%, rgba(195, 149, 56, .09), transparent 20rem),
+    #020f24;
 }
 
 .dark .feature-card--3 {
-  background: #8c6928;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(221, 181, 91, .16), transparent 18rem),
+    #8c6928;
 }
 
 .dark .focus-stage__steps button.is-active {
@@ -1372,7 +1425,8 @@
   }
 }
 
-@media (max-width: 800px) {
+/* Collapse before the signed-in desktop navigation runs out of room. */
+@media (max-width: 1100px) {
   .nav-wrap {
     padding: 10px 12px 0;
   }
@@ -1453,19 +1507,13 @@
     left: 0;
   }
 
+}
+
+@media (max-width: 800px) {
   .focus-stage {
     grid-template-columns: 1fr;
   }
 
-  .signal-strip__inner {
-    justify-content: flex-start;
-    overflow-x: hidden;
-  }
-
-  .signal-strip p:nth-of-type(4),
-  .signal-strip p:nth-of-type(4) + span {
-    display: none;
-  }
 }
 
 @media (max-width: 640px) {
@@ -1518,17 +1566,8 @@
     justify-content: center;
   }
 
-  .signal-strip__inner {
-    gap: 13px;
-  }
-
   .signal-strip p {
     font-size: .78rem;
-  }
-
-  .signal-strip p:nth-of-type(3),
-  .signal-strip p:nth-of-type(3) + span {
-    display: none;
   }
 
   .story-section,
@@ -1887,4 +1926,83 @@
   .media-composer__actions button { flex: 1; }
   .media-composer__file-size { display: none; }
   .attachment-gallery { grid-template-columns: 1fr; }
+}
+
+/* Short explanation of what the signed-in member's role allows. */
+.profile-popover .role-note {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  opacity: 0.75;
+}
+
+@media (max-width: 1100px) {
+  .theme-toggle, .nav-toggle { flex-shrink: 0; }
+  .profile-trigger { width: 100%; }
+  .dark .nav-panel {
+    background: rgba(8, 25, 52, .98);
+    border-color: rgba(221,181,91,.2);
+  }
+  .dark .nav-panel .nav-links button { color: #aebbd0; }
+  .dark .nav-panel .nav-links button:hover,
+  .dark .nav-panel .nav-links button.is-active {
+    color: #f7f1e2;
+    background: rgba(221,181,91,.1);
+  }
+  .dark .nav-actions, .dark .nav-toggle, .dark .theme-toggle {
+    border-color: rgba(221,181,91,.2);
+  }
+  .dark .nav-toggle span { background: #f7f1e2; }
+}
+
+/* Height of Zitouna's chrome (compact navbar, then muted tabs), for pages that fill the rest of the screen. */
+.iac-app {
+  --nav-offset: 12px;
+  --nav-height: 52px;
+  --tabs-gap: 24px;
+  /* 28px buttons, 2px padding and a 1px border. */
+  --tabs-height: 34px;
+  --chrome-height: calc(var(--nav-offset) + var(--nav-height) + var(--tabs-gap) + var(--tabs-height));
+}
+@media (max-width: 640px) {
+  .iac-app { --tabs-gap: 16px; }
+}
+
+/* Zitouna's compact navbar: lower, without section links, and exactly as wide as .section-shell. */
+.iac-nav { transition: min-height 240ms ease, padding 240ms ease; }
+/* Links fade in on the way out of Zitouna; on the way in they leave at once, so nothing overlaps. */
+.nav-links { transition: opacity 240ms ease, visibility 240ms; }
+
+.nav-wrap.nav-wrap--compact { padding: var(--nav-offset) 20px 0; }
+.iac-nav.iac-nav--compact { min-height: var(--nav-height); padding: 6px 8px; gap: 16px; border-radius: 18px; }
+.iac-nav--compact .brand__mark { width: 36px; height: 36px; border-radius: 12px; }
+.iac-nav--compact .brand__name,
+.iac-nav--compact .nav-toggle { display: none; }
+.iac-nav--compact .nav-panel { position: static; min-width: 0; padding: 0; display: flex; flex-direction: row; align-items: center; gap: 12px; border: 0; background: transparent; box-shadow: none; }
+.iac-nav--compact .nav-links { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: none; }
+.iac-nav--compact .nav-back { min-width: 0; text-align: left; }
+.iac-nav--compact .nav-actions { flex-shrink: 0; gap: 8px; padding: 0; border: 0; }
+.iac-nav--compact .theme-toggle { width: 36px; height: 36px; }
+.iac-nav--compact .profile-menu,
+.iac-nav--compact .profile-trigger { flex: 0 0 auto; width: auto; }
+.iac-nav--compact .profile-trigger > span:first-child { width: 28px; height: 28px; }
+.iac-nav--compact .profile-popover { right: 0; left: auto; }
+.iac-nav--compact .nav-login { padding: 8px 12px; }
+.iac-nav--compact .nav-join { padding: 8px 16px; gap: 8px; }
+
+@media (max-width: 640px) {
+  .nav-wrap.nav-wrap--compact { padding-inline: 14px; }
+  .iac-nav.iac-nav--compact,
+  .iac-nav--compact .nav-panel { gap: 8px; }
+  .iac-nav--compact .profile-trigger { padding: 4px; }
+  /* Avatar initial only. */
+  .iac-nav--compact .profile-trigger > :not(:first-child) { display: none; }
+  .iac-nav--compact .nav-login { padding-inline: 4px; }
+  .iac-nav--compact .nav-join { padding-inline: 12px; }
+  .iac-nav--compact .nav-join span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iac-nav,
+  .nav-links { transition: none; }
 }

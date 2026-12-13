@@ -1,10 +1,13 @@
+> [!TIP]
+> **Testing instance is LIVE** — Try it now: **[152-67-66-214.sslip.io](http://152-67-66-214.sslip.io)**
+
 # Ifriqiya Academic Circle
 
 The application is organised around three user-facing areas:
 
 - **Zitouna** — unified discovery for forum posts, roadmaps, learning materials, and FAQs.
 - **About us** — the project mission and community principles.
-- **Profile** — registration, sign-in, and account controls.
+- **Profile** — registration, sign-in (through Keycloak), and account controls.
 
 ## Zitouna model
 
@@ -16,6 +19,64 @@ Forum posts, roadmaps, and learning materials are submitted as `PENDING` and onl
 
 Learning-material uploads accept PDF, audio, and video files and capture optional context about the contributor's grade, solution approach, method, and followed roadmap. Files are stored below `uploads/materials`, which is ignored by Git.
 
+## Pages and links
+
+The frontend uses hash routes. All Zitouna pages live under `#zitouna/`.
+
+| Route | Page |
+| --- | --- |
+| `#zitouna/discover`, `/materials`, `/roadmaps`, `/forum`, `/faq`, `/admin` | Zitouna tabs (`admin` is for administrators) |
+| `#zitouna/materials/{id}` | Learning material in the document viewer |
+| `#zitouna/roadmaps/new` | Create a roadmap |
+| `#zitouna/roadmaps/{id}` | Roadmap preview |
+| `#zitouna/roadmaps/{id}/nodes/{nodeId}` | Preview with that step selected and centred |
+| `#zitouna/roadmaps/{id}/edit` | Roadmap editor |
+| `#zitouna/forum/new` | Create a post |
+| `#zitouna/forum/{id}` | Forum post and replies |
+| `#zitouna/forum/{id}/attachments/{attachmentId}` | Forum attachment viewer |
+
+Old `#roadmaps...` and `#forum...` links redirect to the matching `#zitouna/...` URL.
+
+## Roadmaps
+
+- **Preview** is read-only and open to everyone who can see the roadmap. Selecting a step centres it and opens its notes beside the board (below it on narrow screens).
+- **Edit** is for the author, unless the roadmap is rejected. The editor warns before you leave through its links, the Zitouna tabs, **Back to Home** or the logo with unsaved changes. The browser's Back button does not warn.
+
+## Document viewer
+
+PDFs open in a viewer built on `react-pdf` (pdf.js), used for learning materials, forum attachments and the administrator's review files. It scrolls continuously and has page navigation, zoom and, where allowed, download. It is loaded only when a document is opened, and the pdf.js worker is bundled with the app rather than fetched from a CDN. Unapproved materials can be viewed by their author and administrators but not downloaded from the viewer.
+
+## YouTube links
+
+YouTube links in forum posts, replies, roadmap step notes and roadmap descriptions (once expanded) get a **Play YouTube video** button. Nothing is requested from YouTube until it is clicked; the player then loads from `youtube-nocookie.com`. Links must start with `http://` or `https://`.
+
+If the web server sends a Content-Security-Policy, it needs `frame-src https://www.youtube-nocookie.com`.
+
+## File security
+
+Uploaded learning materials and forum attachments are checked before anyone can open them:
+
+1. The upload is validated (allowed types, file signature, structure, 50 MB per file, 150 pages per PDF).
+2. It is scanned by ClamAV. Infected files are rejected, and uploads are refused while the scanner is unavailable.
+3. Files are served from a separate host name through signed links that expire after 10 minutes by default. Getting a link requires sign-in. PDF thumbnails use signed links too.
+
+Details, response headers and known limits: [File security pipeline](docs/file-security/README.md).
+
+## PDF upload and review
+
+Before accepting PDF uploads, build the isolated renderer from the repository root. Use `gradlew.bat` on Windows.
+
+```sh
+./gradlew pdfWorkerJar
+docker build -f docker/pdf-worker/Dockerfile -t study-pdf-worker build/pdf-worker
+```
+
+The backend starts the local image through the Docker CLI. Use a dedicated rootless Docker daemon with cgroup v2 CPU, memory and PID controls delegated to the worker. Keep the host root Docker socket away from the web application. Each conversion runs offline with a read-only filesystem, bounded scratch space and a timeout. Uploads fail if rendering or scanning fails.
+
+New material and forum PDFs must be unencrypted and fit within 150 pages, 50 million rendered pixels and 64 MiB of generated files. The worker returns pixels. The backend builds JPEG review pages and an image-only PDF, then discards the source. Select **View** in the moderation queue to step through the JPEG pages. Readers use the existing document viewer and signed links. The generated PDF loses selectable text, links and source accessibility information.
+
+Existing PDFs keep their original viewer and access rules. No database migration is required for this feature. For storage and rollback details, see the [file security pipeline](docs/file-security/README.md).
+
 ## Main API endpoints
 
 | Method | Endpoint | Purpose |
@@ -24,6 +85,8 @@ Learning-material uploads accept PDF, audio, and video files and capture optiona
 | `GET` | `/api/tags` | List approved tags and suggestions |
 | `POST` | `/api/tags/proposals` | Propose a missing tag |
 | `GET` / `POST` | `/api/learning-materials` | Browse or submit PDF/audio/video material |
+| `GET` | `/api/learning-materials/{id}/file-access` | Get signed links to a material's file (sign-in required) |
+| `GET` | `/api/forum/attachments/{id}/file-access` | Get signed links to a forum attachment (sign-in required) |
 | `GET` | `/api/faq` | Read published FAQ entries |
 | `GET` | `/api/admin/moderation` | Review pending and needs-fixing content |
 | `POST` | `/api/admin/moderation/{area}/{id}/{decision}` | Approve, reject, or request fixes |
@@ -31,15 +94,13 @@ Learning-material uploads accept PDF, audio, and video files and capture optiona
 | `POST` / `PUT` / `DELETE` | `/api/admin/faq`, `/api/admin/faq/{id}` | Maintain one-question/one-answer FAQ entries |
 | `POST` / `DELETE` | `/api/admin/users/{id}/ban` | Ban or unban a contributor |
 
-Administrator endpoints require an authenticated account that already has the `ADMIN` role in `user_roles`. The application deliberately does not auto-promote a registered user.
+Administrator endpoints require an account that has the `ADMIN` realm role in Keycloak. The application deliberately does not auto-promote a registered user.
 
 ## Run locally
 
-New accounts require email verification before signing in. Configure SMTP or the optional local Mailpit inbox using [Email verification setup](docs/SECURITY_DEPLOYMENT_REPORT.md#4-configure-and-verify-email-delivery). Existing accounts retain their current login behavior.
+Before deploying anywhere other than your own machine, follow [Deployment security](docs/DEPLOYMENT_SECURITY.md): secrets, network exposure, logging, upload limits and the release checklist.
 
-Before starting, configure independent database administrator/application passwords and provision the `studyapp` database role as described in [Security configuration and rollout](docs/SECURITY_DEPLOYMENT_REPORT.md). Existing PostgreSQL volumes need the documented migration; changing Compose variables does not rotate their credentials.
-
-1. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available for the configured PostgreSQL service.
+1. [Build the PDF worker](#pdf-upload-and-review) to enable PDF uploads. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available: `docker-compose.yml` provides PostgreSQL, Keycloak and ClamAV. On the first start ClamAV downloads its signatures for a few minutes, and uploads are refused until it is ready.
 2. In `frontend`, run `npm install` and then `npm run dev`.
 3. Open `http://127.0.0.1:5173/#home`.
 
@@ -48,25 +109,72 @@ The backend uses Java 17. Frontend production verification is `npm run build`; l
 
 
 
-Verification email delivery also requires the persistent `VERIFICATION_OUTBOX_KEY` backend secret and the [outbox schema migration](docs/authentication/verification-outbox-schema.sql). Follow the [security deployment report](docs/SECURITY_DEPLOYMENT_REPORT.md) before deploying.
+## Configuration
 
-## PDF upload and review
+All environment-specific values are read from environment variables. Every variable has a default that matches local development, so **running locally needs no setup**.
 
-Build the isolated PDF renderer before accepting PDF submissions. From the repository root, run the Gradle worker build and build the local container image.
+On a server, put them in a `.env` file in the repository root, starting from `.env.example`. Docker compose, the backend and the frontend build all read it. Use plain `KEY=value` lines without quotes, and no empty values. Real environment variables take precedence. The backend looks for `.env` in its working directory; set `APP_ENV_FILE` to use another path.
 
-```powershell
-.\gradlew.bat pdfWorkerJar
-docker build -f docker/pdf-worker/Dockerfile -t study-pdf-worker build/pdf-worker
+Server setup: [Cloud deployment](docs/file-security/cloud-deployment-fix.md).
+
+### Backend (Spring Boot)
+
+| Variable | Purpose | Local default | Test deployment |
+| --- | --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | Spring profile. `dev` registers `DevRoleOverrideFilter`, which the Dev Role Switcher needs | *(unset)* | `dev` |
+| `PORT` | HTTP port | `8080` | platform-provided |
+| `SPRING_DATASOURCE_URL` | JDBC URL | `jdbc:postgresql://localhost:5432/studydb` | your Postgres URL |
+| `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | DB credentials | `postgres` / `password` | your credentials |
+| `SPRING_DOCKER_COMPOSE_ENABLED` | Auto-start `docker-compose.yml` on boot (it also overrides the datasource URL) | `true` | `false` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call the API, no trailing slash | `http://localhost:5173,http://127.0.0.1:5173` | the frontend origin, e.g. `https://app.example.com` |
+| `KEYCLOAK_ISSUER_URI` | Issuer of the JWTs the API accepts | `http://localhost:8081/realms/iac` | `https://<keycloak-host>/realms/iac` |
+| `KEYCLOAK_BASE_URL` | Keycloak URL for the backend's admin client | `http://localhost:8081` | `https://<keycloak-host>` |
+| `KEYCLOAK_REALM` | Realm for the admin client | `iac` | `iac` |
+| `KEYCLOAK_ADMIN_CLIENT_ID` | Admin client id | `iac-backend` | `iac-backend` |
+| `IAC_BACKEND_SECRET` | Admin client secret (also used by the Keycloak realm import) | `backend-dev-secret` | a real secret |
+| `APP_UPLOAD_FORUM_DIRECTORY` / `APP_UPLOAD_MATERIAL_DIRECTORY` | Upload folders | `uploads/forum` / `uploads/materials` | a persistent path |
+| `APP_UPLOAD_THUMBNAIL_DIRECTORY` | Thumbnail folder | `uploads/thumbnails` | a persistent path |
+
+#### File security
+
+| Variable | Purpose | Local default | Test deployment |
+| --- | --- | --- | --- |
+| `APP_FILES_HOST` | Host name that serves files; must differ from the API host | `127.0.0.1` | e.g. `files.example.com` |
+| `APP_FILES_BASE_URL` | Origin used in signed links | `http://127.0.0.1:8080` | e.g. `https://files.example.com` |
+| `APP_FILES_SIGNING_KEY` | Signs file links; 32+ random bytes | *(random on each start)* | **required**, and kept stable |
+| `APP_FILES_TTL` | Signed link lifetime | `10m` | `10m` |
+| `APP_FILES_BACKFILL_ON_STARTUP` | Scan older, unscanned uploads at startup | `true` | `true` |
+| `APP_CLAMAV_HOST` / `APP_CLAMAV_PORT` | ClamAV (`clamd`) address | `localhost` / `3310` | your scanner |
+| `APP_CLAMAV_TIMEOUT` | Scanner read timeout | `60s` | `60s` |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | How `X-Forwarded-*` headers from a reverse proxy are applied | `native` | `native` |
+
+The files host must reach the same backend, and the reverse proxy must forward the `Host` header unchanged. ClamAV needs about 1 to 2 GB of RAM.
+
+### Frontend (Vite, build-time)
+
+Vite inlines these when building, so rebuild after changing them. They are read from the env files in the repository root: see `.env.example`; `.env.development` holds the local values.
+
+| Variable | Purpose | Local default | Test deployment |
+| --- | --- | --- | --- |
+| `VITE_API_BASE_URL` | Backend base URL, no trailing slash | `http://localhost:8080` | `https://<api-host>` |
+| `VITE_KEYCLOAK_URL` | Keycloak server | `http://localhost:8081` | `https://<keycloak-host>` |
+| `VITE_KEYCLOAK_REALM` | Keycloak realm | `iac` | `iac` |
+| `VITE_KEYCLOAK_CLIENT_ID` | Keycloak public client | `iac-frontend` | `iac-frontend` |
+
+### Keycloak container (docker-compose)
+
+| Variable | Purpose | Local default |
+| --- | --- | --- |
+| `FRONTEND_URL` | Frontend origin added to the `iac-frontend` client's redirect URIs/web origins on first realm import (the localhost entries are always kept) | `http://localhost:5173` |
+
+For an already-imported realm, add the deployed frontend origin to the `iac-frontend` client in the Keycloak admin console instead.
+
+### Dev Role Switcher in a deployed test build
+
+The switcher sends an `X-Dev-Role` header that the backend honours only under the `dev` profile, so the backend needs just `SPRING_PROFILES_ACTIVE=dev`. The frontend shows and uses the switcher only when `import.meta.env.DEV` is true, which a normal `vite build` makes false. To keep it in a test build without code changes, build with:
+
+```
+NODE_ENV=development npx vite build --mode development
 ```
 
-On Linux, use `./gradlew pdfWorkerJar`. The backend must be able to start the local image through Docker. Run the backend with access to a dedicated rootless Docker daemon with cgroup v2 CPU, memory, and PID controls delegated for this worker. Avoid giving an Internet-facing app access to the host root Docker socket. Each conversion runs without network access or application mounts, with a read-only filesystem, bounded scratch space, and CPU, memory, PID, and wall-clock limits. Uploads fail if the worker is unavailable or conversion fails. The application rebuilds the public PDF from bounded pixel data and discards the source after conversion.
-
-Admins review JPEG pages in the moderation queue. Approved readers receive an image-only PDF. PDFs must be unencrypted and fit within 150 pages, 50 million rendered pixels, and 64 MiB of generated files. The rebuilt PDF has no selectable text or source accessibility structure. Reply files need their own approval.
-
-Deployments that use schema validation need this change before starting the new backend. Development schema auto-update creates the column.
-
-```sql
-ALTER TABLE forum_attachments ADD COLUMN IF NOT EXISTS moderation_status VARCHAR(255);
-```
-
-PDFs stored before this feature are blocked from the review download and public content routes. Replace them through the normal upload flow and approve the replacement before sharing it. Existing reply media awaiting its first file review appears in the moderation queue.
+Do not use the `dev` profile or this build mode for a public deployment: any signed-in user could then grant themselves ADMIN.

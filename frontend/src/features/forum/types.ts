@@ -1,3 +1,5 @@
+import type { TagItem } from '../../components/TagAutocomplete'
+
 export const FORUM_POST_TITLE_MIN_LENGTH = 5
 export const FORUM_POST_TITLE_MAX_LENGTH = 150
 export const FORUM_POST_CONTENT_MAX_LENGTH = 10000
@@ -10,13 +12,13 @@ export interface ForumAttachmentResponseDto {
   mimeType: string
   type: ForumAttachmentType
   sizeBytes: number
-  contentUrl: string
   createdAt: string | null
 }
 
 export interface TagProposalDto {
   name: string
   field: 'INSTITUTION' | 'PROGRAM' | 'TOPIC' | 'SUBTOPIC'
+  typeId?: number
   parentId?: number | null
 }
 
@@ -41,7 +43,10 @@ export interface ForumPostUpdateDto {
   title?: string | null
   content?: string | null
   tags?: string[] | null
+  tagSelection?: TagSelectionDto
 }
+
+export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING'
 
 export interface ForumPostResponseDto {
   id: number
@@ -50,9 +55,20 @@ export interface ForumPostResponseDto {
   authorId: number | null
   authorUsername: string | null
   tags: string[]
+  /** The same tags with what the tag input needs to edit them. */
+  tagItems?: TagItem[]
+  /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+  institutionOrder?: number[]
+  moderationStatus: ModerationStatus
+  moderationNote: string | null
   attachments: ForumAttachmentResponseDto[]
   createdAt: string | null
   updatedAt: string | null
+  editedAt: string | null
+  /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
+  editRejectedAt?: string | null
+  editRejectionNote?: string | null
+  replyCount: number
 }
 
 export interface ForumPostFormErrors {
@@ -76,8 +92,8 @@ export interface ForumReplyResponseDto {
   authorId: number | null
   authorUsername: string | null
   attachments: ForumAttachmentResponseDto[]
-  attachmentsAwaitingReview: boolean
   createdAt: string | null
   updatedAt: string | null
+  editedAt: string | null
 }
 

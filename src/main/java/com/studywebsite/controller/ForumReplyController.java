@@ -1,28 +1,34 @@
 package com.studywebsite.controller;
 
+import com.studywebsite.security.AuthorVisibility;
 import com.studywebsite.dto.ForumReplyCreateDto;
 import com.studywebsite.dto.ForumAttachmentResponseDto;
 import com.studywebsite.dto.ForumReplyResponseDto;
 import com.studywebsite.dto.ForumReplyUpdateDto;
+import com.studywebsite.model.ForumPost;
 import com.studywebsite.model.ForumReply;
 import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.User;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
-import com.studywebsite.service.ForumReplyService;
 import com.studywebsite.service.ForumPostService;
+import com.studywebsite.service.ForumReplyService;
 import com.studywebsite.service.media.ForumAttachmentService;
 import com.studywebsite.service.media.InvalidForumContributionException;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -31,13 +37,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ForumReplyController {
 
+    private final ForumPostService forumPostService;
     private final ForumReplyService forumReplyService;
     private final ForumAttachmentService forumAttachmentService;
-    private final ForumPostService forumPostService;
-    private final com.studywebsite.security.RequestLimits writeLimits = new com.studywebsite.security.RequestLimits();
+    private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
 
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    @Transactional
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ForumReplyResponseDto> createReply(
             @PathVariable Long postId,
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
@@ -47,8 +54,9 @@ public class ForumReplyController {
         return createReply(postId, principal.userId(), dto, List.of());
     }
 
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    @Transactional
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ForumReplyResponseDto> createReplyWithMedia(
             @PathVariable Long postId,
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
@@ -60,11 +68,11 @@ public class ForumReplyController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ForumReplyResponseDto>> getRepliesByPost(@PathVariable Long postId,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-        forumPostService.getPublishedById(postId);
-        List<ForumReply> replies = forumReplyService.findByPostId(postId, page, size);
-        List<ForumReplyResponseDto> dtos = replies.stream().map(this::toResponseDto).collect(Collectors.toList());
+    public ResponseEntity<List<ForumReplyResponseDto>> getRepliesByPost(@PathVariable Long postId) {
+        requirePublishedPost(postId);
+        List<ForumReply> replies = forumReplyService.findByPostId(postId);
+        List<ForumReplyResponseDto> dtos = replies.stream()
+                .filter(this::hasVisibleAuthors).map(this::toResponseDto).collect(Collectors.toList());
         return ResponseEntity.ok(dtos);
     }
 
@@ -72,15 +80,16 @@ public class ForumReplyController {
     public ResponseEntity<ForumReplyResponseDto> getReplyById(
             @PathVariable Long postId,
             @PathVariable Long replyId) {
-        forumPostService.getPublishedById(postId);
+        requirePublishedPost(postId);
         ForumReply reply = forumReplyService.getById(replyId);
         // Verify the reply belongs to the specified post
-        if (!reply.getPost().getId().equals(postId)) {
+        if (!reply.getPost().getId().equals(postId) || !hasVisibleAuthors(reply)) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(toResponseDto(reply));
     }
 
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     @PutMapping("/{replyId}")
     public ResponseEntity<ForumReplyResponseDto> updateReply(
             @PathVariable Long postId,
@@ -88,21 +97,23 @@ public class ForumReplyController {
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @Valid @RequestBody ForumReplyUpdateDto dto) {
 
-        forumPostService.getPublishedById(postId);
-
+        requirePublishedPost(postId);
         ForumReply existing = forumReplyService.getById(replyId);
         
         // Verify the reply belongs to the specified post
         if (!existing.getPost().getId().equals(postId)) {
             return ResponseEntity.notFound().build();
         }
-        requireOwner(existing, principal.userId());
+        requireOwner(existing, principal);
 
         // Optionally, you might want to check that the updating user is the author; omitted for simplicity
         if (dto.getContent() != null) {
             String content = dto.getContent().strip();
             if (content.isBlank() && (existing.getAttachments() == null || existing.getAttachments().isEmpty())) {
                 throw new InvalidForumContributionException("Write a reply or attach a PDF, audio, or video file");
+            }
+            if (!content.equals(existing.getContent())) {
+                existing.setEditedAt(LocalDateTime.now());
             }
             existing.setContent(content);
         }
@@ -111,23 +122,29 @@ public class ForumReplyController {
         return ResponseEntity.ok(toResponseDto(saved));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{replyId}")
     public ResponseEntity<Void> deleteReply(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long postId,
             @PathVariable Long replyId) {
-        forumPostService.getPublishedById(postId);
         ForumReply reply = forumReplyService.getById(replyId);
         
         // Verify the reply belongs to the specified post
         if (!reply.getPost().getId().equals(postId)) {
             return ResponseEntity.notFound().build();
         }
-        requireOwner(reply, principal.userId());
+        requireOwner(reply, principal);
         
         forumAttachmentService.deleteForReply(replyId);
         forumReplyService.delete(replyId);
         return ResponseEntity.noContent().build();
+    }
+
+    private boolean hasVisibleAuthors(ForumReply reply) {
+        return AuthorVisibility.isVisible(reply.getAuthor())
+                && reply.getPost() != null
+                && AuthorVisibility.isVisible(reply.getPost().getAuthor());
     }
 
     private ForumReplyResponseDto toResponseDto(ForumReply r) {
@@ -150,15 +167,11 @@ public class ForumReplyController {
                 .authorId(authorId)
                 .authorUsername(authorUsername)
                 .attachments(r.getAttachments() == null ? List.of() : r.getAttachments().stream()
-                        .filter(attachment -> attachment.getModerationStatus() == ModerationStatus.APPROVED)
                         .map(ForumAttachmentResponseDto::from)
                         .toList())
-                .attachmentsAwaitingReview(r.getAttachments() != null && r.getAttachments().stream()
-                        .anyMatch(attachment -> attachment.getModerationStatus() == null
-                                || attachment.getModerationStatus() == ModerationStatus.PENDING
-                                || attachment.getModerationStatus() == ModerationStatus.NEEDS_FIXING))
                 .createdAt(r.getCreatedAt())
                 .updatedAt(r.getUpdatedAt())
+                .editedAt(r.getEditedAt())
                 .build();
     }
 
@@ -168,12 +181,11 @@ public class ForumReplyController {
             ForumReplyCreateDto dto,
             List<MultipartFile> files
     ) {
-        writeLimits.check("reply:" + userId, 120, java.time.Duration.ofHours(1));
+        writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.REPLY, userId);
         ForumReply toSave = new ForumReply();
         toSave.setContent(dto.getContent() == null ? "" : dto.getContent().strip());
 
-        com.studywebsite.model.ForumPost post = forumPostService.getPublishedById(postId);
-        toSave.setPost(post);
+        toSave.setPost(requirePublishedPost(postId));
         User author = new User();
         author.setId(userId);
         toSave.setAuthor(author);
@@ -184,14 +196,27 @@ public class ForumReplyController {
         return ResponseEntity.created(URI.create("/api/forum/posts/" + postId + "/replies/" + saved.getId())).body(response);
     }
 
+    private ForumPost requirePublishedPost(Long postId) {
+        ForumPost post = forumPostService.getById(postId);
+        ModerationStatus status = post.getModerationStatus();
+        if (status != null && status != ModerationStatus.APPROVED) {
+            throw new EntityNotFoundException("Forum post not found");
+        }
+        return post;
+    }
+
     private void requireTextOrFiles(String content, List<MultipartFile> files) {
         if ((content == null || content.isBlank()) && files.isEmpty()) {
             throw new InvalidForumContributionException("Write a reply or attach a PDF, audio, or video file");
         }
     }
 
-    private void requireOwner(ForumReply reply, Long userId) {
-        if (reply.getAuthor() == null || !userId.equals(reply.getAuthor().getId())) {
+    /** Admins may act on anyone's content; everyone else only on their own. */
+    private void requireOwner(ForumReply reply, AuthenticatedUserPrincipal principal) {
+        if (principal.isAdmin()) {
+            return;
+        }
+        if (reply.getAuthor() == null || !principal.userId().equals(reply.getAuthor().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can change this comment");
         }
     }

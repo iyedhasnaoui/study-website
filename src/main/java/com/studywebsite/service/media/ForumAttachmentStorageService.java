@@ -51,31 +51,37 @@ public class ForumAttachmentStorageService {
         String originalFilename = sanitizeFilename(file.getOriginalFilename());
         String extension = extensionOf(originalFilename);
         ForumAttachmentType attachmentType = resolveType(file.getContentType(), extension);
-        String mimeType = MediaFileInspector.inspect(file, attachmentType.name().toLowerCase(Locale.ROOT));
-        UUID id = UUID.randomUUID();
-        String storedFilename = attachmentType == ForumAttachmentType.PDF
-                ? PdfArtifacts.filename(id) : id + "." + extension;
+        // The stored MIME type comes from the verified content, never from the client.
+        String mimeType;
+        try {
+            mimeType = MediaFileInspector.inspect(file, MediaFileInspector.Category.valueOf(attachmentType.name()));
+        } catch (InvalidMediaFileException exception) {
+            throw new InvalidForumAttachmentException(exception.getMessage());
+        }
+        if (attachmentType == ForumAttachmentType.PDF) {
+            String name = PdfArtifacts.filename(UUID.randomUUID());
+            try {
+                long size = PdfArtifacts.render(file, storageRoot.resolve(name));
+                return new StoredFile(originalFilename, name, mimeType, attachmentType, size);
+            } catch (IllegalArgumentException exception) {
+                throw new InvalidForumAttachmentException(exception.getMessage());
+            }
+        }
+        String storedFilename = UUID.randomUUID() + "." + extension;
         Path destination = storageRoot.resolve(storedFilename).normalize();
 
         if (!destination.startsWith(storageRoot)) {
             throw new InvalidForumAttachmentException("Invalid attachment filename");
         }
 
-        if (attachmentType == ForumAttachmentType.PDF) {
-            long storedBytes = PdfArtifacts.render(file, destination);
-            return new StoredFile(originalFilename, storedFilename, mimeType, attachmentType, storedBytes);
-        }
-
+        FileRollback.requireHeadroom(storageRoot, file.getSize());
         try (InputStream inputStream = file.getInputStream()) {
-            if (Files.getFileStore(storageRoot).getUsableSpace() - file.getSize() < 256L * 1024 * 1024) {
-                throw new InvalidForumAttachmentException("Insufficient media storage space");
-            }
             Files.copy(inputStream, destination, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException exception) {
             FileRollback.delete(destination);
             throw new ForumAttachmentStorageException("The attachment could not be stored", exception);
         }
-        FileRollback.register(destination);
+        FileRollback.deleteUnlessCommitted(destination);
 
         return new StoredFile(
                 originalFilename,
@@ -88,8 +94,7 @@ public class ForumAttachmentStorageService {
 
     public Resource load(String storedFilename) {
         Path filePath = storageRoot.resolve(storedFilename).normalize();
-        if (!filePath.startsWith(storageRoot) || filePath.equals(storageRoot)
-                || !Files.isRegularFile(PdfArtifacts.document(filePath))) {
+        if (!filePath.startsWith(storageRoot) || !Files.isRegularFile(PdfArtifacts.document(filePath))) {
             throw new InvalidForumAttachmentException("Attachment file not found");
         }
 
@@ -102,14 +107,11 @@ public class ForumAttachmentStorageService {
 
     public void delete(String storedFilename) {
         Path filePath = storageRoot.resolve(storedFilename).normalize();
-        if (!filePath.startsWith(storageRoot) || filePath.equals(storageRoot)) return;
+        if (!filePath.startsWith(storageRoot)) return;
 
-        if (PdfArtifacts.isRendered(storedFilename)) {
-            PdfArtifacts.delete(filePath);
-            return;
-        }
         try {
-            Files.deleteIfExists(filePath);
+            if (PdfArtifacts.isRendered(storedFilename)) PdfArtifacts.delete(filePath);
+            else Files.deleteIfExists(filePath);
         } catch (IOException exception) {
             throw new ForumAttachmentStorageException("The attachment could not be deleted", exception);
         }
@@ -164,17 +166,6 @@ public class ForumAttachmentStorageService {
         if (!matches) {
             throw new InvalidForumAttachmentException("The file type does not match its filename extension");
         }
-    }
-
-    private String normalizedMimeType(String contentType, ForumAttachmentType type, String extension) {
-        if (contentType != null && !contentType.isBlank() && !contentType.equals("application/octet-stream")) {
-            return contentType.toLowerCase(Locale.ROOT);
-        }
-        return switch (type) {
-            case PDF -> "application/pdf";
-            case AUDIO -> extension.equals("webm") ? "audio/webm" : "audio/" + extension;
-            case VIDEO -> extension.equals("mov") ? "video/quicktime" : "video/" + extension;
-        };
     }
 
     private boolean hasPdfSignature(MultipartFile file) {

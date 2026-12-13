@@ -10,6 +10,7 @@ import com.studywebsite.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,23 +29,27 @@ public class TagController {
         return tagService.listTypes();
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/api/admin/tag-types")
     public ResponseEntity<ZitounaDtos.TagTypeResponse> createType(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @Valid @RequestBody ZitounaDtos.TagTypeRequest request
     ) {
-        adminGuard.requireAdmin(principal.userId());
+//        adminGuard.requireAdmin(principal.userId());
+        ///TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
         ZitounaDtos.TagTypeResponse created = tagService.createType(request);
         return ResponseEntity.created(URI.create("/api/tag-types/" + created.id())).body(created);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/api/admin/tag-types/{id}")
     public ZitounaDtos.TagTypeResponse updateType(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long id,
             @Valid @RequestBody ZitounaDtos.TagTypeRequest request
     ) {
-        adminGuard.requireAdmin(principal.userId());
+//        adminGuard.requireAdmin(principal.userId());
+        ///TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
         ZitounaDtos.TagTypeResponse updated = tagService.updateType(id, request);
         zitounaService.markContentThatBreaksCurrentTagRules();
         return updated;
@@ -54,52 +59,62 @@ public class TagController {
     public List<ZitounaDtos.TagResponse> listTags(
             @RequestParam(required = false) TagStatus status,
             @RequestParam(required = false) TagField field,
-            @RequestParam(required = false) String q
+            @RequestParam(required = false) String q,
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal
     ) {
-        if (status != null && status != TagStatus.APPROVED) {
-            return List.of();
+        // Public endpoint: only administrators may list every proposal/rejection and their reasons.
+        if (principal != null && principal.isAdmin()) {
+            return tagService.listTags(status, field, q);
         }
-        return tagService.listTags(TagStatus.APPROVED, field, q).stream()
-                .map(tag -> new ZitounaDtos.TagResponse(tag.id(), tag.name(), tag.field(), tag.type(),
-                        tag.parentId(), tag.parentName(), tag.status(), tag.aliases(), null))
-                .toList();
+        return tagService.listPublicTags(status, field, q, principal == null ? null : principal.userId());
     }
 
-    @PostMapping("/api/tags/proposals")
-    public ResponseEntity<ZitounaDtos.TagResponse> propose(
-            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
-            @Valid @RequestBody ZitounaDtos.TagProposalRequest request
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/api/admin/tags")
+    public ResponseEntity<ZitounaDtos.TagResponse> createTag(
+            @Valid @RequestBody ZitounaDtos.TagCreateRequest request
     ) {
-        ZitounaDtos.TagResponse tag = tagService.propose(request, principal.userId());
-        return ResponseEntity.created(URI.create("/api/tags/" + tag.id())).body(new ZitounaDtos.TagResponse(
-                tag.id(), tag.name(), tag.field(), tag.type(), tag.parentId(), tag.parentName(), tag.status(), tag.aliases(), null));
+        ZitounaDtos.TagResponse created = tagService.createApprovedTag(request);
+        return ResponseEntity.created(URI.create("/api/tags/" + created.id())).body(created);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/api/admin/tags/proposals")
     public List<ZitounaDtos.TagResponse> proposals(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal
     ) {
-        adminGuard.requireAdmin(principal.userId());
+//        adminGuard.requireAdmin(principal.userId()); // this one checks database instead of the security context
+        ///TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
         return tagService.listTags(TagStatus.PROPOSED, null, null);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/api/admin/tags/{id}/approve")
     public ZitounaDtos.TagResponse approve(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long id,
             @Valid @RequestBody ZitounaDtos.TagDecisionRequest request
     ) {
-        adminGuard.requireAdmin(principal.userId());
+//        adminGuard.requireAdmin(principal.userId());
+        ///TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
         return tagService.approve(id, request);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/api/admin/tags/merge")
+    public ZitounaDtos.TagResponse merge(@Valid @RequestBody ZitounaDtos.TagMergeRequest request) {
+        return zitounaService.mergeTags(request);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/api/admin/tags/{id}/reject")
     public ZitounaDtos.TagResponse reject(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long id,
             @RequestBody(required = false) ZitounaDtos.ModerationDecisionRequest request
     ) {
-        adminGuard.requireAdmin(principal.userId());
-        return tagService.reject(id, request);
+//        adminGuard.requireAdmin(principal.userId());
+        ///TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
+        return zitounaService.rejectTag(id, request);
     }
 }

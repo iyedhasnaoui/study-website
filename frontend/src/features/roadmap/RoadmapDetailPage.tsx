@@ -1,24 +1,92 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { getRoadmapById, createRoadmapNode } from './api/roadmapApi'
-import { RoadmapTree } from './components/RoadmapTree'
-import type { RoadmapResponseDto } from './types'
-import { countNodes, formatDateTime } from './utils'
+import { useAuth } from '../../auth/AuthContext'
+import { BackLink } from '../../components/BackLink'
+import { RejectedEditNote } from '../../components/RejectedEditNote'
+import { NodeCount } from '../../components/NodeCount'
+import { ClampedText } from '../zitouna/components/ClampedText'
+import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
+import { extractYouTubeIds } from '../../lib/youtube'
+import { formatShortDate } from '../../lib/formatDate'
+import { getZitounaOrigin } from '../../lib/zitounaOrigin'
+import { TAB_LABELS } from '../zitouna/ZitounaTabs'
+import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadmapApi'
+import { EditRoadmapDetailsForm } from './components/EditRoadmapDetailsForm'
+import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
+import { RoadmapPreview } from './components/RoadmapPreview'
+import { getRoadmapHash, UNSAVED_MESSAGE } from './roadmapRoutes'
+import type { RoadmapGraphResponseDto } from './types'
+
+import './roadmap.css'
 
 interface RoadmapDetailPageProps {
   roadmapId: number
+  focusNodeId?: number | null
+  /** The edit route; ignored for anyone who cannot edit. */
+  isEditing?: boolean
   onBackToFeed: () => void
-  onOpenNode: (nodeId: number) => void
+  /** Lets controls outside this page ask before leaving unsaved changes. */
+  onUnsavedChange?: (hasUnsavedChanges: boolean) => void
 }
 
-const getErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : 'Unable to load roadmap.'
+function ModerationNotice({
+                            status,
+                            note,
+                            revision = false,
+                          }: {
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | null
+  note?: string | null
+  /** The status belongs to the author's edit of an approved roadmap, which readers do not see yet. */
+  revision?: boolean
+}) {
+  if (!status || status === 'APPROVED') return null
 
-export function RoadmapDetailPage({ roadmapId, onBackToFeed, onOpenNode }: RoadmapDetailPageProps) {
-  const [roadmap, setRoadmap] = useState<RoadmapResponseDto | null>(null)
+  if (status === 'PENDING') {
+    return (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          <strong className="font-semibold">Awaiting admin approval:</strong> {revision
+            ? 'Your changes are in the moderation queue. Readers see the approved version until they are approved.'
+            : 'This roadmap is currently in the moderation queue and is only visible to its author and administrators.'}
+        </div>
+    )
+  }
+
+  if (status === 'NEEDS_FIXING') {
+    return (
+        <div className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200">
+          <strong className="font-semibold">Action required (Needs fixing):</strong> {revision
+            ? 'An administrator requested changes to your edit. Readers see the approved version.'
+            : 'An administrator requested changes before this roadmap can be published.'}
+          {note ? <p className="mt-1 font-mono text-xs">{note}</p> : null}
+        </div>
+    )
+  }
+
+  if (status === 'REJECTED') {
+    return (
+        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
+          <strong className="font-semibold">Roadmap rejected:</strong> This roadmap was rejected by an administrator and is not publicly visible.
+          {note ? <p className="mt-1 font-mono text-xs">{note}</p> : null}
+        </div>
+    )
+  }
+
+  return null
+}
+
+export function RoadmapDetailPage({
+  roadmapId,
+  focusNodeId,
+  isEditing = false,
+  onBackToFeed,
+  onUnsavedChange,
+}: RoadmapDetailPageProps) {
+  const { session, isAdmin } = useAuth()
+  const [graph, setGraph] = useState<RoadmapGraphResponseDto | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [isCreatingNode, setIsCreatingNode] = useState(false)
+  const [isDirty, setIsDirty] = useState(false)
+  const [isEditingDetails, setIsEditingDetails] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -26,16 +94,13 @@ export function RoadmapDetailPage({ roadmapId, onBackToFeed, onOpenNode }: Roadm
     const load = async () => {
       setIsLoading(true)
       setError(null)
+      setIsEditingDetails(false)
 
       try {
-        const response = await getRoadmapById(roadmapId)
-        if (isMounted) {
-          setRoadmap(response)
-        }
-      } catch (submissionError) {
-        if (isMounted) {
-          setError(getErrorMessage(submissionError))
-        }
+        const response = await getRoadmapGraph(roadmapId)
+        if (isMounted) setGraph(response)
+      } catch (loadError) {
+        if (isMounted) setError(extractErrorMessage(loadError, 'Unable to load roadmap.'))
       } finally {
         if (isMounted) setIsLoading(false)
       }
@@ -48,29 +113,40 @@ export function RoadmapDetailPage({ roadmapId, onBackToFeed, onOpenNode }: Roadm
     }
   }, [roadmapId])
 
-  const handleAddRootNode = async () => {
-    setIsCreatingNode(true)
-    setError(null)
+  // Only a mounted editor can hold unsaved changes.
+  const hasUnsavedChanges = isEditing && isDirty
 
+  useEffect(() => {
+    onUnsavedChange?.(hasUnsavedChanges)
+    return () => onUnsavedChange?.(false)
+  }, [hasUnsavedChanges, onUnsavedChange])
+
+  const leaveToFeed = useCallback(() => {
+    if (hasUnsavedChanges && !window.confirm(UNSAVED_MESSAGE)) return
+    onBackToFeed()
+  }, [hasUnsavedChanges, onBackToFeed])
+
+  const leaveToPreview = useCallback(() => {
+    if (hasUnsavedChanges && !window.confirm(UNSAVED_MESSAGE)) return
+    window.location.hash = getRoadmapHash({ name: 'detail', roadmapId })
+  }, [hasUnsavedChanges, roadmapId])
+
+  const handleDelete = useCallback(async () => {
+    if (!window.confirm('Are you sure you want to delete this roadmap? This action cannot be undone.')) return
     try {
-      const newNode = await createRoadmapNode(roadmapId, {
-        title: 'New Step',
-        content: 'Write step notes or instructions here...',
-        parentStepId: null,
-        orderIndex: roadmap?.nodes?.length ?? 0,
-      })
-
-      onOpenNode(newNode.id)
-    } catch (createError) {
-      setError(getErrorMessage(createError))
-    } finally {
-      setIsCreatingNode(false)
+      await deleteRoadmap(roadmapId)
+      onBackToFeed()
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Failed to delete roadmap.'))
     }
-  }
+  }, [roadmapId, onBackToFeed])
+
+  const backLabel = TAB_LABELS[getZitounaOrigin(getRoadmapHash({ name: 'detail', roadmapId }), 'roadmaps')]
 
   if (isLoading) {
     return (
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <main className="section-shell py-4">
+        <BackLink label={backLabel} onClick={onBackToFeed} />
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
           Loading roadmap…
         </div>
@@ -78,82 +154,163 @@ export function RoadmapDetailPage({ roadmapId, onBackToFeed, onOpenNode }: Roadm
     )
   }
 
-  if (error || !roadmap) {
+  if (error || !graph) {
     return (
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-            {error ?? 'Roadmap not found.'}
-          </div>
-          <button
-            type="button"
-            onClick={onBackToFeed}
-            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
-          >
-            Back to roadmaps
-          </button>
+      <main className="section-shell py-4">
+        <BackLink label={backLabel} onClick={onBackToFeed} />
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          {error ?? 'Roadmap not found.'}
         </div>
       </main>
     )
   }
 
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <section className="mb-8 rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-2">
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-amber-600 dark:text-amber-300">
-              Study Roadmaps
-            </p>
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
-              {roadmap.title}
-            </h1>
-            <p className="max-w-3xl text-sm text-slate-500 dark:text-zinc-400">
-              {roadmap.description || 'No description provided.'}
-            </p>
-          </div>
+  const canEdit = Boolean(session && session.user.id === graph.authorId && graph.moderationStatus !== 'REJECTED')
+  const showEditor = isEditing && canEdit
+  const deleteLink = isAdmin ? (
+    <button type="button" onClick={handleDelete} className="roadmap-link roadmap-link--muted">
+      Delete roadmap
+    </button>
+  ) : null
+  const editDetailsButton = canEdit ? (
+    <button
+      type="button"
+      onClick={() => setIsEditingDetails((open) => !open)}
+      aria-expanded={isEditingDetails}
+      aria-label="Edit description and tags"
+      title="Edit description and tags"
+      className="roadmap-icon-button -my-2"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
+           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+      </svg>
+    </button>
+  ) : null
+  const detailsForm = canEdit && isEditingDetails ? (
+    <EditRoadmapDetailsForm
+      graph={graph}
+      onCancel={() => setIsEditingDetails(false)}
+      onSaved={(updated) => {
+        // Nodes and edges stay the same objects, so an open editor keeps its unsaved changes.
+        setGraph((current) => current && {
+          ...current,
+          description: updated.description,
+          tags: updated.tags,
+          tagItems: updated.tagItems,
+          updatedAt: updated.updatedAt,
+          moderationStatus: updated.moderationStatus,
+          moderationNote: updated.moderationNote,
+          pendingRevision: updated.pendingRevision,
+          editRejectedAt: updated.editRejectedAt,
+          editRejectionNote: updated.editRejectionNote,
+        })
+        setIsEditingDetails(false)
+      }}
+    />
+  ) : null
+  // The meta line, tags and details pencil, shared by the preview header and the editor's top bar.
+  const details = (
+    <>
+      <p className="roadmap-muted flex flex-wrap items-center gap-2 text-xs">
+        <span>{graph.authorUsername ?? `User #${graph.authorId ?? '?'}`}</span>
+        <span aria-hidden="true">·</span>
+        <NodeCount count={graph.nodes.length} />
+        <span aria-hidden="true">·</span>
+        <span>{graph.edges.length} {graph.edges.length === 1 ? 'connection' : 'connections'}</span>
+        {graph.updatedAt ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>Updated {formatShortDate(graph.updatedAt)}</span>
+          </>
+        ) : null}
+      </p>
 
-          <button
-            type="button"
-            onClick={onBackToFeed}
-            className="inline-flex items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-amber-500/50 dark:hover:text-amber-200"
-          >
-            Back to roadmaps
-          </button>
-
-          <button
-              type="button"
-              onClick={handleAddRootNode}
-              disabled={isCreatingNode}
-              className="inline-flex items-center justify-center rounded-full bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isCreatingNode ? 'Adding…' : '+ Add step'}
-          </button>
+      {graph.tags && graph.tags.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {graph.tags.map((tag) => (
+            <span key={tag} className="tag-pill">#{tag}</span>
+          ))}
         </div>
+      )}
+      {editDetailsButton}
+    </>
+  )
 
-        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Author</dt>
-            <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">
-              {roadmap.authorUsername ?? (roadmap.authorId != null ? `User #${roadmap.authorId}` : 'Unknown')}
-            </dd>
-          </div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Nodes</dt>
-            <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">{countNodes(roadmap.nodes)}</dd>
-          </div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Created</dt>
-            <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">{formatDateTime(roadmap.createdAt)}</dd>
-          </div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900/60">
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Updated</dt>
-            <dd className="mt-1 font-semibold text-slate-900 dark:text-zinc-100">{formatDateTime(roadmap.updatedAt)}</dd>
-          </div>
-        </dl>
-      </section>
+  return (
+    <main className="roadmap-page section-shell py-4">
+      <BackLink label={backLabel} onClick={leaveToFeed} />
+      <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} revision={graph.pendingRevision} />
+      <RejectedEditNote rejectedAt={graph.editRejectedAt} note={graph.editRejectionNote} className="mb-4" />
 
-      <RoadmapTree nodes={roadmap.nodes} onNodeClick={onOpenNode} />
+      {showEditor ? (
+        <>
+          {detailsForm}
+          <RoadmapGraphEditor
+            roadmapId={roadmapId}
+            graph={graph}
+            canEdit={canEdit}
+            focusNodeId={focusNodeId}
+            onDirtyChange={setIsDirty}
+            onSave={setGraph}
+            topBar={
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="materials-heading">
+                  <h2>{graph.title}</h2>
+                </div>
+                {details}
+                <div className="ml-auto flex flex-wrap items-center gap-4">
+                  <button type="button" onClick={leaveToPreview} className="roadmap-link">
+                    View
+                  </button>
+                  {deleteLink}
+                </div>
+              </div>
+            }
+          />
+        </>
+      ) : (
+        <>
+          <header className="mb-4">
+            <div className="materials-heading materials-heading--compact">
+              <div className="min-w-0 flex-1">
+                <p className="eyebrow">Study Roadmaps</p>
+                <h2>{graph.title}</h2>
+                <div className="roadmap-muted max-w-170 text-sm">
+                  <ClampedText
+                    text={graph.description || 'No description provided.'}
+                    lines={1}
+                    extra={extractYouTubeIds(graph.description ?? '').length > 0
+                      ? <YouTubeEmbeds text={graph.description ?? ''} className="mt-2" />
+                      : null}
+                  />
+                </div>
+              </div>
+
+              {canEdit || deleteLink ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-4">
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
+                      className="button button--gold"
+                    >
+                      Edit
+                    </button>
+                  ) : null}
+                  {deleteLink}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-4">{details}</div>
+          </header>
+
+          {detailsForm}
+
+          <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />
+        </>
+      )}
     </main>
   )
 }

@@ -2,21 +2,18 @@ import axios from 'axios'
 
 import type {
   RoadmapCreateDto,
+  RoadmapGraphResponseDto,
+  RoadmapGraphSaveDto,
   RoadmapNodeCreateDto,
   RoadmapNodeResponseDto,
   RoadmapNodeUpdateDto,
   RoadmapResponseDto,
   RoadmapUpdateDto,
+  GetRoadmapsParams
 } from '../types'
 import { apiClient, requireAuthenticatedUser } from '../../../lib/apiClient'
-import { getPagedCollection } from '../../../lib/pagedCollection'
 
 export const roadmapApiClient = apiClient
-
-const withUserHeader = (userId?: number) => {
-  const authenticatedUser = requireAuthenticatedUser()
-  return { 'X-User-Id': String(userId ?? authenticatedUser.id) }
-}
 
 const extractErrorMessage = (error: unknown, fallback: string): string => {
   if (axios.isAxiosError(error)) {
@@ -29,8 +26,38 @@ const extractErrorMessage = (error: unknown, fallback: string): string => {
   return error instanceof Error ? error.message : fallback
 }
 
-export async function getRoadmaps(query?: string): Promise<RoadmapResponseDto[]> {
-  return getPagedCollection<RoadmapResponseDto>('/api/roadmaps', query?.trim() ? { q: query.trim() } : {})
+export interface PaginatedResponse<T> {
+  content: T[]
+  page: number
+  size: number
+  total: number
+  totalPages: number
+}
+
+export async function getRoadmaps(
+    params?: string | GetRoadmapsParams,
+): Promise<RoadmapResponseDto[] | PaginatedResponse<RoadmapResponseDto>> {
+  // Support both legacy string query and new params object
+  const query = typeof params === 'string' ? params : params?.query
+  const tags = typeof params === 'object' ? params?.tags : undefined
+  const page = typeof params === 'object' ? params?.page : undefined
+  const size = typeof params === 'object' ? params?.size : undefined
+
+  // Extract tag IDs depending on whether TagItem objects or raw IDs were passed
+  const tagIds = tags
+      ?.map((tag) => (typeof tag === 'number' ? tag : tag.id))
+      .filter((id): id is number => typeof id === 'number')
+
+  const response = await roadmapApiClient.get<RoadmapResponseDto[] | PaginatedResponse<RoadmapResponseDto>>('/api/roadmaps', {
+    params: {
+      q: query && query.trim().length > 0 ? query.trim() : undefined,
+      tagIds: tagIds && tagIds.length > 0 ? tagIds.join(',') : undefined,
+      page: page ?? undefined,
+      size: size ?? undefined,
+    },
+  })
+
+  return response.data
 }
 
 export async function getRoadmapById(id: number): Promise<RoadmapResponseDto> {
@@ -38,13 +65,9 @@ export async function getRoadmapById(id: number): Promise<RoadmapResponseDto> {
   return response.data
 }
 
-export async function createRoadmap(
-  payload: RoadmapCreateDto,
-  userId?: number,
-): Promise<RoadmapResponseDto> {
-  const response = await roadmapApiClient.post<RoadmapResponseDto>('/api/roadmaps', payload, {
-    headers: withUserHeader(userId),
-  })
+export async function createRoadmap(payload: RoadmapCreateDto): Promise<RoadmapResponseDto> {
+  requireAuthenticatedUser()
+  const response = await roadmapApiClient.post<RoadmapResponseDto>('/api/roadmaps', payload)
   return response.data
 }
 
@@ -60,6 +83,36 @@ export async function updateRoadmap(
 export async function deleteRoadmap(id: number): Promise<void> {
   requireAuthenticatedUser()
   await roadmapApiClient.delete(`/api/roadmaps/${id}`)
+}
+
+export async function getRoadmapGraph(roadmapId: number): Promise<RoadmapGraphResponseDto> {
+  const response = await roadmapApiClient.get<RoadmapGraphResponseDto>(
+    `/api/roadmaps/${roadmapId}/graph`,
+  )
+  return response.data
+}
+
+export async function saveRoadmapGraph(
+  roadmapId: number,
+  payload: RoadmapGraphSaveDto,
+): Promise<RoadmapGraphResponseDto> {
+  requireAuthenticatedUser()
+  const response = await roadmapApiClient.put<RoadmapGraphResponseDto>(
+    `/api/roadmaps/${roadmapId}/graph`,
+    payload,
+  )
+  return response.data
+}
+
+export async function extractRoadmapNode(
+  roadmapId: number,
+  nodeId: number,
+): Promise<RoadmapGraphResponseDto> {
+  requireAuthenticatedUser()
+  const response = await roadmapApiClient.post<RoadmapGraphResponseDto>(
+    `/api/roadmaps/${roadmapId}/nodes/${nodeId}/extract`,
+  )
+  return response.data
 }
 
 export async function getRoadmapNodes(roadmapId: number): Promise<RoadmapNodeResponseDto[]> {
@@ -83,12 +136,10 @@ export async function createRoadmapNode(
   roadmapId: number,
   payload: RoadmapNodeCreateDto,
 ): Promise<RoadmapNodeResponseDto> {
+  requireAuthenticatedUser()
   const response = await roadmapApiClient.post<RoadmapNodeResponseDto>(
     `/api/roadmaps/${roadmapId}/nodes`,
     payload,
-    {
-      headers: withUserHeader(),
-    },
   )
   return response.data
 }

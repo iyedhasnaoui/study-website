@@ -19,8 +19,8 @@ public class ForumReplyResponseDto {
     private Long authorId;
     private String authorUsername;
     private List<ForumAttachmentResponseDto> attachments;
-    private boolean attachmentsAwaitingReview;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime editedAt;
 }
 

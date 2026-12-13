@@ -44,9 +44,7 @@ public final class PdfArtifacts {
     public static long render(MultipartFile file, Path destination) {
         Path stage = null;
         try {
-            if (Files.getFileStore(destination.getParent()).getUsableSpace() < 256L * 1024 * 1024) {
-                throw new IOException("Insufficient space for PDF processing");
-            }
+            FileRollback.requireHeadroom(destination.getParent(), file.getSize() + 2 * PdfRenderWorker.MAX_OUTPUT_BYTES);
             stage = Files.createTempDirectory(destination.getParent(), ".pdf-render-");
             Path input = stage.resolve("source.pdf");
             Path output = stage.resolve("pixels.gz");
@@ -64,16 +62,16 @@ public final class PdfArtifacts {
             return bytes;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new InvalidForumAttachmentException("PDF rendering was interrupted");
+            throw new IllegalArgumentException("PDF rendering was interrupted", exception);
         } catch (IOException exception) {
-            throw new InvalidForumAttachmentException("The PDF could not be safely rendered", exception);
+            throw new IllegalArgumentException("The PDF could not be safely rendered", exception);
         } finally {
             if (stage != null) FileRollback.deleteDirectory(stage);
         }
     }
 
     public static int pageCount(Resource document) throws IOException {
-        if (!document.exists()) return 0;
+        if (!document.exists() || !isRendered(document.getFile().getParentFile().getName())) return 0;
         try (var files = Files.list(document.getFile().toPath().getParent())) {
             return Math.toIntExact(files.filter(path -> path.getFileName().toString().matches("[1-9][0-9]*\\.jpg"))
                     .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).count());
@@ -81,7 +79,7 @@ public final class PdfArtifacts {
     }
 
     public static Resource page(Resource document, int number) throws IOException {
-        if (number < 1 || number > PdfRenderWorker.MAX_PAGES) throw new EntityNotFoundException("Page not found");
+        if (!isRendered(document.getFile().getParentFile().getName()) || number < 1 || number > PdfRenderWorker.MAX_PAGES) throw new EntityNotFoundException("Page not found");
         Path path = document.getFile().toPath().resolveSibling(number + ".jpg");
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new EntityNotFoundException("Page not found");
         return new FileSystemResource(path);
@@ -199,6 +197,6 @@ public final class PdfArtifacts {
             bytes += Files.size(pdf);
         }
         if (bytes > PdfRenderWorker.MAX_OUTPUT_BYTES) throw new IOException("PDF artifacts are too large");
-        return bytes;
+        return Files.size(artifacts.resolve(DOCUMENT));
     }
 }

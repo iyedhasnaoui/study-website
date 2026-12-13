@@ -20,10 +20,19 @@ public class ForumPostResponseDto {
     private Long authorId;
     private String authorUsername;
     private List<String> tags;
+    /** The same tags with what the tag input needs to edit them. */
+    private List<RoadmapTagDto> tagItems;
+    /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
+    private List<Long> institutionOrder;
     private ModerationStatus moderationStatus;
     private String moderationNote;
     private List<ForumAttachmentResponseDto> attachments;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime editedAt;
+    /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
+    private LocalDateTime editRejectedAt;
+    private String editRejectionNote;
+    private Integer replyCount;
 }
 

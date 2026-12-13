@@ -1,10 +1,13 @@
 package com.studywebsite.service.media;
 
+import com.studywebsite.dto.FileAccessResponse;
+import com.studywebsite.model.ScanStatus;
+import com.studywebsite.security.AuthorVisibility;
+import com.studywebsite.service.files.FileUrlSigner;
+import java.time.Instant;
 import com.studywebsite.model.ForumAttachment;
-import com.studywebsite.model.ForumAttachmentType;
 import com.studywebsite.model.ForumPost;
 import com.studywebsite.model.ForumReply;
-import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.repository.ForumAttachmentRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.core.io.Resource;
@@ -22,15 +25,19 @@ public class ForumAttachmentService {
 
     private final ForumAttachmentRepository attachmentRepository;
     private final ForumAttachmentStorageService storageService;
-    @org.springframework.beans.factory.annotation.Autowired
-    private UploadQuotaService uploadQuotaService;
+    private final FileScanner fileScanner;
+    private final FileUrlSigner fileUrlSigner;
 
     public ForumAttachmentService(
             ForumAttachmentRepository attachmentRepository,
-            ForumAttachmentStorageService storageService
+            ForumAttachmentStorageService storageService,
+            FileScanner fileScanner,
+            FileUrlSigner fileUrlSigner
     ) {
         this.attachmentRepository = attachmentRepository;
         this.storageService = storageService;
+        this.fileScanner = fileScanner;
+        this.fileUrlSigner = fileUrlSigner;
     }
 
     @Transactional
@@ -38,13 +45,12 @@ public class ForumAttachmentService {
         validateFileCount(files);
         if (files == null || files.isEmpty()) return List.of();
 
-        uploadQuotaService.checkRate(post.getAuthor().getId());
-
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
         try {
             List<ForumAttachment> attachments = files.stream().map(file -> {
                 ForumAttachmentStorageService.StoredFile stored = storageService.store(file);
                 storedFiles.add(stored);
+                fileScanner.requireClean(file);
                 return ForumAttachment.builder()
                         .post(post)
                         .author(post.getAuthor())
@@ -53,10 +59,9 @@ public class ForumAttachmentService {
                         .mimeType(stored.mimeType())
                         .type(stored.type())
                         .sizeBytes(stored.sizeBytes())
+                        .scanStatus(ScanStatus.CLEAN)
                         .build();
             }).toList();
-            uploadQuotaService.reserve(attachments.get(0).getAuthor().getId(),
-                    attachments.stream().mapToLong(ForumAttachment::getSizeBytes).sum());
             return attachmentRepository.saveAllAndFlush(attachments);
         } catch (RuntimeException exception) {
             storedFiles.forEach(stored -> safelyDelete(stored.storedFilename()));
@@ -68,26 +73,24 @@ public class ForumAttachmentService {
     public List<ForumAttachment> attachToReply(ForumReply reply, List<MultipartFile> files) {
         validateFileCount(files);
         if (files == null || files.isEmpty()) return List.of();
-        uploadQuotaService.checkRate(reply.getAuthor().getId());
 
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
         try {
             List<ForumAttachment> attachments = files.stream().map(file -> {
                 ForumAttachmentStorageService.StoredFile stored = storageService.store(file);
                 storedFiles.add(stored);
+                fileScanner.requireClean(file);
                 return ForumAttachment.builder()
                         .reply(reply)
-                        .moderationStatus(ModerationStatus.PENDING)
                         .author(reply.getAuthor())
                         .originalFilename(stored.originalFilename())
                         .storedFilename(stored.storedFilename())
                         .mimeType(stored.mimeType())
                         .type(stored.type())
                         .sizeBytes(stored.sizeBytes())
+                        .scanStatus(ScanStatus.CLEAN)
                         .build();
             }).toList();
-            uploadQuotaService.reserve(attachments.get(0).getAuthor().getId(),
-                    attachments.stream().mapToLong(ForumAttachment::getSizeBytes).sum());
             return attachmentRepository.saveAllAndFlush(attachments);
         } catch (RuntimeException exception) {
             storedFiles.forEach(stored -> safelyDelete(stored.storedFilename()));
@@ -99,23 +102,54 @@ public class ForumAttachmentService {
     public AttachmentDownload loadForDownload(Long attachmentId) {
         ForumAttachment attachment = attachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new EntityNotFoundException("Forum attachment not found"));
-        // A valid attachment belongs to exactly one contribution. Fail closed for
-        // orphaned/ambiguous records instead of choosing a potentially public parent.
+        // A valid attachment belongs to exactly one contribution. Fail closed on orphaned or ambiguous
+        // records instead of picking a parent whose visibility may not apply to this file.
         if ((attachment.getPost() == null) == (attachment.getReply() == null)) {
             throw new EntityNotFoundException("Forum attachment not found");
         }
-        ForumPost post = attachment.getPost() != null
-                ? attachment.getPost()
-                : attachment.getReply().getPost();
-        if (post == null || (post.getModerationStatus() != null
-                && post.getModerationStatus() != ModerationStatus.APPROVED)) {
-            throw new EntityNotFoundException("Forum attachment not found");
-        }
-        if ((attachment.getReply() != null && attachment.getModerationStatus() != ModerationStatus.APPROVED)
-                || (attachment.getType() == ForumAttachmentType.PDF && !PdfArtifacts.isRendered(attachment.getStoredFilename()))) {
+        ForumPost post = attachment.getPost() != null ? attachment.getPost() : attachment.getReply().getPost();
+        if (!AuthorVisibility.isVisible(attachment.getAuthor())
+                || (attachment.getReply() != null
+                    && !AuthorVisibility.isVisible(attachment.getReply().getAuthor()))
+                || post == null || !AuthorVisibility.isVisible(post.getAuthor())
+                || (post.getModerationStatus() != null
+                && post.getModerationStatus() != com.studywebsite.model.ModerationStatus.APPROVED)) {
             throw new EntityNotFoundException("Forum attachment not found");
         }
         return new AttachmentDownload(attachment, storageService.load(attachment.getStoredFilename()));
+    }
+
+    /**
+     * Signed links for an attachment. Needs an account and a clean scan. Attachments of published posts are open
+     * to everyone; those of unpublished posts only to their uploader and admins, who get no download link until approval.
+     */
+    @Transactional(readOnly = true)
+    public FileAccessResponse fileAccess(Long attachmentId) {
+        var principal = com.studywebsite.security.CurrentUser.find().orElse(null);
+        ForumAttachment attachment = attachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new EntityNotFoundException("Forum attachment not found"));
+        // A valid attachment belongs to exactly one contribution; fail closed on orphaned or ambiguous records.
+        if ((attachment.getPost() == null) == (attachment.getReply() == null)) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        ForumPost post = attachment.getPost() != null ? attachment.getPost() : attachment.getReply().getPost();
+        boolean published = post != null && (post.getModerationStatus() == null
+                || post.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED);
+        boolean admin = principal != null && principal.isAdmin();
+        boolean uploader = principal != null && attachment.getAuthor() != null
+                && java.util.Objects.equals(attachment.getAuthor().getId(), principal.userId());
+        boolean authorsVisible = post != null && AuthorVisibility.isVisible(attachment.getAuthor(), principal)
+                && (attachment.getReply() == null || AuthorVisibility.isVisible(attachment.getReply().getAuthor(), principal))
+                && AuthorVisibility.isVisible(post.getAuthor(), principal);
+        if (post == null || attachment.getScanStatus() != ScanStatus.CLEAN
+                || !(admin || (authorsVisible && (published || uploader)))) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        Instant expires = fileUrlSigner.expiryFromNow();
+        String download = published
+                ? fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.ATTACHMENT, expires) : null;
+        return new FileAccessResponse(
+                fileUrlSigner.url(FileUrlSigner.FORUM, attachmentId, FileUrlSigner.INLINE, expires), download, expires);
     }
 
     @Transactional

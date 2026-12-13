@@ -1,7 +1,10 @@
 package com.studywebsite.service;
 
 import com.studywebsite.model.ResourceType;
+import com.studywebsite.service.media.FileRollback;
 import com.studywebsite.service.media.PdfArtifacts;
+import com.studywebsite.service.media.InvalidMediaFileException;
+import com.studywebsite.service.media.MediaFileInspector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
@@ -9,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -38,32 +42,47 @@ public class LearningMaterialStorageService {
         if (requestedType != detected) {
             throw new IllegalArgumentException("The selected material type does not match the uploaded file");
         }
-        contentType = com.studywebsite.service.media.MediaFileInspector.inspect(file,
-                requestedType.name().toLowerCase(Locale.ROOT));
+
+        if (file.getSize() > 50L * 1024L * 1024L) {
+            throw new IllegalArgumentException("Each material must be 50 MB or smaller");
+        }
+        if (detected == ResourceType.PDF) {
+            try (InputStream input = file.getInputStream()) {
+                if (!java.util.Arrays.equals(input.readNBytes(5), new byte[]{'%', 'P', 'D', 'F', '-'})) {
+                    throw new IllegalArgumentException("The selected PDF does not contain valid PDF data");
+                }
+            } catch (IOException exception) {
+                throw new IllegalStateException("The material could not be inspected", exception);
+            }
+        }
+
+        // Store the MIME type of the verified content rather than the client's claim.
+        try {
+            contentType = MediaFileInspector.inspect(file, MediaFileInspector.Category.valueOf(detected.name()));
+        } catch (InvalidMediaFileException exception) {
+            throw new IllegalArgumentException(exception.getMessage());
+        }
 
         try {
             Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
             Files.createDirectories(root);
-            String originalName = file.getOriginalFilename() == null ? "material" : Path.of(file.getOriginalFilename()).getFileName().toString();
-            String extension = extension(originalName);
-            UUID id = UUID.randomUUID();
-            Path target = root.resolve(requestedType == ResourceType.PDF
-                    ? PdfArtifacts.filename(id) : id + extension).normalize();
-            if (!target.startsWith(root)) throw new IllegalArgumentException("Invalid material filename");
-            if (requestedType == ResourceType.PDF) {
-                long storedBytes = PdfArtifacts.render(file, target);
-                return new StoredMaterial(target.toString(), originalName, contentType, storedBytes);
+            String originalName = file.getOriginalFilename() == null ? "material" : Path.of(file.getOriginalFilename().replace('\\', '/')).getFileName().toString();
+            if (detected == ResourceType.PDF) {
+                Path target = root.resolve(PdfArtifacts.filename(UUID.randomUUID()));
+                long size = PdfArtifacts.render(file, target);
+                return new StoredMaterial(target.toString(), originalName, contentType, size);
             }
-            try (java.io.InputStream in = file.getInputStream()) {
-                if (Files.getFileStore(root).getUsableSpace() - file.getSize() < 256L * 1024 * 1024) {
-                    throw new IllegalArgumentException("Insufficient media storage space");
-                }
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            String extension = extension(originalName);
+            Path target = root.resolve(UUID.randomUUID() + extension).normalize();
+            if (!target.startsWith(root)) throw new IllegalArgumentException("Invalid material filename");
+            FileRollback.requireHeadroom(root, file.getSize());
+            try (InputStream input = file.getInputStream()) {
+                Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException exception) {
-                com.studywebsite.service.media.FileRollback.delete(target);
+                FileRollback.delete(target);
                 throw exception;
             }
-            com.studywebsite.service.media.FileRollback.register(target);
+            FileRollback.deleteUnlessCommitted(target);
             return new StoredMaterial(target.toString(), originalName, contentType, file.getSize());
         } catch (IOException exception) {
             throw new IllegalStateException("The material could not be stored", exception);
@@ -79,10 +98,22 @@ public class LearningMaterialStorageService {
         return new FileSystemResource(PdfArtifacts.document(path));
     }
 
-    public void delete(String storedPath) {
-        Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
-        Path path = Path.of(storedPath).toAbsolutePath().normalize();
-        if (path.startsWith(root) && !path.equals(root)) PdfArtifacts.delete(path);
+    /** Deletes the stored material file from disk. Returns true if the file was removed. */
+    public boolean delete(String storedPath) {
+        try {
+            Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
+            Path path = Path.of(storedPath).toAbsolutePath().normalize();
+            if (!path.startsWith(root)) {
+                throw new IllegalArgumentException("Invalid material path");
+            }
+            if (PdfArtifacts.isRendered(path.getFileName().toString()) && Files.isDirectory(path)) {
+                PdfArtifacts.delete(path);
+                return Files.notExists(path);
+            }
+            return Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            throw new IllegalStateException("The material file could not be deleted", exception);
+        }
     }
 
     private ResourceType detectType(String contentType) {

@@ -48,6 +48,15 @@ public class Resource {
     @Column(name = "size_bytes")
     private Long sizeBytes;
 
+    /** File name of the generated first-page thumbnail (PDFs only); null when none could be made. */
+    @Column(name = "thumbnail_filename", length = 80)
+    private String thumbnailFilename;
+
+    /** Null until the upload has been scanned; only CLEAN files can be fetched. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scan_status", length = 16)
+    private ScanStatus scanStatus;
+
     @Column(name = "grade_note")
     private String gradeNote;
 
@@ -78,6 +87,97 @@ public class Resource {
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Set<ZitounaTag> tags = new HashSet<>();
+
+    // An owner's edit of an approved material waits here; the published fields stay public until it is approved.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "revision_status", length = 24)
+    private ModerationStatus revisionStatus;
+
+    @Column(name = "revision_note", columnDefinition = "TEXT")
+    private String revisionNote;
+
+    /** When the author's last edit was rejected (and discarded); shown only to the author until their next edit. */
+    @Column(name = "edit_rejected_at")
+    private LocalDateTime editRejectedAt;
+
+    @Column(name = "edit_rejection_note", columnDefinition = "TEXT")
+    private String editRejectionNote;
+
+    /** The last change readers saw; pending or rejected edits don't move it. Null means updatedAt. */
+    @Column(name = "published_updated_at")
+    private LocalDateTime publishedUpdatedAt;
+
+    /** The date readers see as "updated": unaffected by edits still under review. */
+    public LocalDateTime publicUpdatedAt() {
+        return publishedUpdatedAt != null ? publishedUpdatedAt : updatedAt;
+    }
+
+    @Column(name = "pending_title")
+    private String pendingTitle;
+
+    @Column(name = "pending_description", columnDefinition = "TEXT")
+    private String pendingDescription;
+
+    @Column(name = "pending_grade_note")
+    private String pendingGradeNote;
+
+    @Column(name = "pending_solution_approach", columnDefinition = "TEXT")
+    private String pendingSolutionApproach;
+
+    @Column(name = "pending_method_used", columnDefinition = "TEXT")
+    private String pendingMethodUsed;
+
+    @Column(name = "pending_roadmap_followed", columnDefinition = "TEXT")
+    private String pendingRoadmapFollowed;
+
+    @ManyToMany
+    @JoinTable(
+            name = "resource_pending_tags",
+            joinColumns = @JoinColumn(name = "resource_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Set<ZitounaTag> pendingTags = new HashSet<>();
+
+    /** The institutions in their chosen order (1st = home, 2nd = partner/host); see TagService.AppliedTags. */
+    @ManyToMany
+    @JoinTable(
+            name = "resource_pending_institution_order",
+            joinColumns = @JoinColumn(name = "resource_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderColumn(name = "position")
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.List<ZitounaTag> pendingInstitutionOrder = new java.util.ArrayList<>();
+
+    /** The institutions in their chosen order (1st = home, 2nd = partner/host); see TagService.AppliedTags. */
+    @ManyToMany
+    @JoinTable(
+            name = "resource_institution_order",
+            joinColumns = @JoinColumn(name = "resource_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderColumn(name = "position")
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.List<ZitounaTag> institutionOrder = new java.util.ArrayList<>();
+
+    /** The tags under review: the pending revision's, or the published ones. */
+    public Set<ZitounaTag> reviewTags() {
+        return revisionStatus != null ? pendingTags : tags;
+    }
+
+    /** The institution order under review: the pending revision's, or the published one. */
+    public java.util.List<ZitounaTag> reviewInstitutionOrder() {
+        return revisionStatus != null ? pendingInstitutionOrder : institutionOrder;
+    }
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

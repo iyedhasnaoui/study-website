@@ -15,27 +15,29 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 public class TagSelectionDto {
+    /** Upper bound on tags attached to one contribution, across every list below plus legacy names. */
+    public static final int MAX_TAGS = 64;
+
     private Long homeInstitutionId;
     private Long partnerInstitutionId;
 
+    @Size(max = MAX_TAGS)
     @Builder.Default
-    @Size(max = 64)
     private List<Long> institutionIds = new ArrayList<>();
 
+    @Size(max = MAX_TAGS)
     @Builder.Default
-    @Size(max = 64)
     private List<Long> programIds = new ArrayList<>();
 
+    @Size(max = MAX_TAGS)
     @Builder.Default
-    @Size(max = 64)
     private List<Long> topicIds = new ArrayList<>();
 
+    @Size(max = MAX_TAGS)
     @Builder.Default
-    @Size(max = 64)
     private List<Long> subtopicIds = new ArrayList<>();
 
-    @Valid
-    @Builder.Default
     @Size(max = 20)
-    private List<TagProposalDto> proposals = new ArrayList<>();
+    @Builder.Default
+    private List<@Valid TagProposalDto> proposals = new ArrayList<>();
 }

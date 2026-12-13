@@ -24,12 +24,23 @@ public class TagService {
     private final TagTypeDefinitionRepository typeRepository;
     private final ZitounaTagRepository tagRepository;
     private final UserRepository userRepository;
-    private final com.studywebsite.security.RequestLimits proposalLimits = new com.studywebsite.security.RequestLimits();
+    private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
+
+    private static final String EXCHANGE_LABELS = "Home,Host";
 
     @PostConstruct
     @Transactional
     public void seedTaxonomy() {
-        if (typeRepository.count() > 0) return;
+        if (typeRepository.count() > 0) {
+            // Databases seeded before institution labels existed: give Exchange its Home/Host labels once
+            typeRepository.findByNameIgnoreCase("Exchange")
+                    .filter(type -> type.getInstitutionLabels() == null)
+                    .ifPresent(type -> {
+                        type.setInstitutionLabels(EXCHANGE_LABELS);
+                        typeRepository.save(type);
+                    });
+            return;
+        }
 
         TagTypeDefinition university = saveType("University", TagField.INSTITUTION, 0, 0);
         saveType("Company", TagField.INSTITUTION, 0, 0);
@@ -39,6 +50,8 @@ public class TagService {
         saveType("Scholarship", TagField.PROGRAM, 1, 0);
         saveType("Werkstudent", TagField.PROGRAM, 1, 0);
         TagTypeDefinition exchange = saveType("Exchange", TagField.PROGRAM, 2, 0);
+        exchange.setInstitutionLabels(EXCHANGE_LABELS);
+        exchange = typeRepository.save(exchange);
         saveType("Double degree", TagField.PROGRAM, 2, 0);
         TagTypeDefinition course = saveType("Course", TagField.TOPIC, 1, 1);
         saveType("Process", TagField.TOPIC, 1, 1);
@@ -67,6 +80,7 @@ public class TagService {
                 .minimumInstitutions(orZero(request.minimumInstitutions()))
                 .minimumPrograms(orZero(request.minimumPrograms()))
                 .active(request.active() == null || request.active())
+                .institutionLabels(joinLabels(request.institutionLabels()))
                 .build()));
     }
 
@@ -84,6 +98,8 @@ public class TagService {
         type.setMinimumInstitutions(orZero(request.minimumInstitutions()));
         type.setMinimumPrograms(orZero(request.minimumPrograms()));
         type.setActive(request.active() == null || request.active());
+        // Callers that don't send labels keep the type's current ones
+        if (request.institutionLabels() != null) type.setInstitutionLabels(joinLabels(request.institutionLabels()));
         return toResponse(typeRepository.save(type));
     }
 
@@ -94,17 +110,49 @@ public class TagService {
                 .stream().map(this::toResponse).toList();
     }
 
+    /**
+     * Tag listing for non-admin callers. Approved tags are public; a proposal is visible only to the
+     * user who proposed it; rejected tags are never listed. Moderation reasons are never exposed.
+     */
+    @Transactional(readOnly = true)
+    public List<ZitounaDtos.TagResponse> listPublicTags(TagStatus status, TagField field, String query, Long callerId) {
+        TagStatus requested = status == null ? TagStatus.APPROVED : status;
+        String cleanQuery = query == null || query.isBlank() ? null : query.trim();
+        if (requested == TagStatus.APPROVED) {
+            return tagRepository.search(TagStatus.APPROVED, field, cleanQuery).stream().map(this::toPublicResponse).toList();
+        }
+        if (requested == TagStatus.PROPOSED && callerId != null) {
+            return tagRepository.search(TagStatus.PROPOSED, field, cleanQuery).stream()
+                    .filter(tag -> tag.getProposedBy() != null && callerId.equals(tag.getProposedBy().getId()))
+                    .map(this::toPublicResponse)
+                    .toList();
+        }
+        return List.of();
+    }
+
     @Transactional
     public ZitounaDtos.TagResponse propose(ZitounaDtos.TagProposalRequest request, Long userId) {
         ZitounaTag parent = requireValidParent(request.field(), request.parentId());
+        TagTypeDefinition requestedType = request.typeId() == null
+                ? null : requireProposableType(request.typeId(), request.field());
         Optional<ZitounaTag> existing = findExisting(request.name(), parent);
         if (existing.isPresent()) {
-            requireVisibleTag(existing.get(), userId);
-            return toResponse(existing.get());
+            ZitounaTag tag = existing.get();
+            if (tag.getType().getField() != request.field()) {
+                throw new IllegalArgumentException(tag.getName() + " is already a "
+                        + tag.getType().getField().name().toLowerCase() + " tag");
+            }
+            if (tag.getStatus() == TagStatus.REJECTED) {
+                throw new IllegalArgumentException("This tag was rejected and cannot be proposed again");
+            }
+            throw new IllegalArgumentException(tag.getStatus() == TagStatus.APPROVED
+                    ? "An approved tag with this name already exists"
+                    : "A proposal with this name is already awaiting review");
         }
-        proposalLimits.check("proposal:" + userId, 120, java.time.Duration.ofHours(1));
 
-        TagTypeDefinition type = defaultType(request.field());
+        // Only proposals that create a new tag count against the budget.
+        writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.TAG_PROPOSAL, userId);
+        TagTypeDefinition type = requestedType == null ? defaultType(request.field()) : requestedType;
         User proposer = userId == null ? null : userRepository.findById(userId).orElse(null);
         ZitounaTag tag = ZitounaTag.builder()
                 .name(request.name().trim())
@@ -118,13 +166,36 @@ public class TagService {
     }
 
     @Transactional
+    public ZitounaDtos.TagResponse createApprovedTag(ZitounaDtos.TagCreateRequest request) {
+        TagTypeDefinition type = typeRepository.findById(request.typeId())
+                .orElseThrow(() -> new EntityNotFoundException("Tag type not found"));
+        if (!Boolean.TRUE.equals(type.getActive())) {
+            throw new IllegalArgumentException("Tags can only use an active tag type");
+        }
+        ZitounaTag parent = requireValidParent(type.getField(), request.parentId());
+        if (findExisting(request.name(), parent).isPresent()) {
+            throw new IllegalArgumentException("A tag with this name already exists");
+        }
+        ZitounaTag tag = ZitounaTag.builder()
+                .name(request.name().trim())
+                .normalizedName(normalize(request.name()))
+                .type(type)
+                .parent(parent)
+                .status(TagStatus.APPROVED)
+                .aliases(joinAliases(request.aliases()))
+                .build();
+        return toResponse(tagRepository.save(tag));
+    }
+
+    @Transactional
     public ZitounaDtos.TagResponse approve(Long tagId, ZitounaDtos.TagDecisionRequest request) {
         ZitounaTag tag = requireTag(tagId);
         TagTypeDefinition type = typeRepository.findById(request.typeId())
                 .orElseThrow(() -> new EntityNotFoundException("Tag type not found"));
-        if (tag.getParent() != null && type.getField() != TagField.SUBTOPIC) {
-            throw new IllegalArgumentException("A child tag must use a subtopic type");
+        if (!Boolean.TRUE.equals(type.getActive()) || type.getField() != tag.getType().getField()) {
+            throw new IllegalArgumentException("A proposed tag must be approved with an active type in its field");
         }
+        requireValidParent(type.getField(), tag.getParent() == null ? null : tag.getParent().getId());
         tag.setType(type);
         tag.setAliases(joinAliases(request.aliases()));
         tag.setDecisionReason(request.reason());
@@ -142,47 +213,76 @@ public class TagService {
 
     @Transactional
     public AppliedTags resolveSelection(TagSelectionDto selection, List<String> legacyNames, Long userId) {
-        validateSelectionSize(selection, legacyNames);
+        requireBoundedSelection(selection, legacyNames);
         LinkedHashSet<ZitounaTag> tags = new LinkedHashSet<>();
-        ZitounaTag home = null;
-        ZitounaTag partner = null;
+        List<ZitounaTag> institutionOrder = new ArrayList<>();
 
         if (selection != null) {
-            home = resolveApproved(selection.getHomeInstitutionId(), TagField.INSTITUTION, false);
-            partner = resolveApproved(selection.getPartnerInstitutionId(), TagField.INSTITUTION, false);
-            if (home != null) tags.add(home);
-            if (partner != null) tags.add(partner);
-            addIds(tags, selection.getInstitutionIds(), TagField.INSTITUTION);
+            // Legacy home/partner ids come first, then the institutions in the order they were picked
+            ZitounaTag home = resolveApproved(selection.getHomeInstitutionId(), TagField.INSTITUTION, false);
+            ZitounaTag partner = resolveApproved(selection.getPartnerInstitutionId(), TagField.INSTITUTION, false);
+            if (home != null && partner != null && home.getId().equals(partner.getId())) {
+                throw new IllegalArgumentException("Home and partner institutions must be distinct");
+            }
+            if (home != null) institutionOrder.add(home);
+            if (partner != null) institutionOrder.add(partner);
+
+            List<Long> institutionIds = filterInstitutionIds(selection.getInstitutionIds(), home, partner);
+            LinkedHashSet<ZitounaTag> pickedInstitutions = new LinkedHashSet<>();
+            addIds(pickedInstitutions, institutionIds, TagField.INSTITUTION);
+            for (ZitounaTag institution : pickedInstitutions) {
+                if (!institutionOrder.contains(institution)) institutionOrder.add(institution);
+            }
+            tags.addAll(institutionOrder);
             addIds(tags, selection.getProgramIds(), TagField.PROGRAM);
             addIds(tags, selection.getTopicIds(), TagField.TOPIC);
             addIds(tags, selection.getSubtopicIds(), TagField.SUBTOPIC);
 
+            // Proposed institutions go to the position they were given among the institutions (1-based)
+            List<Map.Entry<Integer, ZitounaTag>> placed = new ArrayList<>();
             for (TagProposalDto proposal : safe(selection.getProposals())) {
                 ZitounaDtos.TagResponse created = propose(new ZitounaDtos.TagProposalRequest(
-                        proposal.getName(), proposal.getField(), proposal.getParentId()), userId);
-                tags.add(requireTag(created.id()));
+                        proposal.getName(), proposal.getField(), proposal.getParentId(), proposal.getTypeId()), userId);
+                ZitounaTag tag = requireTag(created.id());
+                tags.add(tag);
+                if (tag.getType().getField() == TagField.INSTITUTION && !institutionOrder.contains(tag)
+                        && placed.stream().noneMatch(entry -> entry.getValue().equals(tag))) {
+                    Integer position = proposal.getInstitutionPosition();
+                    placed.add(Map.entry(position == null || position < 1 ? Integer.MAX_VALUE : position, tag));
+                }
+            }
+            placed.sort(Map.Entry.comparingByKey());
+            for (Map.Entry<Integer, ZitounaTag> entry : placed) {
+                int index = Math.min(entry.getKey() - 1, institutionOrder.size());
+                institutionOrder.add(index, entry.getValue());
             }
         }
 
         for (String legacyName : safe(legacyNames)) {
             if (legacyName == null || legacyName.isBlank()) continue;
-            ZitounaTag tag = findExisting(legacyName, null).orElseGet(() -> {
+            Optional<ZitounaTag> existing = findExisting(legacyName, null);
+            ZitounaTag tag;
+            if (existing.isPresent()) {
+                tag = existing.get();
+                if (tags.contains(tag)) continue;
+                if (tag.getStatus() != TagStatus.APPROVED) {
+                    String state = tag.getStatus() == TagStatus.REJECTED
+                            ? "rejected" : "awaiting admin approval";
+                    throw new IllegalArgumentException("Tag is " + state);
+                }
+            } else {
                 ZitounaDtos.TagResponse proposed = propose(
                         new ZitounaDtos.TagProposalRequest(legacyName.trim(), TagField.TOPIC, null), userId);
-                return requireTag(proposed.id());
-            });
-            requireVisibleTag(tag, userId);
+                tag = requireTag(proposed.id());
+            }
             tags.add(tag);
         }
 
         validateRules(tags);
-        boolean needsTwoNamedInstitutions = tags.stream()
-                .filter(tag -> tag.getStatus() == TagStatus.APPROVED)
-                .anyMatch(tag -> orZero(tag.getType().getMinimumInstitutions()) >= 2);
-        if (needsTwoNamedInstitutions && (home == null || partner == null || home.getId().equals(partner.getId()))) {
-            throw new IllegalArgumentException("Exchange and double-degree content needs distinct home and partner institutions");
+        if (tags.isEmpty()) {
+            throw new IllegalArgumentException("At least one tag is required");
         }
-        return new AppliedTags(tags, home, partner);
+        return new AppliedTags(tags, institutionOrder);
     }
 
     @Transactional(readOnly = true)
@@ -200,12 +300,48 @@ public class TagService {
         );
     }
 
+    /**
+     * Rejects oversized selections before any tag is looked up or proposed, so a single request can
+     * neither insert an unbounded number of proposals nor trigger unbounded lookups. This also covers
+     * callers whose request bodies are not bean-validated (admin edits, queue edits).
+     */
+    private void requireBoundedSelection(TagSelectionDto selection, List<String> legacyNames) {
+        int count = 0;
+        for (String name : safe(legacyNames)) {
+            if (name != null && name.length() > 120) {
+                throw new IllegalArgumentException("Tag names must be at most 120 characters");
+            }
+            count++;
+        }
+        if (selection != null) {
+            if (safe(selection.getProposals()).size() > 20) {
+                throw new IllegalArgumentException("At most 20 new tags can be proposed per contribution");
+            }
+            count += safe(selection.getInstitutionIds()).size() + safe(selection.getProgramIds()).size()
+                    + safe(selection.getTopicIds()).size() + safe(selection.getSubtopicIds()).size()
+                    + safe(selection.getProposals()).size();
+            if (selection.getHomeInstitutionId() != null) count++;
+            if (selection.getPartnerInstitutionId() != null) count++;
+        }
+        if (count > TagSelectionDto.MAX_TAGS) {
+            throw new IllegalArgumentException("At most " + TagSelectionDto.MAX_TAGS + " tags per contribution");
+        }
+    }
+
+    /** Same as {@link #toResponse} but without the internal moderation reason, for non-admin responses. */
+    @Transactional(readOnly = true)
+    public ZitounaDtos.TagResponse toPublicResponse(ZitounaTag tag) {
+        ZitounaDtos.TagResponse full = toResponse(tag);
+        return new ZitounaDtos.TagResponse(full.id(), full.name(), full.field(), full.type(), full.parentId(),
+                full.parentName(), full.status(), full.aliases(), null);
+    }
+
     private void validateRules(Set<ZitounaTag> tags) {
         Set<ZitounaTag> inherited = new LinkedHashSet<>();
         for (ZitounaTag selected : tags) {
             ZitounaTag current = selected;
             while (current != null) {
-                if (current.getStatus() == TagStatus.APPROVED) inherited.add(current);
+                inherited.add(current);
                 current = current.getParent();
             }
         }
@@ -213,13 +349,15 @@ public class TagService {
         long programs = inherited.stream().filter(tag -> tag.getType().getField() == TagField.PROGRAM).count();
 
         for (ZitounaTag tag : inherited) {
+            // Approved and proposed tags both carry their type's minimums; rejected tags no longer do
+            if (tag.getStatus() == TagStatus.REJECTED) continue;
             TagTypeDefinition type = tag.getType();
             if (institutions < orZero(type.getMinimumInstitutions())) {
-                throw new IllegalArgumentException(tag.getName() + " requires at least "
+                throw new IllegalArgumentException(tag.getName() + " (" + type.getName() + ") requires at least "
                         + type.getMinimumInstitutions() + " institution tag(s)");
             }
             if (programs < orZero(type.getMinimumPrograms())) {
-                throw new IllegalArgumentException(tag.getName() + " requires at least "
+                throw new IllegalArgumentException(tag.getName() + " (" + type.getName() + ") requires at least "
                         + type.getMinimumPrograms() + " program or position tag(s)");
             }
         }
@@ -234,6 +372,71 @@ public class TagService {
         }
     }
 
+    /** Same rules a user's selection must satisfy; used when stored content is accepted. */
+    public void requireValidTagSet(Set<ZitounaTag> tags) {
+        if (tags == null || tags.isEmpty()) throw new IllegalArgumentException("At least one tag is required");
+        validateRules(tags);
+    }
+
+    /** Merges the given tags into one named {@code name}; returns the surviving tag. Callers must repoint content. */
+    @Transactional
+    public ZitounaTag mergeTags(List<Long> ids, String name, Long typeId, TagField field) {
+        Set<Long> distinct = new LinkedHashSet<>(safe(ids));
+        if (distinct.size() < 2) throw new IllegalArgumentException("Select at least two tags to merge");
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("A name for the merged tag is required");
+        String cleanName = name.trim();
+        List<ZitounaTag> tags = distinct.stream().map(this::requireTag).toList();
+        ZitounaTag first = tags.get(0);
+        for (ZitounaTag tag : tags) {
+            if (tag.getStatus() == TagStatus.REJECTED) throw new IllegalArgumentException(tag.getName() + " is rejected and cannot be merged");
+            if (tag.getType().getField() != first.getType().getField()) {
+                throw new IllegalArgumentException("Only tags of the same field can be merged");
+            }
+            if (!Objects.equals(tag.getParent() == null ? null : tag.getParent().getId(),
+                    first.getParent() == null ? null : first.getParent().getId())) {
+                throw new IllegalArgumentException("Only tags with the same parent can be merged");
+            }
+        }
+        TagTypeDefinition type = typeRepository.findById(typeId)
+                .orElseThrow(() -> new EntityNotFoundException("Tag type not found"));
+        if (!Boolean.TRUE.equals(type.getActive()) || type.getField() != field) {
+            throw new IllegalArgumentException("The merged tag needs an active type in the chosen field");
+        }
+        if (field != first.getType().getField() && (field == TagField.SUBTOPIC || first.getType().getField() == TagField.SUBTOPIC)) {
+            throw new IllegalArgumentException("Tags cannot be moved into or out of the subtopic field");
+        }
+        if (tagRepository.existsByParent_IdIn(distinct)) {
+            throw new IllegalArgumentException("Tags that have subtopics cannot be merged");
+        }
+        String normalized = normalize(cleanName);
+        // Never demote an approved tag: prefer approved candidates, then a tag already named like the result
+        List<ZitounaTag> candidates = tags.stream().filter(tag -> tag.getStatus() == TagStatus.APPROVED).toList();
+        if (candidates.isEmpty()) candidates = tags;
+        ZitounaTag target = candidates.stream().filter(tag -> tag.getNormalizedName().equals(normalized))
+                .findFirst().orElse(candidates.get(0));
+        findExisting(cleanName, target.getParent()).filter(existing -> !distinct.contains(existing.getId())).ifPresent(existing -> {
+            throw new IllegalArgumentException("A tag with this name already exists; include it in the merge");
+        });
+
+        List<String> aliases = new ArrayList<>();
+        for (ZitounaTag tag : tags) {
+            aliases.add(tag.getName());
+            aliases.addAll(splitAliases(tag.getAliases()));
+        }
+        aliases.removeIf(alias -> normalize(alias).equals(normalized));
+        for (ZitounaTag tag : tags) {
+            if (tag == target) continue;
+            tag.setStatus(TagStatus.REJECTED);
+            tag.setDecisionReason("Merged into " + cleanName);
+            tagRepository.save(tag);
+        }
+        target.setName(cleanName);
+        target.setNormalizedName(normalized);
+        target.setType(type);
+        target.setAliases(joinAliases(aliases));
+        return tagRepository.save(target);
+    }
+
     private ZitounaTag requireValidParent(TagField field, Long parentId) {
         if (field != TagField.SUBTOPIC) {
             if (parentId != null) throw new IllegalArgumentException("Only subtopics can have a parent tag");
@@ -241,7 +444,9 @@ public class TagService {
         }
         if (parentId == null) throw new IllegalArgumentException("A subtopic must belong to a topic or subtopic");
         ZitounaTag parent = requireTag(parentId);
-        if (parent.getStatus() != TagStatus.APPROVED) throw new EntityNotFoundException("Parent tag not found");
+        if (parent.getStatus() != TagStatus.APPROVED) {
+            throw new IllegalArgumentException("A subtopic must have an approved parent");
+        }
         TagField parentField = parent.getType().getField();
         if (parentField == TagField.TOPIC) return parent;
         if (parentField == TagField.SUBTOPIC && parent.getParent() != null
@@ -249,43 +454,29 @@ public class TagService {
         throw new IllegalArgumentException("Only two subtopic levels are supported");
     }
 
-    private void requireVisibleTag(ZitounaTag tag, Long userId) {
-        if (tag.getStatus() != TagStatus.APPROVED
-                && (userId == null || tag.getProposedBy() == null || !userId.equals(tag.getProposedBy().getId()))) {
-            throw new EntityNotFoundException("Tag not available");
-        }
-    }
-
-    private void validateSelectionSize(TagSelectionDto selection, List<String> legacyNames) {
-        int count = safe(legacyNames).size();
-        for (String name : safe(legacyNames)) {
-            if (name != null && name.length() > 120) throw new IllegalArgumentException("Tag names must be at most 120 characters");
-        }
-        if (selection != null) {
-            if (safe(selection.getProposals()).size() > 20) throw new IllegalArgumentException("At most 20 new tags per contribution");
-            count += safe(selection.getInstitutionIds()).size() + safe(selection.getProgramIds()).size()
-                    + safe(selection.getTopicIds()).size() + safe(selection.getSubtopicIds()).size()
-                    + safe(selection.getProposals()).size();
-            if (selection.getHomeInstitutionId() != null) count++;
-            if (selection.getPartnerInstitutionId() != null) count++;
-        }
-        if (count > 64) throw new IllegalArgumentException("At most 64 tags per contribution");
-    }
-
     private void addIds(Set<ZitounaTag> target, List<Long> ids, TagField field) {
         for (Long id : safe(ids)) {
-            ZitounaTag tag = resolveApproved(id, field, true);
-            if (tag != null) target.add(tag);
+            target.add(resolveApproved(id, field, true));
         }
     }
 
     private ZitounaTag resolveApproved(Long id, TagField field, boolean failWhenMissing) {
         if (id == null) return null;
-        ZitounaTag tag = tagRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Tag not found"));
-        if (tag.getStatus() != TagStatus.APPROVED) throw new IllegalArgumentException("Tag is awaiting admin approval");
+        ZitounaTag tag = tagRepository.findById(id).orElse(null);
+        if (tag == null) {
+            if (failWhenMissing) throw new EntityNotFoundException("Tag not found");
+            return null;
+        }
+        if (tag.getStatus() == TagStatus.REJECTED) {
+            if (failWhenMissing) throw new IllegalArgumentException("Tag is rejected");
+            return null;
+        }
         if (tag.getType().getField() != field) {
-            throw new IllegalArgumentException(tag.getName() + " is a " + tag.getType().getField().name().toLowerCase()
-                    + " tag and cannot be used as " + field.name().toLowerCase());
+            if (failWhenMissing) {
+                throw new IllegalArgumentException(tag.getName() + " is a " + tag.getType().getField().name().toLowerCase()
+                        + " tag and cannot be used as " + field.name().toLowerCase());
+            }
+            return null;
         }
         return tag;
     }
@@ -299,6 +490,15 @@ public class TagService {
 
     private ZitounaTag requireTag(Long id) {
         return tagRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Tag not found"));
+    }
+
+    private TagTypeDefinition requireProposableType(Long typeId, TagField field) {
+        TagTypeDefinition type = typeRepository.findById(typeId)
+                .orElseThrow(() -> new EntityNotFoundException("Tag type not found"));
+        if (!Boolean.TRUE.equals(type.getActive()) || type.getField() != field) {
+            throw new IllegalArgumentException("A tag must be proposed with an active type in its field");
+        }
+        return type;
     }
 
     private TagTypeDefinition defaultType(TagField field) {
@@ -329,7 +529,17 @@ public class TagService {
 
     private ZitounaDtos.TagTypeResponse toResponse(TagTypeDefinition type) {
         return new ZitounaDtos.TagTypeResponse(type.getId(), type.getName(), type.getField(),
-                type.getMinimumInstitutions(), type.getMinimumPrograms(), type.getActive());
+                type.getMinimumInstitutions(), type.getMinimumPrograms(), type.getActive(),
+                splitAliases(type.getInstitutionLabels()));
+    }
+
+    /** Trimmed labels without blanks or commas (commas separate them in storage); null when none are left. */
+    private String joinLabels(List<String> labels) {
+        if (labels == null) return null;
+        String joined = labels.stream().filter(Objects::nonNull)
+                .map(label -> label.replace(",", " ").trim()).filter(label -> !label.isBlank())
+                .limit(10).collect(Collectors.joining(","));
+        return joined.isEmpty() ? null : joined;
     }
 
     private String normalize(String value) {
@@ -357,6 +567,21 @@ public class TagService {
         return values == null ? List.of() : values;
     }
 
-    public record AppliedTags(Set<ZitounaTag> tags, ZitounaTag homeInstitution, ZitounaTag partnerInstitution) {
+    private List<Long> filterInstitutionIds(List<Long> institutionIds, ZitounaTag home, ZitounaTag partner) {
+        return safe(institutionIds).stream()
+                .filter(id -> home == null || !id.equals(home.getId()))
+                .filter(id -> partner == null || !id.equals(partner.getId()))
+                .collect(Collectors.toList());
+    }
+
+    /** The applied tags, with the institutions in their chosen order (home is first, partner second). */
+    public record AppliedTags(Set<ZitounaTag> tags, List<ZitounaTag> institutionOrder) {
+        public ZitounaTag homeInstitution() {
+            return institutionOrder.isEmpty() ? null : institutionOrder.get(0);
+        }
+
+        public ZitounaTag partnerInstitution() {
+            return institutionOrder.size() < 2 ? null : institutionOrder.get(1);
+        }
     }
 }

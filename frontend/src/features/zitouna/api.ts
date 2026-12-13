@@ -1,102 +1,259 @@
-import { apiClient } from '../../lib/apiClient'
-import { getPagedCollection } from '../../lib/pagedCollection'
+import {apiClient} from '../../lib/apiClient'
 import type {
-  FaqEntry,
-  FeedArea,
-  FeedItem,
-  LearningMaterial,
-  ModerationQueueItem,
-  TagField,
-  TagTypeDefinition,
-  TagTypePayload,
-  ZitounaTag,
+    FaqEntry,
+    FeedArea,
+    FeedItem,
+    LearningMaterial,
+    ModerationQueueItem,
+    TagField,
+    TagStatus,
+    TagCreatePayload,
+    TagTypeDefinition,
+    TagTypePayload,
+    ZitounaTag,
 } from './types'
 
-export async function getTags(field?: TagField): Promise<ZitounaTag[]> {
-  const response = await apiClient.get<ZitounaTag[]>('/api/tags', { params: field ? { field } : undefined })
-  return response.data
+export const TAGS_UPDATED_EVENT = 'study-website:tags-updated'
+
+export function notifyTagsUpdated(): void {
+    window.dispatchEvent(new Event(TAGS_UPDATED_EVENT))
+}
+
+export async function getTags(field?: TagField, status?: TagStatus): Promise<ZitounaTag[]> {
+    const response = await apiClient.get<ZitounaTag[]>('/api/tags', {params: field || status ? {field, status} : undefined})
+    return response.data
+}
+
+export interface ApprovedRoadmapItem {
+    id: number
+    title: string
+}
+
+export async function getApprovedRoadmapTitles(): Promise<ApprovedRoadmapItem[]> {
+    const response = await apiClient.get<ApprovedRoadmapItem[]>('/api/roadmaps/approved-titles')
+    return response.data
 }
 
 export async function getTagTypes(): Promise<TagTypeDefinition[]> {
-  const response = await apiClient.get<TagTypeDefinition[]>('/api/tag-types')
-  return response.data
+    const response = await apiClient.get<TagTypeDefinition[]>('/api/tag-types')
+    return response.data
 }
 
-export async function proposeTag(payload: { name: string; field: TagField; parentId?: number }): Promise<ZitounaTag> {
-  const response = await apiClient.post<ZitounaTag>('/api/tags/proposals', payload)
-  return response.data
+
+export interface PaginatedResponse<T> {
+    content: T[]
+    page: number
+    size: number
+    total: number
+    totalPages: number
 }
 
 export async function getZitounaFeed(filters: {
-  query?: string
-  areas?: FeedArea[]
-  tagIds?: number[]
-}): Promise<FeedItem[]> {
-  const result = await getPagedCollection<FeedItem>('/api/zitouna/feed', {
-      q: filters.query || undefined,
-      areas: filters.areas?.length ? filters.areas.join(',') : undefined,
-      tagIds: filters.tagIds?.length ? filters.tagIds.join(',') : undefined,
-  })
-  return result.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    query?: string
+    areas?: FeedArea[]
+    tagIds?: number[]
+    page?: number
+    size?: number
+}): Promise<FeedItem[] | PaginatedResponse<FeedItem>> {
+    const response = await apiClient.get<FeedItem[] | PaginatedResponse<FeedItem>>('/api/zitouna/feed', {
+        params: {
+            q: filters.query || undefined,
+            areas: filters.areas?.length ? filters.areas.join(',') : undefined,
+            tagIds: filters.tagIds?.length ? filters.tagIds.join(',') : undefined,
+            page: filters.page ?? undefined,
+            size: filters.size ?? undefined,
+        },
+    })
+    return response.data
 }
 
-export async function getLearningMaterials(includeMine = false): Promise<LearningMaterial[]> {
-  const result = await getPagedCollection<LearningMaterial>('/api/learning-materials', { includeMine })
-  return result.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+export async function getLearningMaterials(params?: {
+    includeMine?: boolean
+    query?: string
+    tagIds?: number[]
+    page?: number
+    size?: number
+}): Promise<LearningMaterial[] | PaginatedResponse<LearningMaterial>> {
+    const response = await apiClient.get<LearningMaterial[] | PaginatedResponse<LearningMaterial>>('/api/learning-materials', {
+        params: {
+            includeMine: params?.includeMine ?? false,
+            q: params?.query && params.query.trim().length > 0 ? params.query.trim() : undefined,
+            tagIds: params?.tagIds && params.tagIds.length > 0 ? params.tagIds.join(',') : undefined,
+            page: params?.page ?? undefined,
+            size: params?.size ?? undefined,
+        },
+    })
+    return response.data
+}
+
+export async function getLearningMaterial(id: number): Promise<LearningMaterial> {
+    const response = await apiClient.get<LearningMaterial>(`/api/learning-materials/${id}`)
+    return response.data
+}
+
+/** The owner's edit of the details and tags (the file stays). An approved material stays public until the edit is approved. */
+export async function updateLearningMaterial(id: number, payload: Record<string, unknown>): Promise<LearningMaterial> {
+    const response = await apiClient.put<LearningMaterial>(`/api/learning-materials/${id}`, payload)
+    return response.data
+}
+
+export async function deleteLearningMaterial(id: number): Promise<void> {
+    await apiClient.delete(`/api/admin/learning-materials/${id}`)
 }
 
 export async function submitLearningMaterial(
-  payload: Record<string, unknown>,
-  file: File,
+    payload: {
+        title: string
+        description?: string
+        type: string
+        gradeNote?: string
+        solutionApproach?: string
+        methodUsed?: string
+        roadmapFollowed?: string
+        tags?: {
+            homeInstitutionId?: number | null
+            partnerInstitutionId?: number | null
+            institutionIds?: number[]
+            programIds?: number[]
+            topicIds?: number[]
+            subtopicIds?: number[]
+            proposals?: { name: string; field: TagField; typeId?: number; parentId?: number | null }[]
+        }
+    },
+    file: File,
 ): Promise<LearningMaterial> {
-  const data = new FormData()
-  data.append('payload', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
-  data.append('file', file, file.name)
-  const response = await apiClient.post<LearningMaterial>('/api/learning-materials', data)
-  return response.data
+    const formData = new FormData()
+    formData.append('file', file)
+
+    // Construct JSON object matching ZitounaDtos.LearningMaterialRequest
+    const materialPayload = {
+        title: payload.title,
+        description: payload.description || '',
+        type: payload.type,
+        gradeNote: payload.gradeNote || '',
+        solutionApproach: payload.solutionApproach || '',
+        methodUsed: payload.methodUsed || '',
+        roadmapFollowed: payload.roadmapFollowed || '',
+        tags: {
+            homeInstitutionId: payload.tags?.homeInstitutionId ?? null,
+            partnerInstitutionId: payload.tags?.partnerInstitutionId ?? null,
+            institutionIds: payload.tags?.institutionIds ?? [],
+            programIds: payload.tags?.programIds ?? [],
+            topicIds: payload.tags?.topicIds ?? [],
+            subtopicIds: payload.tags?.subtopicIds ?? [],
+            proposals: payload.tags?.proposals ?? [],
+        },
+    }
+
+    formData.append(
+        'payload',
+        new Blob([JSON.stringify(materialPayload)], { type: 'application/json' }),
+    )
+
+    const response = await apiClient.post<LearningMaterial>('/api/learning-materials', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    })
+
+    return response.data
 }
 
-export async function getFaq(): Promise<FaqEntry[]> {
-  const result = await getPagedCollection<FaqEntry>('/api/faq')
-  return result.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+export async function getFaq(filters?: {
+    query?: string
+    tagIds?: number[]
+    page?: number
+    size?: number
+}): Promise<FaqEntry[] | PaginatedResponse<FaqEntry>> {
+    const response = await apiClient.get<FaqEntry[] | PaginatedResponse<FaqEntry>>('/api/faq', {
+        params: {
+            q: filters?.query || undefined,
+            tagIds: filters?.tagIds?.length ? filters.tagIds.join(',') : undefined,
+            page: filters?.page ?? undefined,
+            size: filters?.size ?? undefined,
+        },
+    })
+    return response.data
 }
 
-export async function createFaq(payload: { question: string; answer: string; published: boolean }): Promise<FaqEntry> {
-  const response = await apiClient.post<FaqEntry>('/api/admin/faq', payload)
-  return response.data
+export async function createFaq(payload: {
+    question: string;
+    answer: string;
+    published: boolean;
+    tags?: Record<string, unknown>
+}): Promise<FaqEntry> {
+    const response = await apiClient.post<FaqEntry>('/api/admin/faq', payload)
+    return response.data
+}
+
+// Omit the 'tags' array from the Partial payload and replace it with an optional tag selection
+export async function updateFaq(id: number, payload: Partial<Omit<FaqEntry, 'tags'> & {
+    tags: Record<string, unknown>
+}>): Promise<FaqEntry> {
+    const response = await apiClient.patch<FaqEntry>(`/api/admin/faq/${id}`, payload)
+    return response.data
+}
+
+export async function deleteFaq(id: number): Promise<void> {
+    await apiClient.delete(`/api/admin/faq/${id}`)
 }
 
 export async function createTagType(payload: TagTypePayload): Promise<TagTypeDefinition> {
-  const response = await apiClient.post<TagTypeDefinition>('/api/admin/tag-types', payload)
-  return response.data
+    const response = await apiClient.post<TagTypeDefinition>('/api/admin/tag-types', payload)
+    return response.data
 }
 
-export async function getModerationQueue(): Promise<ModerationQueueItem[]> {
-  const response = await apiClient.get<ModerationQueueItem[]>('/api/admin/moderation')
-  return response.data
+export async function createTag(payload: TagCreatePayload): Promise<ZitounaTag> {
+    const response = await apiClient.post<ZitounaTag>('/api/admin/tags', payload)
+    return response.data
+}
+
+export async function getModerationQueue(params?: {
+    query?: string
+    areas?: FeedArea[]
+    tagIds?: number[]
+    page?: number
+    size?: number
+}): Promise<PaginatedResponse<ModerationQueueItem> | ModerationQueueItem[]> {
+    const response = await apiClient.get<PaginatedResponse<ModerationQueueItem> | ModerationQueueItem[]>('/api/admin/moderation', {
+        params: {
+            q: params?.query || undefined,
+            areas: params?.areas?.length ? params.areas.join(',') : undefined,
+            tagIds: params?.tagIds?.length ? params.tagIds.join(',') : undefined,
+            page: params?.page ?? undefined,
+            size: params?.size ?? undefined,
+        },
+    })
+    return response.data
 }
 
 export async function moderate(
-  item: ModerationQueueItem,
-  decision: 'approve' | 'reject' | 'needs-fixing',
-  note = '',
+    item: ModerationQueueItem,
+    decision: 'approve' | 'reject' | 'needs-fixing',
+    note = '',
 ): Promise<void> {
-  await apiClient.post(`/api/admin/moderation/${item.area}/${item.id}/${decision}`, { note })
+    await apiClient.post(`/api/admin/moderation/${item.area}/${item.id}/${decision}`, {note, version: item.details?.version})
+}
+
+export async function editQueuedItem(item: ModerationQueueItem, payload: Record<string, unknown>): Promise<void> {
+    await apiClient.put(`/api/admin/moderation/${item.area}/${item.id}`, payload)
 }
 
 export async function getTagProposals(): Promise<ZitounaTag[]> {
-  const response = await apiClient.get<ZitounaTag[]>('/api/admin/tags/proposals')
-  return response.data
+    const response = await apiClient.get<ZitounaTag[]>('/api/admin/tags/proposals')
+    return response.data
+}
+
+export async function mergeTags(ids: number[], name: string, typeId: number, field: string): Promise<void> {
+    await apiClient.post('/api/admin/tags/merge', {ids, name, typeId, field})
 }
 
 export async function decideTag(
-  tag: ZitounaTag,
-  decision: 'approve' | 'reject',
-  typeId?: number,
+    tag: ZitounaTag,
+    decision: 'approve' | 'reject',
+    typeId?: number,
 ): Promise<void> {
-  if (decision === 'approve') {
-    await apiClient.post(`/api/admin/tags/${tag.id}/approve`, { typeId, aliases: tag.aliases })
-  } else {
-    await apiClient.post(`/api/admin/tags/${tag.id}/reject`, { note: 'Not part of the approved taxonomy' })
-  }
+    if (decision === 'approve') {
+        await apiClient.post(`/api/admin/tags/${tag.id}/approve`, {typeId, aliases: tag.aliases})
+    } else {
+        await apiClient.post(`/api/admin/tags/${tag.id}/reject`, {note: 'Not part of the approved taxonomy'})
+    }
 }

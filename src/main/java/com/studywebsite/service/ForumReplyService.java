@@ -36,13 +36,6 @@ public class ForumReplyService {
         return forumReplyRepository.findByPost_Id(postId);
     }
 
-    public List<ForumReply> findByPostId(Long postId, int page, int size) {
-        var validated = PublicContentQuery.page(page, size);
-        return forumReplyRepository.findByPost_Id(postId,
-                org.springframework.data.domain.PageRequest.of(validated.getPageNumber(), validated.getPageSize(),
-                        org.springframework.data.domain.Sort.by("id")));
-    }
-
     public List<ForumReply> searchByContent(String contentPart) {
         return forumReplyRepository.findByContentContainingIgnoreCase(contentPart);
     }

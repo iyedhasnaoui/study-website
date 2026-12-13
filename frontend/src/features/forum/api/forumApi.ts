@@ -6,8 +6,7 @@ import type {
   ForumReplyResponseDto,
   ForumReplyUpdateDto,
 } from '../types'
-import { apiClient, requireAuthenticatedUser } from '../../../lib/apiClient'
-import { getPagedCollection } from '../../../lib/pagedCollection'
+import { apiClient, requireAuthenticatedUser, resolveApiUrl } from '../../../lib/apiClient'
 
 export const forumApiClient = apiClient
 
@@ -16,8 +15,35 @@ const withUserHeader = (userId?: number) => {
   return { 'X-User-Id': String(userId ?? authenticatedUser.id) }
 }
 
-export async function getForumPosts(tag?: string): Promise<ForumPostResponseDto[]> {
-  return getPagedCollection<ForumPostResponseDto>('/api/forum/posts', tag?.trim() ? { tag: tag.trim() } : {})
+export interface PaginatedResponse<T> {
+  content: T[]
+  page: number
+  size: number
+  total: number
+  totalPages: number
+}
+
+export interface GetForumPostsParams {
+  query?: string
+  tagIds?: number[]
+  tag?: string
+  page?: number
+  size?: number
+}
+
+export async function getForumPosts(params?: GetForumPostsParams): Promise<ForumPostResponseDto[] | PaginatedResponse<ForumPostResponseDto>> {
+  const buildParams: Record<string, string> = {}
+  if (params?.query && params.query.trim().length > 0) buildParams.q = params.query.trim()
+  if (params?.tagIds && params.tagIds.length > 0) buildParams.tagIds = params.tagIds.join(',')
+  if (params?.tag && params.tag.trim().length > 0) buildParams.tag = params.tag.trim()
+  if (params?.page !== undefined) buildParams.page = String(params.page)
+  if (params?.size !== undefined) buildParams.size = String(params.size)
+
+  const response = await forumApiClient.get<ForumPostResponseDto[] | PaginatedResponse<ForumPostResponseDto>>('/api/forum/posts', {
+    params: Object.keys(buildParams).length > 0 ? buildParams : undefined,
+  })
+
+  return response.data
 }
 
 export async function getForumPostById(id: number): Promise<ForumPostResponseDto> {
@@ -83,7 +109,11 @@ export async function deleteForumPost(id: number, userId?: number): Promise<void
 }
 
 export async function getRepliesByPostId(postId: number): Promise<ForumReplyResponseDto[]> {
-  return getPagedCollection<ForumReplyResponseDto>(`/api/forum/posts/${postId}/replies`)
+  const response = await forumApiClient.get<ForumReplyResponseDto[]>(
+    `/api/forum/posts/${postId}/replies`,
+  )
+
+  return response.data
 }
 
 export async function createReply(
@@ -141,5 +171,20 @@ export async function deleteReply(
   await forumApiClient.delete(`/api/forum/posts/${postId}/replies/${id}`, {
     headers: withUserHeader(userId),
   })
+}
+
+export async function getTags(): Promise<string[]> {
+  const response = await fetch(resolveApiUrl('/api/tags'), {
+    headers: {
+      Accept: 'application/json',
+    },
+  })
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch tags')
+  }
+
+  const data: Array<{ name: string }> = await response.json()
+  return data.map((tag) => tag.name)
 }
 
