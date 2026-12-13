@@ -313,3 +313,34 @@
 .dark .zitouna-search .zitouna-search__clear { background: transparent; color: var(--gold-400); }
 .dark .zitouna-search .zitouna-search__icon:hover { background: rgba(221,181,91,.1); }
 .dark .zitouna-search__count { background: var(--gold-500); color: var(--navy-950); }
+
+/* Keep the file viewer within its column, including at high zoom. */
+.admin-grid > div, .review-card, .review-details > div { min-width: 0; }
+.review-card > .review-details { display: block; }
+.review-title { color: inherit; text-decoration: underline; text-decoration-color: var(--gold-500); text-underline-offset: .22em; overflow-wrap: anywhere; }
+.review-title:hover { color: var(--gold-600); }
+.review-title::after { content: ' ↗' / ''; font-size: .85em; color: var(--gold-600); }
+.review-page { padding-block: 1rem 3rem; }
+.review-page .review-card { margin-top: 1rem; padding: clamp(14px, 2.5vw, 32px); }
+.review-page h1 { font: 400 clamp(1.6rem, 3vw, 2.4rem)/1.15 Georgia,serif; margin: .35em 0; overflow-wrap: anywhere; }
+.review-page .review-details p { font-size: 1rem; line-height: 1.65; white-space: pre-wrap; }
+.review-page .review-card button { font-size: .85rem; min-height: 38px; }
+.review-page .review-actions { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; gap: .65rem; }
+.review-page .review-actions .review-accept { background: var(--gold-500); color: var(--navy-950); }
+.review-page .doc-viewer__stage--document { height: 72dvh; }
+.review-page .doc-viewer__pager { gap: .6rem; }
+
+/* Highlight the page underneath without drawing the selection font over the image. */
+.doc-viewer .textLayer span::selection { color: transparent; background-color: rgba(75, 119, 255, .32); }
+.review-page .doc-viewer { margin-top: 1.5rem; }
+.review-page .doc-viewer__row { min-width: 0; }
+.review-page .doc-viewer__title { min-width: 0; }
+
+.review-card .review-ownership {
+    margin: 1rem 0 .75rem;
+    border-left: 3px solid var(--gold-500);
+    padding: .7rem 1rem;
+    background: color-mix(in srgb, var(--gold-500) 10%, transparent);
+    font-size: .9rem;
+    line-height: 1.5;
+}

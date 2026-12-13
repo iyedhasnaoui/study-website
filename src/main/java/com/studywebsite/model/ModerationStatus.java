@@ -4,5 +4,6 @@ public enum ModerationStatus {
     PENDING,
     APPROVED,
     REJECTED,
-    NEEDS_FIXING
+    NEEDS_FIXING,
+    WITHDRAWN
 }

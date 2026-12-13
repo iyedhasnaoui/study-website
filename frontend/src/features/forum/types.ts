@@ -46,7 +46,7 @@ export interface ForumPostUpdateDto {
   tagSelection?: TagSelectionDto
 }
 
-export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING'
+export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN'
 
 export interface ForumPostResponseDto {
   id: number

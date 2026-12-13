@@ -37,6 +37,11 @@ class ProposedTagAutoApprovalTest {
     @Autowired ZitounaTagRepository tagRepo;
     @MockitoBean JwtDecoder decoder;
 
+    private Long reviewerId() {
+        return users.saveAndFlush(User.builder().username("independent-reviewer")
+                .email("independent-reviewer@example.test").passwordHash("external").build()).getId();
+    }
+
     @Test
     void approvingLearningMaterialAutoApprovesProposedTags() throws Exception {
         User author = users.saveAndFlush(User.builder().username("material-author")
@@ -67,7 +72,7 @@ class ProposedTagAutoApprovalTest {
 
         // Approve the material via admin moderation
         mvc.perform(post("/api/admin/moderation/LEARNING_MATERIAL/" + material.getId() + "/approve")
-                        .with(TestAuth.admin(author.getId()))
+                        .with(TestAuth.admin(reviewerId()))
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isNoContent());
@@ -109,7 +114,7 @@ class ProposedTagAutoApprovalTest {
 
         // Reject the material
         mvc.perform(post("/api/admin/moderation/LEARNING_MATERIAL/" + material.getId() + "/reject")
-                        .with(TestAuth.admin(author.getId()))
+                        .with(TestAuth.admin(reviewerId()))
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isNoContent());
@@ -150,7 +155,7 @@ class ProposedTagAutoApprovalTest {
 
         // Approve the forum post
         mvc.perform(post("/api/admin/moderation/FORUM/" + post.getId() + "/approve")
-                        .with(TestAuth.admin(author.getId()))
+                        .with(TestAuth.admin(reviewerId()))
                         .contentType("application/json")
                         .content("{\"version\":" + post.getVersion() + "}"))
                 .andExpect(status().isNoContent());
@@ -188,7 +193,7 @@ class ProposedTagAutoApprovalTest {
 
         // Approve the roadmap
         mvc.perform(post("/api/admin/moderation/ROADMAP/" + roadmap.getId() + "/approve")
-                        .with(TestAuth.admin(author.getId()))
+                        .with(TestAuth.admin(reviewerId()))
                         .contentType("application/json")
                         .content("{\"version\":" + roadmap.getVersion() + "}"))
                 .andExpect(status().isNoContent());

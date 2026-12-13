@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {Document, Page, pdfjs} from 'react-pdf'
+import 'react-pdf/dist/Page/TextLayer.css'
 
 // Worker is bundled with the app (no CDN).
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
@@ -200,7 +201,8 @@ export default function DocumentViewer({fileUrl, title, header, onBack, backLabe
                                          style={{width: pageWidth, height: Math.round(pageWidth * (ratios[number] ?? ratios[1] ?? DEFAULT_PAGE_RATIO))}}>
                                         {visible.has(number) ? (
                                             <Page suspense={false} pageNumber={number} width={pageWidth} renderAnnotationLayer={false}
-                                                  renderTextLayer={false} renderForms={false}
+                                                  renderTextLayer renderForms={false}
+                                                  devicePixelRatio={Math.max(window.devicePixelRatio || 1, Math.min(2, 2600 / pageWidth))}
                                                   onLoadSuccess={(page) => {
                                                       const ratio = page.originalHeight / page.originalWidth
                                                       setRatios((previous) => previous[number] === ratio ? previous : {...previous, [number]: ratio})

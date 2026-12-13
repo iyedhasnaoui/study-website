@@ -94,3 +94,55 @@ it('paginates the queue and steps back a page when the last item on the last pag
   expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
   expect(get).toHaveBeenCalledWith('/api/admin/moderation', { params: { areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 1, size: 10 } })
 })
+
+it('opens a full review by area and id and returns to the filtered queue', async () => {
+  const content = 'Detailed submission. '.repeat(22) + 'Final paragraph.'
+  const item = { area: 'FORUM', id: 42, title: 'Review me', authorUsername: 'writer', details: { content, version: 3 } }
+  const get = vi.spyOn(apiClient, 'get').mockImplementation(url => Promise.resolve({
+    data: url === '/api/admin/moderation' ? [item] : [],
+  }))
+  window.history.replaceState(null, '', '/#zitouna/admin')
+  render(<QueryClientProvider client={new QueryClient()}><ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()} /></QueryClientProvider>)
+  const link = await screen.findByRole('link', { name: 'Review me' })
+  expect(link).toHaveAttribute('href', '#zitouna/admin/FORUM/42')
+  expect(screen.queryByText(/Final paragraph/)).toBeNull()
+  await userEvent.click(link)
+  expect(await screen.findByText(/Final paragraph/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Accept' })).toBeVisible()
+  expect(get).toHaveBeenCalledWith('/api/admin/moderation', expect.objectContaining({
+    params: expect.objectContaining({ itemId: 42, areas: 'FORUM' }),
+  }))
+  await userEvent.click(screen.getByRole('button', { name: /Back to approval queue/ }))
+  expect(await screen.findByRole('link', { name: 'Review me' })).toBeVisible()
+})
+
+it('keeps own submissions visible and editable but reserves decisions for another admin', async () => {
+  const own = {area: 'FORUM', id: 43, title: 'My post', authorId: 1, details: {version: 2}}
+  const revision = {area: 'ROADMAP', id: 44, title: 'My edit', authorId: 8,
+    details: {version: 4, reviewKind: 'Edited roadmap awaiting approval', revisionSubmittedById: 1}}
+  const other = {area: 'LEARNING_MATERIAL', id: 45, title: 'Other notes', authorId: 2, details: {}}
+  vi.spyOn(apiClient, 'get').mockImplementation(url => Promise.resolve({
+    data: url === '/api/admin/moderation' ? [own, revision, other] : [],
+  }))
+  const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: undefined })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  window.history.replaceState(null, '', '/#zitouna/admin')
+  render(<QueryClientProvider client={new QueryClient()}><ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()} /></QueryClientProvider>)
+  const card = within((await screen.findByRole('link', {name: 'My post'})).closest('article')!)
+  expect(card.getByText(/Another administrator must review/)).toBeVisible()
+  expect(card.getByRole('button', {name: 'Edit'})).toBeVisible()
+  expect(card.queryByRole('button', {name: /Accept|Reject|Needs fixing/})).toBeNull()
+  const others = within(screen.getByRole('link', {name: 'Other notes'}).closest('article')!)
+  expect(others.getByRole('button', {name: 'Accept'})).toBeVisible()
+  expect(others.queryByRole('button', {name: /Withdraw/})).toBeNull()
+  await userEvent.click(card.getByRole('button', {name: 'Withdraw submission'}))
+  expect(post).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('link', {name: 'My edit'}))
+  await screen.findByRole('heading', {name: 'My edit', level: 1})
+  expect(screen.queryByRole('button', {name: /Accept|Reject|Needs fixing/})).toBeNull()
+  await userEvent.click(screen.getByRole('button', {name: 'Withdraw changes'}))
+  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('published version'))
+  expect(post).toHaveBeenCalledWith('/api/admin/moderation/ROADMAP/44/withdraw', {note: '', version: 4})
+  await screen.findByRole('link', {name: 'My post'})
+  confirm.mockRestore()
+})

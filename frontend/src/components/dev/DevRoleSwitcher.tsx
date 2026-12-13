@@ -5,6 +5,7 @@ import type { AppRole } from '../../auth/types';
 
 export const DevRoleSwitcher: React.FC = () => {
     const { role, isReady, isAuthenticated, roleError, overrideRole } = useAuth();
+    const [collapsed, setCollapsed] = useState(false);
     const [isSwitching, setIsSwitching] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +56,11 @@ export const DevRoleSwitcher: React.FC = () => {
                 border: '1px solid #444'
             }}
         >
-            <strong style={{ margin: 0 }}>🛠️ Dev Role Switcher</strong>
+            <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}
+                    style={{ textAlign: 'left', fontWeight: 700, cursor: 'pointer' }}>
+                {collapsed ? 'Dev roles +' : '🛠️ Dev Role Switcher −'}
+            </button>
+            {!collapsed && <>
             <span style={{ color: '#aaa' }}>Backend-confirmed role: <span style={{ color: '#fff' }}>{role ?? 'Unavailable'}</span></span>
             {error || roleError ? <span role="alert" style={{ color: '#fca5a5' }}>{error || roleError}</span> : null}
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -77,6 +82,7 @@ export const DevRoleSwitcher: React.FC = () => {
                     Actual role
                 </button>
             </div>
+            </>}
         </div>
     );
 };

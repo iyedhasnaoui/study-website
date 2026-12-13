@@ -233,6 +233,78 @@ class PendingRevisionIntegrationTest {
         assertThat(graph(roadmapId, null).get("editRejectedAt").isNull()).isTrue();
     }
 
+    @Test
+    void onlyAnIndependentAdminCanDecideAndOnlyTheSubmitterCanWithdraw() throws Exception {
+        User owner = user();
+        User reviewer = user();
+        var post = posts.saveAndFlush(ForumPost.builder().author(owner).title("Review post")
+                .content("Pending").moderationStatus(ModerationStatus.PENDING).build());
+        var material = materials.saveAndFlush(Resource.builder().author(owner).title("Review notes")
+                .type(ResourceType.PDF).moderationStatus(ModerationStatus.PENDING).build());
+        long roadmap = createRoadmap(TestAuth.admin(owner.getId()));
+        for (var entry : java.util.Map.of("FORUM", post.getId(), "ROADMAP", roadmap,
+                "LEARNING_MATERIAL", material.getId()).entrySet()) {
+            String area = entry.getKey();
+            long id = entry.getValue();
+            String url = "/api/admin/moderation/" + area + "/" + id + "/";
+            var item = queueItem(area, id);
+            String body = "{\"version\":" + item.path("details").path("version").asLong(0L) + "}";
+            for (String decision : List.of("approve", "reject", "needs-fixing")) {
+                mvc.perform(post(url + decision).with(TestAuth.admin(owner.getId()))
+                                .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isForbidden());
+            }
+            mvc.perform(post(url + "withdraw").with(TestAuth.admin(reviewer.getId()))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(url + "withdraw").with(TestAuth.admin(owner.getId()))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isNoContent());
+            mvc.perform(get("/api/admin/moderation").param("areas", area).param("itemId", String.valueOf(id))
+                            .with(TestAuth.admin(owner.getId())))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+            mvc.perform(post(url + "approve").with(TestAuth.admin(reviewer.getId()))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isConflict());
+        }
+        assertThat(materials.findById(material.getId()).orElseThrow().getModerationStatus())
+                .isEqualTo(ModerationStatus.WITHDRAWN);
+        assertThat(posts.findById(post.getId()).orElseThrow().getModerationStatus())
+                .isEqualTo(ModerationStatus.WITHDRAWN);
+    }
+
+    @Test
+    void withdrawingAnAdminRevisionLeavesPublishedMaterialIntact() throws Exception {
+        User owner = user();
+        User editor = user();
+        var tag = institution();
+        var material = materials.saveAndFlush(Resource.builder().author(owner).title("Original")
+                .type(ResourceType.PDF).moderationStatus(ModerationStatus.APPROVED)
+                .tags(new HashSet<>(Set.of(tag))).build());
+        mvc.perform(put("/api/learning-materials/{id}", material.getId()).with(TestAuth.admin(editor.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"title":"Pending edit","type":"PDF","tags":{"institutionIds":[%d]}}
+                            """.formatted(tag.getId())))
+                .andExpect(status().isOk());
+        String url = "/api/admin/moderation/LEARNING_MATERIAL/" + material.getId() + "/";
+        assertThat(queueItem("LEARNING_MATERIAL", material.getId()).path("details")
+                .path("revisionSubmittedById").asLong()).isEqualTo(editor.getId());
+        for (var actor : List.of(owner, editor)) {
+            mvc.perform(post(url + "approve").with(TestAuth.admin(actor.getId())))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(post(url + "withdraw").with(TestAuth.admin(editor.getId())))
+                .andExpect(status().isNoContent());
+        var stored = materials.findById(material.getId()).orElseThrow();
+        assertThat(stored.getTitle()).isEqualTo("Original");
+        assertThat(stored.getModerationStatus()).isEqualTo(ModerationStatus.APPROVED);
+        assertThat(stored.getRevisionStatus()).isNull();
+        assertThat(stored.getRevisionSubmittedById()).isNull();
+        assertThat(stored.getPendingTitle()).isNull();
+        assertThat(stored.getEditRejectedAt()).isNull();
+    }
+
     private void decide(String area, long id, long version, String decision) throws Exception {
         mvc.perform(post("/api/admin/moderation/{area}/{id}/{decision}", area, id, decision)
                         .with(TestAuth.admin(user().getId()))

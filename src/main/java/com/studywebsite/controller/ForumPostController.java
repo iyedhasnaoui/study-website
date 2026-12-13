@@ -196,6 +196,7 @@ public class ForumPostController {
                 existing.setPendingPartnerInstitution(selected.partnerInstitution());
                 existing.setPendingTagsSet(true);
             }
+            existing.setRevisionSubmittedById(principal.userId());
             existing.setRevisionStatus(com.studywebsite.model.ModerationStatus.PENDING);
             existing.setRevisionNote(null);
         } else {

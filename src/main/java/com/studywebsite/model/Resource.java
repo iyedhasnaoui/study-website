@@ -93,6 +93,10 @@ public class Resource {
     @Column(name = "revision_status", length = 24)
     private ModerationStatus revisionStatus;
 
+    // An administrator may submit an edit on behalf of another author.
+    @Column(name = "revision_submitted_by_id")
+    private Long revisionSubmittedById;
+
     @Column(name = "revision_note", columnDefinition = "TEXT")
     private String revisionNote;
 

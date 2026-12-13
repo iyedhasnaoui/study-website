@@ -59,6 +59,8 @@ export function MaterialCard({material, isAdmin, onDelete}: MaterialCardProps) {
                         <span className="inline-flex items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900/40 dark:text-orange-300">
                             Needs fixing{material.moderationNote ? ` — ${material.moderationNote}` : ''}
                         </span>
+                    ) : status === 'WITHDRAWN' ? (
+                        <span className="tag-pill">Withdrawn</span>
                     ) : status === 'REJECTED' ? (
                         <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
                             Rejected{material.moderationNote ? ` — ${material.moderationNote}` : ''}

@@ -18,12 +18,23 @@ const formatSize = (bytes?: number | null): string => {
  * Downloads pending files through the authenticated admin routes. The file is fetched with the
  * bearer token in a header (never in a URL) and saved as an opaque download, never opened inline.
  */
-export function ReviewFileList({files}: {files: ReviewFile[]}) {
+export function ReviewFileList({files, fullPage = false}: {files: ReviewFile[], fullPage?: boolean}) {
     const [busyUrl, setBusyUrl] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const [viewing, setViewing] = useState<ReviewFile | null>(null)
+    const [selected, setSelected] = useState<string | null>(() => fullPage ? files.find(isPdf)?.contentUrl ?? null : null)
+    const [images, setImages] = useState(false)
+    const viewing = files.find(file => file.contentUrl === selected)
+    const close = () => setSelected(null)
 
     if (files.length === 0) return null
+
+    if (fullPage && files.length === 1 && viewing) {
+        return (
+            <Suspense fallback={<p className="empty-state">Loading viewer…</p>}>
+                <ReviewFileViewer file={viewing} />
+            </Suspense>
+        )
+    }
 
     async function download(file: ReviewFile) {
         setBusyUrl(file.contentUrl)
@@ -52,9 +63,14 @@ export function ReviewFileList({files}: {files: ReviewFile[]}) {
                 {files.map((file) => (
                     <li key={file.contentUrl} className="flex flex-wrap items-center gap-x-3">
                         {isPdf(file) ? (
-                            <button type="button" onClick={() => setViewing(file)}
+                            <button type="button" onClick={() => { setImages(false); setSelected(file.contentUrl) }}
                                     className="text-sm font-semibold text-(--gold-600) underline dark:text-(--gold-400)">
                                 View
+                            </button>
+                        ) : null}
+                        {file.rendered && !fullPage ? (
+                            <button type="button" onClick={() => { setImages(true); setSelected(file.contentUrl) }}>
+                                Page images
                             </button>
                         ) : null}
                         <button
@@ -72,11 +88,11 @@ export function ReviewFileList({files}: {files: ReviewFile[]}) {
             {error ? <p className="form-error" role="alert">{error}</p> : null}
             {viewing ? (
                 <div className="mt-4">
-                    {viewing.rendered ? (
-                        <RenderedReview key={viewing.contentUrl} file={viewing} onClose={() => setViewing(null)} />
+                    {images ? (
+                        <RenderedReview key={viewing.contentUrl} file={viewing} onClose={close} />
                     ) : (
                         <Suspense fallback={<p className="empty-state">Loading viewer…</p>}>
-                            <ReviewFileViewer file={viewing} onClose={() => setViewing(null)} />
+                            <ReviewFileViewer key={viewing.contentUrl} file={viewing} onClose={close} />
                         </Suspense>
                     )}
                 </div>

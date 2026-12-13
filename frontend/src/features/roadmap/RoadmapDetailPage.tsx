@@ -34,12 +34,16 @@ function ModerationNotice({
                             note,
                             revision = false,
                           }: {
-  status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | null
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN' | null
   note?: string | null
   /** The status belongs to the author's edit of an approved roadmap, which readers do not see yet. */
   revision?: boolean
 }) {
   if (!status || status === 'APPROVED') return null
+
+  if (status === 'WITHDRAWN') {
+    return <p className="mb-6">Withdrawn from review. Edit and save the roadmap to submit it again.</p>
+  }
 
   if (status === 'PENDING') {
     return (

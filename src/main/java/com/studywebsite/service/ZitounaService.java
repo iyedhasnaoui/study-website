@@ -202,6 +202,7 @@ public class ZitounaService {
                 material.setEditRejectedAt(null);
                 material.setEditRejectionNote(null);
             }
+            material.setRevisionSubmittedById(principal.userId());
             material.setRevisionStatus(ModerationStatus.PENDING);
             material.setRevisionNote(null);
         } else {
@@ -489,20 +490,50 @@ public class ZitounaService {
         return true;
     }
 
+    private void requireIndependentReview(AuthenticatedUserPrincipal actor, User author, Long revisionSubmitter,
+                                          ModerationStatus current, ModerationStatus revision, ModerationStatus decision) {
+        Long owner = userId(author);
+        Long submitter = revision != null && revisionSubmitter != null ? revisionSubmitter : owner;
+        if (decision == ModerationStatus.WITHDRAWN) {
+            if (!actor.userId().equals(submitter)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the submitter can withdraw this submission");
+            }
+            if (!needsReview(revision != null ? revision : current)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This submission is no longer awaiting review");
+            }
+        } else {
+            if (actor.userId().equals(owner) || actor.userId().equals(submitter)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Another administrator must review your submission");
+            }
+            if (revision == null && (current == ModerationStatus.WITHDRAWN || isPublished(current))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This submission is no longer awaiting review");
+            }
+        }
+    }
+
     @Transactional
-    public void moderate(String area, Long id, ModerationStatus status, String note, Long expectedVersion) {
-        if (status != ModerationStatus.APPROVED && status != ModerationStatus.REJECTED && status != ModerationStatus.NEEDS_FIXING) {
+    public void moderate(AuthenticatedUserPrincipal actor, String area, Long id, ModerationStatus status,
+                         String note, Long expectedVersion) {
+        if (actor == null || !actor.isAdmin() || actor.userId() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access required");
+        }
+        if (status == null || status == ModerationStatus.PENDING) {
             throw new IllegalArgumentException("Unsupported moderation decision");
         }
+        boolean withdrawing = status == ModerationStatus.WITHDRAWN;
         Set<ZitounaTag> entityTags = null;
         switch (area.toUpperCase(Locale.ROOT)) {
             case "FORUM" -> {
                 ForumPost post = forumPostRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Forum post not found"));
+                requireIndependentReview(actor, post.getAuthor(), post.getRevisionSubmittedById(),
+                        post.getModerationStatus(), post.getRevisionStatus(), status);
                 if (expectedVersion == null || expectedVersion != post.getVersion()) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Post changed; reload the moderation queue before reviewing it");
                 }
                 if (post.getRevisionStatus() != null) {
-                    if (status == ModerationStatus.APPROVED) {
+                    if (withdrawing) {
+                        discardForumRevision(post);
+                    } else if (status == ModerationStatus.APPROVED) {
                         post.setTitle(post.getPendingTitle());
                         post.setContent(post.getPendingContent());
                         if (post.hasRevisionTags()) {
@@ -527,6 +558,7 @@ public class ZitounaService {
                         post.setPendingTitle(null);
                         post.setPendingContent(null);
                         post.setRevisionStatus(null);
+                        post.setRevisionSubmittedById(null);
                         post.setRevisionNote(null);
                     } else if (status == ModerationStatus.REJECTED) {
                         // A rejected edit is discarded: the author sees the published post again.
@@ -539,18 +571,22 @@ public class ZitounaService {
                     }
                 } else {
                     post.setModerationStatus(status);
-                    post.setModerationNote(clean(note));
+                    post.setModerationNote(withdrawing ? null : clean(note));
                 }
                 forumPostRepository.save(post);
                 entityTags = post.getTags();
             }
             case "ROADMAP" -> {
                 Roadmap roadmap = roadmapRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Roadmap not found"));
+                requireIndependentReview(actor, roadmap.getAuthor(), roadmap.getRevisionSubmittedById(),
+                        roadmap.getModerationStatus(), roadmap.getRevisionStatus(), status);
                 if (expectedVersion == null || expectedVersion != roadmap.getVersion()) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Roadmap changed; reload the moderation queue before reviewing it");
                 }
                 if (roadmap.getRevisionStatus() != null) {
-                    if (status == ModerationStatus.APPROVED) {
+                    if (withdrawing) {
+                        roadmapRevisions.clear(roadmap);
+                    } else if (status == ModerationStatus.APPROVED) {
                         roadmapRevisions.publish(roadmap);
                         roadmap.setModerationStatus(ModerationStatus.APPROVED);
                         roadmap.setModerationNote(null);
@@ -565,15 +601,19 @@ public class ZitounaService {
                     }
                 } else {
                     roadmap.setModerationStatus(status);
-                    roadmap.setModerationNote(clean(note));
+                    roadmap.setModerationNote(withdrawing ? null : clean(note));
                 }
                 roadmapRepository.save(roadmap);
                 entityTags = roadmap.getTags();
             }
             case "LEARNING_MATERIAL" -> {
-                Resource resource = resourceRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+                Resource resource = resourceRepository.findForModerationById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+                requireIndependentReview(actor, resource.getAuthor(), resource.getRevisionSubmittedById(),
+                        resource.getModerationStatus(), resource.getRevisionStatus(), status);
                 if (resource.getRevisionStatus() != null) {
-                    if (status == ModerationStatus.APPROVED) {
+                    if (withdrawing) {
+                        clearMaterialRevision(resource);
+                    } else if (status == ModerationStatus.APPROVED) {
                         publishMaterialRevision(resource);
                     } else if (status == ModerationStatus.REJECTED) {
                         // A rejected edit is discarded: the author sees the published material again.
@@ -586,7 +626,7 @@ public class ZitounaService {
                     }
                 } else {
                     resource.setModerationStatus(status);
-                    resource.setModerationNote(clean(note));
+                    resource.setModerationNote(withdrawing ? null : clean(note));
                 }
                 resourceRepository.save(resource);
                 entityTags = resource.getTags();
@@ -748,6 +788,7 @@ public class ZitounaService {
         m.getPendingTags().clear();
         m.getPendingInstitutionOrder().clear();
         m.setRevisionStatus(null);
+        m.setRevisionSubmittedById(null);
         m.setRevisionNote(null);
     }
 
@@ -755,6 +796,7 @@ public class ZitounaService {
         MaterialFields shown = materialView(material, true);
         Map<String, Object> details = new LinkedHashMap<>();
         if (material.getRevisionStatus() != null) {
+            details.put("revisionSubmittedById", material.getRevisionSubmittedById());
             details.put("reviewKind", "Edited material awaiting approval");
             details.put("publishedTitle", safe(material.getTitle()));
             details.put("publishedDescription", safe(material.getDescription()));
@@ -786,6 +828,7 @@ public class ZitounaService {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("version", roadmap.getVersion());
         if (roadmap.getRevisionStatus() != null) {
+            details.put("revisionSubmittedById", roadmap.getRevisionSubmittedById());
             details.put("reviewKind", "Edited roadmap awaiting approval");
             details.put("publishedTitle", safe(roadmap.getTitle()));
             details.put("publishedDescription", safe(roadmap.getDescription()));
@@ -828,6 +871,7 @@ public class ZitounaService {
         post.setPendingTagsSet(null);
         post.setPendingEditedAt(null);
         post.setRevisionStatus(null);
+        post.setRevisionSubmittedById(null);
         post.setRevisionNote(null);
     }
 
@@ -836,6 +880,7 @@ public class ZitounaService {
         details.put("version", post.getVersion());
         details.put("tags", post.reviewTags().stream().map(ZitounaTag::getName).sorted().toList());
         if (post.getRevisionStatus() != null) {
+            details.put("revisionSubmittedById", post.getRevisionSubmittedById());
             details.put("reviewKind", "Edited post awaiting approval");
             if (post.hasRevisionTags()) {
                 details.put("publishedTags", post.getTags().stream().map(ZitounaTag::getName).sorted().toList());

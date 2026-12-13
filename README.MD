@@ -19,6 +19,14 @@ Forum posts, roadmaps, and learning materials are submitted as `PENDING` and onl
 
 Learning-material uploads accept PDF, audio, and video files and capture optional context about the contributor's grade, solution approach, method, and followed roadmap. Files are stored below `uploads/materials`, which is ignored by Git.
 
+## Independent review
+
+Administrators can view and edit their own queued content. A different administrator must accept it, reject it or request fixes. For a pending edit, both the original author and the person who submitted the revision are excluded from the decision. Older edits without a recorded submitter default to the original author.
+
+The submitting administrator can withdraw a queued submission. A new submission stays unpublished as `WITHDRAWN` until edited and submitted again. Withdrawing a revision discards the proposed changes and keeps the published version.
+
+For existing PostgreSQL databases, apply [the independent review migration](docs/security/independent-review.sql) before upgrading the API. Fresh development databases use the generated schema.
+
 ## Pages and links
 
 The frontend uses hash routes. All Zitouna pages live under `#zitouna/`.
@@ -26,6 +34,7 @@ The frontend uses hash routes. All Zitouna pages live under `#zitouna/`.
 | Route | Page |
 | --- | --- |
 | `#zitouna/discover`, `/materials`, `/roadmaps`, `/forum`, `/faq`, `/admin` | Zitouna tabs (`admin` is for administrators) |
+| `#zitouna/admin/{area}/{id}` | Full submission and file review for administrators |
 | `#zitouna/materials/{id}` | Learning material in the document viewer |
 | `#zitouna/roadmaps/new` | Create a roadmap |
 | `#zitouna/roadmaps/{id}` | Roadmap preview |
@@ -73,9 +82,11 @@ docker build -f docker/pdf-worker/Dockerfile -t study-pdf-worker build/pdf-worke
 
 The backend starts the local image through the Docker CLI. Use a dedicated rootless Docker daemon with cgroup v2 CPU, memory and PID controls delegated to the worker. Keep the host root Docker socket away from the web application. Each conversion runs offline with a read-only filesystem, bounded scratch space and a timeout. Uploads fail if rendering or scanning fails.
 
-New material and forum PDFs must be unencrypted and fit within 150 pages, 50 million rendered pixels and 64 MiB of generated files. The worker returns pixels. The backend builds JPEG review pages and an image-only PDF, then discards the source. Select **View** in the moderation queue to step through the JPEG pages. Readers use the existing document viewer and signed links. The generated PDF loses selectable text, links and source accessibility information.
+New material and forum PDFs must be unencrypted and fit within 150 pages, 100 million rendered pixels and 64 MiB of generated files. The isolated worker renders at up to 4× scale with a maximum side of 3,200 pixels. Longer documents share the pixel budget across pages. Rebuild the worker image when upgrading the backend because the output format now includes text positions.
 
-Existing PDFs keep their original viewer and access rules. No database migration is required for this feature. For storage and rollback details, see the [file security pipeline](docs/file-security/README.md).
+The backend builds JPEG previews and a new PDF from the rendered pages. A selection layer uses extracted text and a local font. The original PDF, its fonts, links and interactive elements are discarded. Scans without embedded text and previously converted image-only files have no selectable text. Re-upload the original to benefit from the new renderer. Text extraction is limited to 250,000 glyphs per document and characters supported by the bundled font.
+
+In **Admin queue**, click a submission title to open the full review, including editing and moderation controls. The first PDF opens automatically. **View** opens the shared viewer inline and **Page images** shows the JPEG previews. Older files keep their existing permissions. The viewer itself requires no schema changes. See the [file security pipeline](docs/file-security/README.md).
 
 ## Main API endpoints
 
@@ -89,7 +100,7 @@ Existing PDFs keep their original viewer and access rules. No database migration
 | `GET` | `/api/forum/attachments/{id}/file-access` | Get signed links to a forum attachment (sign-in required) |
 | `GET` | `/api/faq` | Read published FAQ entries |
 | `GET` | `/api/admin/moderation` | Review pending and needs-fixing content |
-| `POST` | `/api/admin/moderation/{area}/{id}/{decision}` | Approve, reject, or request fixes |
+| `POST` | `/api/admin/moderation/{area}/{id}/{decision}` | Approve, reject, request fixes, or withdraw your own submission |
 | `POST` / `PUT` | `/api/admin/tag-types`, `/api/admin/tag-types/{id}` | Create or update validation rules |
 | `POST` / `PUT` / `DELETE` | `/api/admin/faq`, `/api/admin/faq/{id}` | Maintain one-question/one-answer FAQ entries |
 | `POST` / `DELETE` | `/api/admin/users/{id}/ban` | Ban or unban a contributor |

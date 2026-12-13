@@ -168,6 +168,8 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
                               <span className="inline-flex items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900/40 dark:text-orange-300">
                         Needs fixing
                       </span>
+                          ) : status === 'WITHDRAWN' ? (
+                              <span className="tag-pill">Withdrawn</span>
                           ) : status === 'REJECTED' ? (
                               <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
                         Rejected

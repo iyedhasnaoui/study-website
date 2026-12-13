@@ -7,6 +7,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface ResourceRepository extends JpaRepository<Resource, Long> {
+    // Serialize withdrawal and review decisions for materials, which have no optimistic version.
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    java.util.Optional<Resource> findForModerationById(Long id);
+
     List<Resource> findByType(ResourceType type);
     List<Resource> findByAuthor_Id(Long authorId);
     List<Resource> findByScanStatusIsNull();

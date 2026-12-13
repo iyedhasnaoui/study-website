@@ -196,8 +196,10 @@ class ForumApprovalIntegrationTest {
     }
 
     @Test void adminCanEditAndDeleteAnotherUsersPost() throws Exception {
+        account("reviewer", "ADMIN");
         edit("admin", "Admin proposed content");
-        decision("admin", "approve", approved.getVersion(), 204);
+        decision("admin", "approve", approved.getVersion(), 403);
+        decision("reviewer", "approve", approved.getVersion(), 204);
         publicContent("Admin proposed content");
         mvc.perform(delete("/api/forum/posts/{id}", approved.getId()).with(as("admin"))).andExpect(status().isNoContent());
     }

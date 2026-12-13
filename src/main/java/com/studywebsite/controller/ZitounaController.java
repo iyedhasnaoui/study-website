@@ -154,6 +154,7 @@ public class ZitounaController {
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/api/admin/moderation")
     public Object moderationQueue(
+            @RequestParam(required = false) Long itemId,
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Set<String> areas,
@@ -164,6 +165,7 @@ public class ZitounaController {
 //        adminGuard.requireAdmin(principal.userId());
         /// TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
         List<ZitounaDtos.ModerationQueueItem> all = zitounaService.moderationQueue(q, areas, tagIds);
+        if (itemId != null) all = all.stream().filter(item -> itemId.equals(item.id())).toList();
         if (page != null && size != null) {
             return paginate(all, page, size);
         }
@@ -201,15 +203,14 @@ public class ZitounaController {
             @PathVariable String decision,
             @RequestBody(required = false) ZitounaDtos.ModerationDecisionRequest request
     ) {
-//        adminGuard.requireAdmin(principal.userId());
-        ///TODO:  ^FOR SECURITY REASONS WE MIGHT WANT TO BRING THIS BACK !!!
         ModerationStatus status = switch (decision.toLowerCase()) {
             case "approve" -> ModerationStatus.APPROVED;
+            case "withdraw" -> ModerationStatus.WITHDRAWN;
             case "reject" -> ModerationStatus.REJECTED;
             case "needs-fixing" -> ModerationStatus.NEEDS_FIXING;
             default -> throw new IllegalArgumentException("Unknown moderation decision");
         };
-        zitounaService.moderate(area, id, status, request == null ? null : request.note(),
+        zitounaService.moderate(principal, area, id, status, request == null ? null : request.note(),
                 request == null ? null : request.version());
         return ResponseEntity.noContent().build();
     }

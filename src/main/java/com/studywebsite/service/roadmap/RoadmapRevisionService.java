@@ -98,6 +98,7 @@ public class RoadmapRevisionService {
             roadmap.getPendingInstitutionOrder().addAll(roadmap.getInstitutionOrder());
             roadmap.setPendingGraph(write(publishedSnapshot(roadmap.getId())));
         }
+        roadmap.setRevisionSubmittedById(com.studywebsite.security.CurrentUser.require().userId());
         roadmap.setRevisionStatus(ModerationStatus.PENDING);
         roadmap.setRevisionNote(null);
         Roadmap managed = entityManager.contains(roadmap) ? roadmap : entityManager.merge(roadmap);
@@ -196,6 +197,7 @@ public class RoadmapRevisionService {
         roadmap.getPendingInstitutionOrder().clear();
         roadmap.setPendingGraph(null);
         roadmap.setRevisionStatus(null);
+        roadmap.setRevisionSubmittedById(null);
         roadmap.setRevisionNote(null);
     }
 

@@ -30,7 +30,7 @@ const getSectionFromHash = (hash: string): AppSection => {
 }
 
 const isZitounaHash = (hash: string) => getSectionFromHash(hash) === 'zitouna'
-const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps|materials)\/\d+/.test(hash)
+const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps|materials|admin\/(?:FORUM|ROADMAP|LEARNING_MATERIAL))\/\d+/.test(hash)
 
 // Links shared before roadmaps and the forum moved under #zitouna/ keep working.
 const redirectLegacyHash = () => {

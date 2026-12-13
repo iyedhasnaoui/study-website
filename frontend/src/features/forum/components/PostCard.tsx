@@ -228,7 +228,7 @@ export function PostCard({ post, onDelete, onUpdated, onOpenPost, deleting = fal
                       ? 'Awaiting admin approval'
                       : post.moderationStatus === 'NEEDS_FIXING'
                       ? 'Needs fixing'
-                      : 'Rejected'}
+                      : post.moderationStatus === 'WITHDRAWN' ? 'Withdrawn' : 'Rejected'}
                   </span>
                   {post.moderationNote ? (
                     <span className="text-xs text-slate-500 dark:text-zinc-400">{post.moderationNote}</span>

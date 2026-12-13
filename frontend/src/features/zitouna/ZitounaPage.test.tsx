@@ -400,7 +400,7 @@ it('opens the viewer route with a hardened pdf.js and the labeled details', asyn
     expect(get).toHaveBeenCalledWith('/api/learning-materials/7/file-access')
     expect(viewerProps.document).toMatchObject({file: 'http://files.test/files/material/7?d=inline&exp=1&sig=a', options: {enableXfa: false}, suspense: false})
     await waitFor(() => expect(screen.getAllByTestId('pdf-page')).toHaveLength(3))
-    expect(viewerProps.page).toMatchObject({suspense: false, renderAnnotationLayer: false, renderTextLayer: false, renderForms: false})
+    expect(viewerProps.page).toMatchObject({suspense: false, renderAnnotationLayer: false, renderTextLayer: true, renderForms: false})
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}))
     expect(screen.getByText('125%')).toBeInTheDocument()

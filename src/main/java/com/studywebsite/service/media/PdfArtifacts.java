@@ -7,6 +7,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.pdmodel.graphics.state.RenderingMode;
+import org.apache.pdfbox.util.Matrix;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
@@ -153,11 +156,48 @@ public final class PdfArtifacts {
         }
     }
 
+    /** Invisible text follows the raster page, using only a trusted local font. */
+    private static void writeText(DataInputStream input, PDPageContentStream content, PDType0Font font,
+                                  int width, int height, int count) throws IOException {
+        content.beginText();
+        content.setRenderingMode(RenderingMode.NEITHER);
+        for (int i = 0; i < count; i++) {
+            float x = input.readFloat();
+            float y = input.readFloat();
+            float size = input.readFloat();
+            float advance = input.readFloat();
+            float angle = input.readFloat();
+            String text = input.readUTF();
+            if (!(x >= 0 && x <= width && y >= 0 && y <= height && size >= 1 && size <= height
+                    && advance > 0 && advance <= Math.max(width, height) && Math.abs(angle) < 10)
+                    || text.isEmpty() || text.length() > PdfRenderWorker.MAX_GLYPH_LENGTH
+                    || text.codePoints().anyMatch(Character::isISOControl)) continue;
+            float units;
+            try {
+                units = font.getStringWidth(text);
+            } catch (IllegalArgumentException unsupportedGlyph) {
+                continue;
+            }
+            if (units <= 0) continue;
+            content.setFont(font, size);
+            content.setHorizontalScaling(Math.min(500f, Math.max(10f, 100_000f * advance / (size * units))));
+            content.setTextMatrix(Matrix.getRotateInstance(angle, x, height - y));
+            content.showText(text);
+        }
+        content.endText();
+    }
+
     private static long rebuild(Path output, Path artifacts) throws IOException {
         long bytes = 0;
         long pixels = 0;
         try (var input = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(output))));
              var document = new PDDocument(IOUtils.createTempFileOnlyStreamCache())) {
+            if (input.readInt() != PdfRenderWorker.FORMAT) throw new IOException("Rebuild the PDF worker image");
+            PDType0Font font;
+            try (var stream = PDDocument.class.getResourceAsStream("/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf")) {
+                font = PDType0Font.load(document, stream);
+            }
+            int glyphsLeft = PdfRenderWorker.MAX_GLYPHS;
             int pages = input.readInt();
             if (pages < 1 || pages > PdfRenderWorker.MAX_PAGES) throw new IOException("Invalid PDF page count");
             for (int index = 1; index <= pages; index++) {
@@ -176,7 +216,7 @@ public final class PdfArtifacts {
                         for (int x = 0; x < width; x++) row[x] = input.readInt();
                         image.setRGB(0, y, width, 1, row, 0, width);
                     }
-                    var jpeg = JPEGFactory.createFromImage(document, image, 0.85f);
+                    var jpeg = JPEGFactory.createFromImage(document, image, 0.96f);
                     try (var jpegBytes = jpeg.getCOSObject().createRawInputStream()) {
                         bytes += Files.copy(jpegBytes, artifacts.resolve(index + ".jpg"));
                     }
@@ -186,6 +226,10 @@ public final class PdfArtifacts {
                     document.addPage(page);
                     try (var content = new PDPageContentStream(document, page)) {
                         content.drawImage(jpeg, 0, 0, width, height);
+                        int count = input.readInt();
+                        if (count < 0 || count > glyphsLeft) throw new IOException("Invalid text count");
+                        glyphsLeft -= count;
+                        if (count > 0) writeText(input, content, font, width, height, count);
                     }
                 } finally {
                     image.flush();

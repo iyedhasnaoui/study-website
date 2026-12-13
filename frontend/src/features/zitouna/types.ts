@@ -1,6 +1,6 @@
 export type TagField = 'INSTITUTION' | 'PROGRAM' | 'TOPIC' | 'SUBTOPIC'
 export type TagStatus = 'PROPOSED' | 'APPROVED' | 'REJECTED'
-export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING'
+export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN'
 export type FeedArea = 'FORUM' | 'ROADMAP' | 'LEARNING_MATERIAL' | 'FAQ'
 
 export interface ZitounaTag {

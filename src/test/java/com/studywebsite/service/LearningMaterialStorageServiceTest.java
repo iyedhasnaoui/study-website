@@ -34,6 +34,32 @@ class LearningMaterialStorageServiceTest {
         assertThat(service.delete(result.path())).isTrue();
         assertThat(Path.of(result.path())).doesNotExist();
     }
+    @Test void renderedPdfPreservesSelectableWordsAndHighResolution() throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var source = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            var page = new org.apache.pdfbox.pdmodel.PDPage();
+            source.addPage(page);
+            try (var text = new org.apache.pdfbox.pdmodel.PDPageContentStream(source, page)) {
+                text.beginText();
+                text.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                        org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 12);
+                text.newLineAtOffset(60, 700);
+                text.showText("Study notes 123");
+                text.endText();
+            }
+            source.save(bytes);
+        }
+        var result = service.store(new MockMultipartFile("file", "text.pdf", "application/pdf",
+                bytes.toByteArray()), ResourceType.PDF);
+        try (var rebuilt = org.apache.pdfbox.Loader.loadPDF(service.load(result.path()).getFile())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(rebuilt)).contains("Study notes 123");
+            var resources = rebuilt.getPage(0).getResources();
+            var image = (org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject)
+                    resources.getXObject(resources.getXObjectNames().iterator().next());
+            assertThat(image.getWidth()).isGreaterThan(2000);
+        }
+    }
+
     @Test void windowsClientFilenameIsReducedToBasenameOnEveryHost() {
         var result = service.store(new MockMultipartFile("file", "C:\\fakepath\\notes.pdf", "application/pdf", MediaFixtures.pdf()), ResourceType.PDF);
         assertThat(result.originalFilename()).isEqualTo("notes.pdf");

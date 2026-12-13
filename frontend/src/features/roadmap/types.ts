@@ -30,7 +30,7 @@ export interface RoadmapResponseDto {
     description: string
     createdAt: string | null
     updatedAt: string | null
-    moderationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | null
+    moderationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN' | null
     moderationNote?: string | null
     /** True when this is the viewer's own pending edit; readers still see the approved version. */
     pendingRevision?: boolean
@@ -55,7 +55,7 @@ export interface RoadmapGraphResponseDto {
     updatedAt: string | null
     nodes: RoadmapNodeResponseDto[]
     edges: RoadmapEdgeResponseDto[]
-    moderationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | null
+    moderationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN' | null
     moderationNote?: string | null
     /** True when this is the viewer's own pending edit; readers still see the approved version. */
     pendingRevision?: boolean

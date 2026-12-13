@@ -62,7 +62,13 @@ const getMaterialIdFromHash = (hash: string): number | null => {
     return match ? Number(match[1]) : null
 }
 
+function reviewFromHash(hash: string) {
+    const match = /^#zitouna\/admin\/(FORUM|LEARNING_MATERIAL|ROADMAP)\/(\d+)$/.exec(hash)
+    return match ? {area: match[1] as ModerationQueueItem['area'], id: Number(match[2])} : null
+}
+
 function getZitounaTabFromHash(hash: string): ZitounaTab | undefined {
+    if (reviewFromHash(hash)) return 'admin'
     if (hash === '#zitouna') return 'discover'
     if (!hash.startsWith('#zitouna/')) return undefined
     const sub = getMaterialIdFromHash(hash) !== null ? 'materials' : hash.slice('#zitouna/'.length)
@@ -109,7 +115,7 @@ const allQueueAreas = Object.keys(queueAreaLabels) as ModerationQueueItem['area'
 
 const DETAILS_PREVIEW = 300
 
-function QueueItemDetails({area, details}: {area: string; details: Record<string, unknown>}): ReactNode {
+function QueueItemDetails({area, details, fullPage}: {area: string; fullPage: boolean; details: Record<string, unknown>}): ReactNode {
     const [expandedBlocks, setExpandedBlocks] = useState<Set<string>>(new Set())
     const str = (v: unknown): string => (v == null || v === '' ? '' : String(v))
     const tags = (v: unknown): string[] => {
@@ -129,7 +135,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
     const renderTextBlock = (text: string, label: string, blockId?: string): ReactNode => {
         if (!text) return null
         const id = blockId ?? label
-        const isLong = text.length > DETAILS_PREVIEW
+        const isLong = !fullPage && text.length > DETAILS_PREVIEW
         const isExpanded = expandedBlocks.has(id)
         return (
             <div className="min-w-0 overflow-hidden">
@@ -208,7 +214,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                 ) : null}
                 {reviewKind ? renderPublished('forum-published-content', 'Published content', 'publishedContent') : null}
                 {renderTextBlock(content, reviewKind ? 'Pending content' : 'Content', 'forum-content')}
-                <ReviewFileList files={readReviewFiles(details.reviewFiles)} />
+                <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
             </div>
         )
     }
@@ -232,7 +238,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                             {type}
                         </span>
                     ) : null}
-                    {filename ? (
+                    {filename && !fullPage ? (
                         <span className="text-xs text-slate-500 dark:text-zinc-400 italic">📎 {filename}</span>
                     ) : null}
                 </div>
@@ -255,7 +261,7 @@ function QueueItemDetails({area, details}: {area: string; details: Record<string
                     {renderMetaField('Method used', method)}
                     {renderMetaField('Roadmap followed', roadmap)}
                 </div>
-                <ReviewFileList files={readReviewFiles(details.reviewFiles)} />
+                <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
             </div>
         )
     }
@@ -311,6 +317,8 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
     const {session, canContribute} = useAuth()
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
+    const [review, setReview] = useState(() => reviewFromHash(window.location.hash))
+    const backToQueue = () => onBack ? onBack('admin') : navigateToTab('admin')
     const [viewerId, setViewerId] = useState<number | null>(() => getMaterialIdFromHash(window.location.hash))
     const [tags, setTags] = useState<ZitounaTag[]>([])
     const sharedFilters = useContentFilters()
@@ -371,6 +379,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
         const onHashChange = (event: HashChangeEvent) => {
             const tabFromHash = getZitounaTabFromHash(window.location.hash)
             if (tabFromHash) setTab(tabFromHash)
+            setReview(reviewFromHash(window.location.hash))
             setViewerId(getMaterialIdFromHash(window.location.hash))
             // Switching between Zitouna tabs already fetches; only a return from elsewhere needs a reload.
             const previousHash = event.oldURL ? new URL(event.oldURL).hash : ''
@@ -503,6 +512,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
         const request = ++adminRequestRef.current
         // Read through the ref: reloads after a moderation action must use the filters in effect now.
         const fetchQueue = (page: number) => {
+            if (review) return getModerationQueue({areas: [review.area], itemId: review.id})
             const filters = adminFilterRef.current
             // The API treats a missing area list as "all", so an empty selection is answered here.
             if (filters.areas.length === 0) return Promise.resolve<ModerationQueueItem[]>([])
@@ -539,9 +549,12 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
         }
     }
 
+    const previousReview = useRef(review)
     useEffect(() => {
-        if (tab === 'admin') void loadAdmin(0)
-    }, [tab, isAdmin, adminFilters.query, adminFilters.tagIds, adminAreas])
+        const returning = previousReview.current && !review
+        previousReview.current = review
+        if (tab === 'admin') void loadAdmin(returning || review ? adminPage : 0)
+    }, [tab, isAdmin, adminFilters.query, adminFilters.tagIds, adminAreas, review])
 
     const selectedFilterTags = useMemo(() => tags.filter((tag) => selectedTags.includes(tag.id)), [selectedTags, tags])
     const tagSelection = useMemo(() => buildTagSelection(selectedFilterTags, []), [selectedFilterTags])
@@ -596,7 +609,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                 </div>
             ) : null}
 
-            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial} sticky={!isViewingMaterial}/>
+            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial} sticky={!isViewingMaterial && !review}/>
 
             {tab !== 'admin' && viewerId === null ? (
                 <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell" compact={tab !== 'discover'}
@@ -782,6 +795,8 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
 
             {tab === 'admin' && isAdmin ? (
                 <AdminPanel
+                    review={review}
+                    onBack={backToQueue}
                     loading={loading}
                     queue={queue}
                     queueTotal={adminTotalCount}
@@ -797,8 +812,15 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                     areas={adminAreas}
                     onAreasChange={setAdminAreas}
                     onModerate={async (item, decision) => {
-                        await moderate(item, decision);
-                        await loadAdmin()
+                        setError(null)
+                        try {
+                            await moderate(item, decision)
+                            if (decision === 'withdraw') setNotice('Submission withdrawn from review.')
+                            if (review) backToQueue()
+                            else await loadAdmin()
+                        } catch (reason) {
+                            setError(getApiErrorMessage(reason, 'Unable to update this submission.'))
+                        }
                     }}
                     onEdit={async (item, payload) => {
                         await editQueuedItem(item, payload)
@@ -1084,6 +1106,8 @@ function QueueEditForm({item, onSave, onCancel}: {
 }
 
 function AdminPanel({
+                        review,
+                        onBack,
                         loading,
                         queue,
                         queueTotal,
@@ -1105,6 +1129,8 @@ function AdminPanel({
                         onCreateType,
                         onCreateTag,
                     }: {
+    review: ReturnType<typeof reviewFromHash>
+    onBack: () => void
     loading: boolean
     queue: ModerationQueueItem[]
     queueTotal: number
@@ -1119,7 +1145,7 @@ function AdminPanel({
     filters: ContentFilters
     areas: ModerationQueueItem['area'][]
     onAreasChange: (areas: ModerationQueueItem['area'][]) => void
-    onModerate:(item: ModerationQueueItem, decision: 'approve' | 'reject' | 'needs-fixing') => Promise<void>
+    onModerate: typeof moderate
     onEdit: (item: ModerationQueueItem, payload: Record<string, unknown>) => Promise<void>
     onMergeTags: (ids: number[], name: string, typeId: number, field: string) => Promise<void>
     onTagDecision: (tag: ZitounaTag, decision: 'approve' | 'reject') => Promise<void>
@@ -1161,6 +1187,80 @@ function AdminPanel({
         if (!tagForm.typeId && tagTypes.length > 0) setTagForm((current) => ({...current, typeId: tagTypes[0].id}))
     }, [tagForm.typeId, tagTypes])
 
+    const {session} = useAuth()
+    const withdraw = (item: ModerationQueueItem) => {
+        const prompt = item.details.reviewKind
+            ? 'Withdraw these changes? The proposed edits will be discarded. The published version will stay available.'
+            : 'Withdraw this submission from review? It will stay unpublished. You can edit and submit it again.'
+        if (window.confirm(prompt)) void onModerate(item, 'withdraw')
+    }
+
+    const renderItem = (item: ModerationQueueItem) => {
+        const viewerId = session?.user.id
+        const submitterId = item.details.revisionSubmittedById ?? item.authorId
+        const submittedByMe = viewerId != null && viewerId === submitterId
+        const ownedByMe = viewerId != null && viewerId === item.authorId
+        const key = `${item.area}-${item.id}`
+        return (
+            <article className="review-card" key={review ? `detail-${key}` : key}>
+                <small>{areaLabels[item.area]} · {item.authorUsername || 'Unknown author'}</small>
+                {review ? <h1>{item.title}</h1> : (
+                    <h4><a className="review-title" href={`#zitouna/admin/${item.area}/${item.id}`}>
+                        {item.title}
+                    </a></h4>
+                )}
+                {editingQueueKey === key ? (
+                    <div className="mt-3 review-details">
+                        <QueueEditForm item={item} onCancel={() => setEditingQueueKey(null)}
+                                       onSave={async (payload) => {
+                                           await onEdit(item, payload)
+                                           setEditingQueueKey(null)
+                                       }} />
+                    </div>
+                ) : (
+                    <div className="mt-3 review-details">
+                        <QueueItemDetails fullPage={Boolean(review)} area={item.area} details={item.details} />
+                    </div>
+                )}
+                {item.details.tagProblem ? (
+                    <div className="my-3">
+                        <p className="form-error">Needs a new tag selection: {String(item.details.tagProblem)}. Use Edit to choose valid tags before accepting.</p>
+                    </div>
+                ) : null}
+                {submittedByMe || ownedByMe ? (
+                    <p className="review-ownership">
+                        {submittedByMe ? 'You submitted this content.' : 'You are the author of this content.'}
+                        {' '}Another administrator must review it.
+                    </p>
+                ) : null}
+                <div className="review-actions">
+                    <button onClick={() => setEditingQueueKey(editingQueueKey === key ? null : key)}>Edit</button>
+                    {submittedByMe ? (
+                        <button onClick={() => withdraw(item)}>{item.details.reviewKind ? 'Withdraw changes' : 'Withdraw submission'}</button>
+                    ) : !ownedByMe ? (
+                        <>
+                            <button className="review-accept" disabled={Boolean(item.details.tagProblem)} onClick={() => void onModerate(item, 'approve')}>Accept</button>
+                            <button onClick={() => void onModerate(item, 'needs-fixing')}>Needs fixing</button>
+                            <button className="danger" onClick={() => void onModerate(item, 'reject')}>Reject</button>
+                        </>
+                    ) : null}
+                </div>
+            </article>
+        )
+    }
+
+    if (review) {
+        const item = queue.find(entry => entry.area === review.area && entry.id === review.id)
+        return (
+            <section className="section-shell review-page">
+                <button className="roadmap-link" onClick={onBack}>← Back to approval queue</button>
+                {item ? renderItem(item) : (
+                    <p className="empty-state">{loading ? 'Loading submission…' : 'This submission is no longer awaiting review.'}</p>
+                )}
+            </section>
+        )
+    }
+
     return (
         <section className="simple-panel section-shell admin-panel">
             <header><p className="eyebrow">Administration</p><h2>Approval queue</h2><p>Nothing is published until an
@@ -1185,39 +1285,7 @@ function AdminPanel({
             </ContentSearchBar>
             {loading ? <p className="empty-state">Loading queue…</p> : null}
             <div className="admin-grid">
-                <div><h3>Content awaiting review <span>{queueTotal}</span></h3>{queue.map((item) => {
-                    const key = `${item.area}-${item.id}`
-                    return (
-                        <article className="review-card" key={key}>
-                            <small>{areaLabels[item.area]} · {item.authorUsername || 'Unknown author'}</small>
-                            <h4>{item.title}</h4>
-                            {editingQueueKey === key ? (
-                                <div className="mt-3">
-                                    <QueueEditForm item={item} onCancel={() => setEditingQueueKey(null)}
-                                                   onSave={async (payload) => {
-                                                       await onEdit(item, payload)
-                                                       setEditingQueueKey(null)
-                                                   }} />
-                                </div>
-                            ) : (
-                                <div className="mt-3">
-                                    <QueueItemDetails area={item.area} details={item.details} />
-                                </div>
-                            )}
-                            {item.details.tagProblem ? (
-                                <div className="my-3">
-                                    <p className="form-error">Needs a new tag selection: {String(item.details.tagProblem)}. Use Edit to choose valid tags before accepting.</p>
-                                </div>
-                            ) : null}
-                            <div>
-                                <button onClick={() => setEditingQueueKey(editingQueueKey === key ? null : key)}>Edit</button>
-                                <button disabled={Boolean(item.details.tagProblem)} onClick={() => void onModerate(item, 'approve')}>Accept</button>
-                                <button onClick={() => void onModerate(item, 'needs-fixing')}>Needs fixing</button>
-                                <button className="danger" onClick={() => void onModerate(item, 'reject')}>Reject</button>
-                            </div>
-                        </article>
-                    )
-                })}{!loading && queue.length === 0 ? <p className="empty-state">{filters.query || filters.tagIds.length > 0 || areas.length < allQueueAreas.length
+                <div><h3>Content awaiting review <span>{queueTotal}</span></h3>{queue.map(renderItem)}{!loading && queue.length === 0 ? <p className="empty-state">{filters.query || filters.tagIds.length > 0 || areas.length < allQueueAreas.length
                     ? 'No content matches these filters.'
                     : 'The content queue is clear.'}</p> : null}
                     <Pagination currentPage={queuePage} totalPages={queueTotalPages} onPageChange={onQueuePageChange} />
