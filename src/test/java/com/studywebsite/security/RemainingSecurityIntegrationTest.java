@@ -158,7 +158,9 @@ class RemainingSecurityIntegrationTest {
         User author = user();
         byte[] pdf;
         try (var document = new org.apache.pdfbox.pdmodel.PDDocument(); var bytes = new java.io.ByteArrayOutputStream()) {
-            document.addPage(new org.apache.pdfbox.pdmodel.PDPage()); document.save(bytes); pdf = bytes.toByteArray();
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(72, 72)));
+            document.save(bytes);
+            pdf = bytes.toByteArray();
         }
         var request = new com.studywebsite.dto.zitouna.ZitounaDtos.LearningMaterialRequest("Document", null, ResourceType.PDF, null, null, null, null, null);
         var result = zitouna.submitMaterial(request, new org.springframework.mock.web.MockMultipartFile("file", "lesson.pdf", "application/pdf", pdf), author.getId());

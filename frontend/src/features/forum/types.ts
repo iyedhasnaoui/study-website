@@ -76,6 +76,7 @@ export interface ForumReplyResponseDto {
   authorId: number | null
   authorUsername: string | null
   attachments: ForumAttachmentResponseDto[]
+  attachmentsAwaitingReview: boolean
   createdAt: string | null
   updatedAt: string | null
 }

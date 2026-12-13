@@ -52,11 +52,18 @@ public class ForumAttachmentStorageService {
         String extension = extensionOf(originalFilename);
         ForumAttachmentType attachmentType = resolveType(file.getContentType(), extension);
         String mimeType = MediaFileInspector.inspect(file, attachmentType.name().toLowerCase(Locale.ROOT));
-        String storedFilename = UUID.randomUUID() + "." + extension;
+        UUID id = UUID.randomUUID();
+        String storedFilename = attachmentType == ForumAttachmentType.PDF
+                ? PdfArtifacts.filename(id) : id + "." + extension;
         Path destination = storageRoot.resolve(storedFilename).normalize();
 
         if (!destination.startsWith(storageRoot)) {
             throw new InvalidForumAttachmentException("Invalid attachment filename");
+        }
+
+        if (attachmentType == ForumAttachmentType.PDF) {
+            long storedBytes = PdfArtifacts.render(file, destination);
+            return new StoredFile(originalFilename, storedFilename, mimeType, attachmentType, storedBytes);
         }
 
         try (InputStream inputStream = file.getInputStream()) {
@@ -81,12 +88,13 @@ public class ForumAttachmentStorageService {
 
     public Resource load(String storedFilename) {
         Path filePath = storageRoot.resolve(storedFilename).normalize();
-        if (!filePath.startsWith(storageRoot) || !Files.isRegularFile(filePath)) {
+        if (!filePath.startsWith(storageRoot) || filePath.equals(storageRoot)
+                || !Files.isRegularFile(PdfArtifacts.document(filePath))) {
             throw new InvalidForumAttachmentException("Attachment file not found");
         }
 
         try {
-            return new UrlResource(filePath.toUri());
+            return new UrlResource(PdfArtifacts.document(filePath).toUri());
         } catch (MalformedURLException exception) {
             throw new ForumAttachmentStorageException("The attachment could not be opened", exception);
         }
@@ -94,8 +102,12 @@ public class ForumAttachmentStorageService {
 
     public void delete(String storedFilename) {
         Path filePath = storageRoot.resolve(storedFilename).normalize();
-        if (!filePath.startsWith(storageRoot)) return;
+        if (!filePath.startsWith(storageRoot) || filePath.equals(storageRoot)) return;
 
+        if (PdfArtifacts.isRendered(storedFilename)) {
+            PdfArtifacts.delete(filePath);
+            return;
+        }
         try {
             Files.deleteIfExists(filePath);
         } catch (IOException exception) {

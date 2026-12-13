@@ -42,3 +42,25 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+tasks.register('pdfWorkerJar', Jar) {
+	dependsOn classes
+	archiveFileName = 'pdf-render-worker.jar'
+	destinationDirectory = layout.buildDirectory.dir('pdf-worker')
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	manifest.attributes('Main-Class': 'com.studywebsite.service.media.PdfRenderWorker')
+	from(sourceSets.main.output) {
+		include 'com/studywebsite/service/media/PdfRenderWorker.class'
+	}
+	from {
+		configurations.runtimeClasspath.findAll {
+			it.name.startsWith('pdfbox-') || it.name.startsWith('fontbox-') || it.name.startsWith('commons-logging-')
+		}.collect { zipTree(it) }
+	}
+	exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/versions/**'
+}
+
+tasks.named('test') {
+	dependsOn tasks.named('pdfWorkerJar')
+	systemProperty 'study.test.pdf-worker-jar', layout.buildDirectory.file('pdf-worker/pdf-render-worker.jar').get().asFile.absolutePath
+}

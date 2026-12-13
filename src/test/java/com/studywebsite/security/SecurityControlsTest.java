@@ -2,6 +2,7 @@ package com.studywebsite.security;
 
 import com.studywebsite.service.media.FileRollback;
 import com.studywebsite.service.media.MediaFileInspector;
+import com.studywebsite.service.media.ForumAttachmentStorageService;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.*;
@@ -70,7 +71,10 @@ class SecurityControlsTest {
 
     @Test void forgedPdfWithValidHeaderAndFooterIsRejectedByParser() {
         var file = new MockMultipartFile("files", "fake.pdf", "application/pdf", "%PDF-1.4\nnot a PDF\n%%EOF".getBytes());
-        assertThatThrownBy(() -> MediaFileInspector.inspect(file, "pdf")).isInstanceOf(com.studywebsite.service.media.InvalidForumAttachmentException.class);
+        var storage = new ForumAttachmentStorageService(directory.toString());
+        assertThatThrownBy(() -> storage.store(file))
+                .isInstanceOf(com.studywebsite.service.media.InvalidForumAttachmentException.class)
+                .hasMessage("The PDF could not be safely rendered");
     }
 
     @Test void authenticationSourceLimitIgnoresSpoofedForwardedHeaders() throws Exception {

@@ -27,6 +27,7 @@ class AdminPreviewSecurityTest {
     @Autowired UserRepository users;
     @Autowired UserRoleRepository roles;
     @Autowired ForumPostRepository posts;
+    @Autowired ForumReplyRepository replies;
     @Autowired ForumAttachmentRepository attachments;
     @Autowired RoadmapRepository roadmaps;
     @Autowired RoadmapNodeRepository nodes;
@@ -45,26 +46,31 @@ class AdminPreviewSecurityTest {
     private String bearer(User user) {return "Bearer "+tokens.issueAuthentication(user).value();}
     @Test void everyPreviewRouteRejectsAnonymousAndOrdinaryUsersBeforeLookingUpContent() throws Exception {
         String ordinary=bearer(user(false));
-        for(String path:List.of("/FORUM/1","/ROADMAP/1","/LEARNING_MATERIAL/1","/forum-files/1","/material-files/1")) {
+        for(String path:List.of("/FORUM/1","/ROADMAP/1","/LEARNING_MATERIAL/1","/forum-files/1","/material-files/1","/forum-files/1/pages/1","/material-files/1/pages/1","/REPLY_ATTACHMENT/1")) {
             mvc.perform(get("/api/admin/previews"+path)).andExpect(status().isUnauthorized());
             mvc.perform(get("/api/admin/previews"+path).header("Authorization",ordinary)).andExpect(status().isForbidden());
         }
         verifyNoInteractions(forumStorage,materialStorage);
     }
-    @Test void adminCanReviewPendingForumAndDownloadButPublicRouteStaysHidden() throws Exception {
+    @Test void adminCanViewPendingForumPdfPagesButCannotDownloadTheOriginal() throws Exception {
         User admin=user(true);String authorization=bearer(admin);
         var post=posts.saveAndFlush(ForumPost.builder().author(admin).title("Pending post").content("Private full text").moderationStatus(ModerationStatus.PENDING).build());
         var attachment=attachments.saveAndFlush(ForumAttachment.builder().post(post).author(admin).originalFilename("review.pdf")
-                .storedFilename("stored-preview.pdf").mimeType("application/pdf").type(ForumAttachmentType.PDF).sizeBytes(5L).build());
-        when(forumStorage.load("stored-preview.pdf")).thenReturn(new ByteArrayResource("bytes".getBytes()));
+                .storedFilename("stored-preview.rendered.pdf").mimeType("application/pdf").type(ForumAttachmentType.PDF).sizeBytes(5L).build());
+        Path pdf = Files.writeString(directory.resolve("document.pdf"), "rebuilt PDF");
+        byte[] image = writePageImage();
+        when(forumStorage.load("stored-preview.rendered.pdf")).thenReturn(new FileSystemResource(pdf));
         mvc.perform(get("/api/admin/previews/FORUM/"+post.getId()).header("Authorization",authorization))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
-                .andExpect(jsonPath("$.content").value("Private full text")).andExpect(jsonPath("$.files[0].filename").value("review.pdf"));
-        mvc.perform(get("/api/admin/previews/forum-files/"+attachment.getId()).header("Authorization",authorization))
-                .andExpect(status().isOk()).andExpect(content().bytes("bytes".getBytes()))
-                .andExpect(header().string("Content-Type","application/octet-stream"))
-                .andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.startsWith("attachment;")))
-                .andExpect(header().string("Cache-Control","no-store"));
+                .andExpect(jsonPath("$.content").value("Private full text"))
+                .andExpect(jsonPath("$.files[0].filename").value("review.pdf"))
+                .andExpect(jsonPath("$.files[0].pageCount").value(1));
+        String fileUrl = "/api/admin/previews/forum-files/" + attachment.getId();
+        mvc.perform(get(fileUrl).header("Authorization", authorization)).andExpect(status().isNotFound());
+        mvc.perform(get(fileUrl + "/pages/1").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+                .andExpect(content().bytes(image)).andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get(fileUrl + "/pages/2").header("Authorization", authorization)).andExpect(status().isNotFound());
         mvc.perform(get("/api/forum/attachments/"+attachment.getId()+"/content").header("Authorization",authorization)).andExpect(status().isNotFound());
     }
     @Test void adminCanReadAllPendingRoadmapStepsWithoutPublishingThem() throws Exception {
@@ -77,7 +83,7 @@ class AdminPreviewSecurityTest {
         mvc.perform(get("/api/roadmaps/"+roadmap.getId()+"/nodes").header("Authorization",authorization)).andExpect(status().isNotFound());
         assertThat(roadmaps.findById(roadmap.getId()).orElseThrow().getModerationStatus()).isEqualTo(ModerationStatus.PENDING);
     }
-    @Test void adminCanDownloadPendingMaterialAndMissingPreviewReturns404() throws Exception {
+    @Test void legacyMaterialPdfCannotBeDownloadedOrApproved() throws Exception {
         User admin=user(true);String authorization=bearer(admin);Path file=Files.writeString(directory.resolve("review.pdf"),"material");
         var material=materials.saveAndFlush(com.studywebsite.model.Resource.builder().author(admin).title("Pending material").description("Full material details")
                 .originalFilename("review.pdf").path(file.toString()).type(ResourceType.PDF).moderationStatus(ModerationStatus.PENDING).build());
@@ -85,10 +91,50 @@ class AdminPreviewSecurityTest {
         mvc.perform(get("/api/admin/previews/LEARNING_MATERIAL/"+material.getId()).header("Authorization",authorization)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value("Full material details"));
         mvc.perform(get("/api/admin/previews/material-files/"+material.getId()).header("Authorization",authorization))
-                .andExpect(status().isOk()).andExpect(content().string("material"));
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/admin/moderation/LEARNING_MATERIAL/" + material.getId() + "/approve")
+                        .header("Authorization", authorization)).andExpect(status().isBadRequest());
+        material.setModerationStatus(ModerationStatus.APPROVED);
+        materials.saveAndFlush(material);
         mvc.perform(get("/api/learning-materials/"+material.getId()+"/content").header("Authorization",authorization)).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/previews/FORUM/9999999").header("Authorization",authorization)).andExpect(status().isNotFound());
     }
+    @Test void replyAttachmentAppearsInQueueAndPublishesOnItsOwnApproval() throws Exception {
+        User admin = user(true);
+        String authorization = bearer(admin);
+        var post = posts.saveAndFlush(ForumPost.builder().author(admin).title("Published post")
+                .content("Post").moderationStatus(ModerationStatus.APPROVED).build());
+        var reply = new ForumReply();
+        reply.setAuthor(admin);
+        reply.setPost(post);
+        reply.setContent("Reply text");
+        replies.saveAndFlush(reply);
+
+        Path pdf = Files.writeString(directory.resolve("document.pdf"), "rebuilt PDF");
+        writePageImage();
+        var file = attachments.saveAndFlush(ForumAttachment.builder().reply(reply).author(admin)
+                .originalFilename("reply.pdf").storedFilename("reply.rendered.pdf").mimeType("application/pdf")
+                .type(ForumAttachmentType.PDF).sizeBytes(100L).moderationStatus(ModerationStatus.PENDING).build());
+        when(forumStorage.load("reply.rendered.pdf")).thenReturn(new FileSystemResource(pdf));
+
+        mvc.perform(get("/api/admin/moderation").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].area").value("REPLY_ATTACHMENT"));
+        mvc.perform(get("/api/admin/previews/REPLY_ATTACHMENT/" + file.getId()).header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.files[0].pageCount").value(1));
+        String publicUrl = "/api/forum/attachments/" + file.getId() + "/content";
+        mvc.perform(get(publicUrl)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/admin/moderation/REPLY_ATTACHMENT/" + file.getId() + "/approve")
+                        .header("Authorization", authorization)).andExpect(status().isNoContent());
+        mvc.perform(get(publicUrl)).andExpect(status().isOk()).andExpect(content().string("rebuilt PDF"));
+    }
+
+    private byte[] writePageImage() throws Exception {
+        Path image = directory.resolve("1.jpg");
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB),
+                "jpg", image.toFile());
+        return Files.readAllBytes(image);
+    }
+
     @Test void revokedAdministratorCannotReuseAnOldTokenForPreview() throws Exception {
         User admin=user(true);String authorization=bearer(admin);
         roles.deleteById(new UserRoleId(admin.getId(),"ADMIN"));roles.flush();admin.getUserRoles().removeIf(r -> r.getRole().equals("ADMIN"));

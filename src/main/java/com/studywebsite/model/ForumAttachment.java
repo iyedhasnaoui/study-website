@@ -65,6 +65,9 @@ public class ForumAttachment {
     @Column(name = "size_bytes", nullable = false)
     private Long sizeBytes;
 
+    @Enumerated(EnumType.STRING)
+    private ModerationStatus moderationStatus;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

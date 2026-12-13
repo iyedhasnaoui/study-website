@@ -76,7 +76,7 @@ export interface FaqEntry {
 }
 
 export interface ModerationQueueItem {
-  area: Exclude<FeedArea, 'FAQ'>
+  area: Exclude<FeedArea, 'FAQ'> | 'REPLY_ATTACHMENT'
   id: number
   title: string
   authorId: number | null

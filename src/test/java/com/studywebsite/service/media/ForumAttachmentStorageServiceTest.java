@@ -53,7 +53,25 @@ class ForumAttachmentStorageServiceTest {
         assertThat(stored.originalFilename()).isEqualTo("study plan.pdf");
         assertThat(stored.type()).isEqualTo(ForumAttachmentType.PDF);
         assertThat(stored.storedFilename()).endsWith(".pdf").doesNotContain("study plan");
-        assertThat(service.load(stored.storedFilename()).exists()).isTrue();
+        var document = service.load(stored.storedFilename());
+        assertThat(PdfArtifacts.pageCount(document)).isEqualTo(1);
+        var preview = PdfArtifacts.page(document, 1);
+        try (var stream = preview.getInputStream()) {
+            assertThat(javax.imageio.ImageIO.read(stream).getWidth()).isPositive();
+        }
+        assertThat(stored.sizeBytes()).isEqualTo(document.contentLength() + preview.contentLength());
+        try (var files = Files.list(temporaryDirectory)) {
+            assertThat(files.map(Path::getFileName).map(Path::toString)).containsExactly(stored.storedFilename());
+        }
+        try (var rebuilt = org.apache.pdfbox.Loader.loadPDF(document.getFile())) {
+            assertThat(rebuilt.getNumberOfPages()).isEqualTo(1);
+            assertThat(rebuilt.getDocumentCatalog().getOpenAction()).isNull();
+            assertThat(rebuilt.getDocumentCatalog().getNames()).isNull();
+            assertThat(rebuilt.getPage(0).getAnnotations()).isEmpty();
+        }
+
+        service.delete(stored.storedFilename());
+        assertThat(Files.exists(temporaryDirectory.resolve(stored.storedFilename()))).isFalse();
     }
 
     @Test
@@ -106,7 +124,15 @@ class ForumAttachmentStorageServiceTest {
 
     private byte[] validPdf() throws IOException {
         try (var document = new org.apache.pdfbox.pdmodel.PDDocument(); var bytes = new java.io.ByteArrayOutputStream()) {
-            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            var page = new org.apache.pdfbox.pdmodel.PDPage();
+            document.addPage(page);
+            document.getDocumentCatalog().setOpenAction(
+                    new org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript("void 0"));
+            var link = new org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
+            var action = new org.apache.pdfbox.pdmodel.interactive.action.PDActionURI();
+            action.setURI("https://example.test/");
+            link.setAction(action);
+            page.getAnnotations().add(link);
             document.save(bytes);
             return bytes.toByteArray();
         }

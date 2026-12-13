@@ -1,6 +1,7 @@
 package com.studywebsite.service;
 
 import com.studywebsite.model.ResourceType;
+import com.studywebsite.service.media.PdfArtifacts;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
@@ -45,8 +46,14 @@ public class LearningMaterialStorageService {
             Files.createDirectories(root);
             String originalName = file.getOriginalFilename() == null ? "material" : Path.of(file.getOriginalFilename()).getFileName().toString();
             String extension = extension(originalName);
-            Path target = root.resolve(UUID.randomUUID() + extension).normalize();
+            UUID id = UUID.randomUUID();
+            Path target = root.resolve(requestedType == ResourceType.PDF
+                    ? PdfArtifacts.filename(id) : id + extension).normalize();
             if (!target.startsWith(root)) throw new IllegalArgumentException("Invalid material filename");
+            if (requestedType == ResourceType.PDF) {
+                long storedBytes = PdfArtifacts.render(file, target);
+                return new StoredMaterial(target.toString(), originalName, contentType, storedBytes);
+            }
             try (java.io.InputStream in = file.getInputStream()) {
                 if (Files.getFileStore(root).getUsableSpace() - file.getSize() < 256L * 1024 * 1024) {
                     throw new IllegalArgumentException("Insufficient media storage space");
@@ -66,16 +73,16 @@ public class LearningMaterialStorageService {
     public FileSystemResource load(String storedPath) {
         Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
         Path path = Path.of(storedPath).toAbsolutePath().normalize();
-        if (!path.startsWith(root) || !Files.isRegularFile(path)) {
+        if (!path.startsWith(root) || !Files.isRegularFile(PdfArtifacts.document(path))) {
             throw new IllegalArgumentException("Material file not found");
         }
-        return new FileSystemResource(path);
+        return new FileSystemResource(PdfArtifacts.document(path));
     }
 
     public void delete(String storedPath) {
         Path root = Path.of(uploadDirectory).toAbsolutePath().normalize();
         Path path = Path.of(storedPath).toAbsolutePath().normalize();
-        if (path.startsWith(root)) com.studywebsite.service.media.FileRollback.delete(path);
+        if (path.startsWith(root) && !path.equals(root)) PdfArtifacts.delete(path);
     }
 
     private ResourceType detectType(String contentType) {

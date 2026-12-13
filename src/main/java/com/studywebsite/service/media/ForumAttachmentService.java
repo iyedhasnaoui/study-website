@@ -1,6 +1,7 @@
 package com.studywebsite.service.media;
 
 import com.studywebsite.model.ForumAttachment;
+import com.studywebsite.model.ForumAttachmentType;
 import com.studywebsite.model.ForumPost;
 import com.studywebsite.model.ForumReply;
 import com.studywebsite.model.ModerationStatus;
@@ -37,7 +38,7 @@ public class ForumAttachmentService {
         validateFileCount(files);
         if (files == null || files.isEmpty()) return List.of();
 
-        uploadQuotaService.reserve(post.getAuthor().getId(), files.stream().mapToLong(MultipartFile::getSize).sum());
+        uploadQuotaService.checkRate(post.getAuthor().getId());
 
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
         try {
@@ -54,6 +55,8 @@ public class ForumAttachmentService {
                         .sizeBytes(stored.sizeBytes())
                         .build();
             }).toList();
+            uploadQuotaService.reserve(attachments.get(0).getAuthor().getId(),
+                    attachments.stream().mapToLong(ForumAttachment::getSizeBytes).sum());
             return attachmentRepository.saveAllAndFlush(attachments);
         } catch (RuntimeException exception) {
             storedFiles.forEach(stored -> safelyDelete(stored.storedFilename()));
@@ -65,7 +68,7 @@ public class ForumAttachmentService {
     public List<ForumAttachment> attachToReply(ForumReply reply, List<MultipartFile> files) {
         validateFileCount(files);
         if (files == null || files.isEmpty()) return List.of();
-        uploadQuotaService.reserve(reply.getAuthor().getId(), files.stream().mapToLong(MultipartFile::getSize).sum());
+        uploadQuotaService.checkRate(reply.getAuthor().getId());
 
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
         try {
@@ -74,6 +77,7 @@ public class ForumAttachmentService {
                 storedFiles.add(stored);
                 return ForumAttachment.builder()
                         .reply(reply)
+                        .moderationStatus(ModerationStatus.PENDING)
                         .author(reply.getAuthor())
                         .originalFilename(stored.originalFilename())
                         .storedFilename(stored.storedFilename())
@@ -82,6 +86,8 @@ public class ForumAttachmentService {
                         .sizeBytes(stored.sizeBytes())
                         .build();
             }).toList();
+            uploadQuotaService.reserve(attachments.get(0).getAuthor().getId(),
+                    attachments.stream().mapToLong(ForumAttachment::getSizeBytes).sum());
             return attachmentRepository.saveAllAndFlush(attachments);
         } catch (RuntimeException exception) {
             storedFiles.forEach(stored -> safelyDelete(stored.storedFilename()));
@@ -103,6 +109,10 @@ public class ForumAttachmentService {
                 : attachment.getReply().getPost();
         if (post == null || (post.getModerationStatus() != null
                 && post.getModerationStatus() != ModerationStatus.APPROVED)) {
+            throw new EntityNotFoundException("Forum attachment not found");
+        }
+        if ((attachment.getReply() != null && attachment.getModerationStatus() != ModerationStatus.APPROVED)
+                || (attachment.getType() == ForumAttachmentType.PDF && !PdfArtifacts.isRendered(attachment.getStoredFilename()))) {
             throw new EntityNotFoundException("Forum attachment not found");
         }
         return new AttachmentDownload(attachment, storageService.load(attachment.getStoredFilename()));

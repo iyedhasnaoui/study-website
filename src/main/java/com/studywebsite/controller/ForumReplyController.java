@@ -5,6 +5,7 @@ import com.studywebsite.dto.ForumAttachmentResponseDto;
 import com.studywebsite.dto.ForumReplyResponseDto;
 import com.studywebsite.dto.ForumReplyUpdateDto;
 import com.studywebsite.model.ForumReply;
+import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.User;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
 import com.studywebsite.service.ForumReplyService;
@@ -149,8 +150,13 @@ public class ForumReplyController {
                 .authorId(authorId)
                 .authorUsername(authorUsername)
                 .attachments(r.getAttachments() == null ? List.of() : r.getAttachments().stream()
+                        .filter(attachment -> attachment.getModerationStatus() == ModerationStatus.APPROVED)
                         .map(ForumAttachmentResponseDto::from)
                         .toList())
+                .attachmentsAwaitingReview(r.getAttachments() != null && r.getAttachments().stream()
+                        .anyMatch(attachment -> attachment.getModerationStatus() == null
+                                || attachment.getModerationStatus() == ModerationStatus.PENDING
+                                || attachment.getModerationStatus() == ModerationStatus.NEEDS_FIXING))
                 .createdAt(r.getCreatedAt())
                 .updatedAt(r.getUpdatedAt())
                 .build();

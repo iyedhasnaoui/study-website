@@ -49,3 +49,24 @@ The backend uses Java 17. Frontend production verification is `npm run build`; l
 
 
 Verification email delivery also requires the persistent `VERIFICATION_OUTBOX_KEY` backend secret and the [outbox schema migration](docs/authentication/verification-outbox-schema.sql). Follow the [security deployment report](docs/SECURITY_DEPLOYMENT_REPORT.md) before deploying.
+
+## PDF upload and review
+
+Build the isolated PDF renderer before accepting PDF submissions. From the repository root, run the Gradle worker build and build the local container image.
+
+```powershell
+.\gradlew.bat pdfWorkerJar
+docker build -f docker/pdf-worker/Dockerfile -t study-pdf-worker build/pdf-worker
+```
+
+On Linux, use `./gradlew pdfWorkerJar`. The backend must be able to start the local image through Docker. Run the backend with access to a dedicated rootless Docker daemon with cgroup v2 CPU, memory, and PID controls delegated for this worker. Avoid giving an Internet-facing app access to the host root Docker socket. Each conversion runs without network access or application mounts, with a read-only filesystem, bounded scratch space, and CPU, memory, PID, and wall-clock limits. Uploads fail if the worker is unavailable or conversion fails. The application rebuilds the public PDF from bounded pixel data and discards the source after conversion.
+
+Admins review JPEG pages in the moderation queue. Approved readers receive an image-only PDF. PDFs must be unencrypted and fit within 150 pages, 50 million rendered pixels, and 64 MiB of generated files. The rebuilt PDF has no selectable text or source accessibility structure. Reply files need their own approval.
+
+Deployments that use schema validation need this change before starting the new backend. Development schema auto-update creates the column.
+
+```sql
+ALTER TABLE forum_attachments ADD COLUMN IF NOT EXISTS moderation_status VARCHAR(255);
+```
+
+PDFs stored before this feature are blocked from the review download and public content routes. Replace them through the normal upload flow and approve the replacement before sharing it. Existing reply media awaiting its first file review appears in the moderation queue.

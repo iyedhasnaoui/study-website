@@ -62,7 +62,7 @@ class ForumAttachmentSecurityTest {
                     .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("inline;")))
                     .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("lesson.pdf")))
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
-            verify(storageService).load("stored.pdf");
+            verify(storageService).load("stored.rendered.pdf");
         } else {
             expectHidden();
         }
@@ -122,14 +122,32 @@ class ForumAttachmentSecurityTest {
         expectHidden();
     }
 
+    @Test
+    void replyFileRequiresItsOwnApproval() throws Exception {
+        var attachment = stubAttachment(true, ModerationStatus.APPROVED);
+        attachment.setModerationStatus(ModerationStatus.PENDING);
+        expectHidden();
+        attachment.setModerationStatus(ModerationStatus.APPROVED);
+        stubFile();
+        mockMvc.perform(get(CONTENT_URL)).andExpect(status().isOk());
+    }
+
+    @Test
+    void originalPdfIsHiddenEvenAfterApproval() throws Exception {
+        stubAttachment(false, ModerationStatus.APPROVED).setStoredFilename("original.pdf");
+        expectHidden();
+    }
+
     private ForumAttachment stubAttachment(boolean replyAttachment, ModerationStatus status) {
         ForumPost post = new ForumPost();
         post.setModerationStatus(status);
         ForumAttachment attachment = new ForumAttachment();
         attachment.setId(7L);
-        attachment.setStoredFilename("stored.pdf");
+        attachment.setStoredFilename("stored.rendered.pdf");
         attachment.setOriginalFilename("lesson.pdf");
         attachment.setMimeType("application/pdf");
+        attachment.setType(com.studywebsite.model.ForumAttachmentType.PDF);
+        attachment.setModerationStatus(ModerationStatus.APPROVED);
         attachment.setSizeBytes((long) FILE_BYTES.length);
         if (replyAttachment) {
             ForumReply reply = new ForumReply();
@@ -143,7 +161,7 @@ class ForumAttachmentSecurityTest {
     }
 
     private void stubFile() {
-        when(storageService.load("stored.pdf")).thenReturn(new ByteArrayResource(FILE_BYTES));
+        when(storageService.load("stored.rendered.pdf")).thenReturn(new ByteArrayResource(FILE_BYTES));
     }
 
     private void expectHidden() throws Exception {

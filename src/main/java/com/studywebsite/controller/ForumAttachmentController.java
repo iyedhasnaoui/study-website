@@ -1,6 +1,7 @@
 package com.studywebsite.controller;
 
 import com.studywebsite.service.media.ForumAttachmentService;
+import com.studywebsite.service.media.PdfArtifacts;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -24,7 +25,7 @@ public class ForumAttachmentController {
     }
 
     @GetMapping("/{attachmentId}/content")
-    public ResponseEntity<org.springframework.core.io.Resource> getContent(@PathVariable Long attachmentId) {
+    public ResponseEntity<org.springframework.core.io.Resource> getContent(@PathVariable Long attachmentId) throws java.io.IOException {
         ForumAttachmentService.AttachmentDownload download = attachmentService.loadForDownload(attachmentId);
         MediaType contentType;
         try {
@@ -39,7 +40,8 @@ public class ForumAttachmentController {
 
         return ResponseEntity.ok()
                 .contentType(contentType)
-                .contentLength(download.metadata().getSizeBytes())
+                .contentLength(PdfArtifacts.isRendered(download.metadata().getStoredFilename())
+                        ? download.resource().contentLength() : download.metadata().getSizeBytes())
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(download.resource());

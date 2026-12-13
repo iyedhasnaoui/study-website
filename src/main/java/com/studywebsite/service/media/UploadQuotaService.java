@@ -22,11 +22,15 @@ public class UploadQuotaService {
     @Value("${app.upload.user-quota-bytes:1073741824}") private long userLimit;
     @Value("${app.upload.global-quota-bytes:10737418240}") private long globalLimit;
 
+    public void checkRate(Long userId) {
+        limits.check("upload:" + userId, 30, Duration.ofHours(1));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     @SuppressWarnings("unchecked")
     public void reserve(Long userId, long bytes) {
         if (bytes <= 0) return;
-        limits.check("upload:" + userId, 30, Duration.ofHours(1));
+
         // Serialize quota decisions across application instances using a stable DB row.
         users.findFirstByOrderByIdAsc().orElseThrow(() -> new IllegalArgumentException("User not found"));
         Map<Long, Long> reserved = (Map<Long, Long>) TransactionSynchronizationManager.getResource(this);

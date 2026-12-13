@@ -3,6 +3,7 @@ package com.studywebsite.service;
 import com.studywebsite.dto.zitouna.ZitounaDtos;
 import com.studywebsite.model.*;
 import com.studywebsite.repository.*;
+import com.studywebsite.service.media.PdfArtifacts;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class ZitounaService {
     private final ForumPostRepository forumPostRepository;
+    private final ForumAttachmentRepository forumAttachmentRepository;
     private final RoadmapRepository roadmapRepository;
     private final ResourceRepository resourceRepository;
     private final FaqEntryRepository faqEntryRepository;
@@ -92,7 +94,7 @@ public class ZitounaService {
                 .orElseThrow(() -> new EntityNotFoundException("User not found"));
         requireActive(author);
         TagService.AppliedTags selection = tagService.resolveSelection(request.tags(), List.of(), userId);
-        uploadQuotaService.reserve(userId, file.getSize());
+        uploadQuotaService.checkRate(userId);
         LearningMaterialStorageService.StoredMaterial stored = materialStorageService.store(file, request.type());
 
         Resource material = Resource.builder()
@@ -112,6 +114,7 @@ public class ZitounaService {
                 .tags(selection.tags())
                 .build();
         try {
+            uploadQuotaService.reserve(userId, stored.sizeBytes());
             return materialResponse(resourceRepository.saveAndFlush(material));
         } catch (RuntimeException exception) {
             materialStorageService.delete(stored.path());
@@ -134,7 +137,8 @@ public class ZitounaService {
     public Resource requireMaterial(Long id) {
         Resource material = resourceRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
-        if (!isPublished(material.getModerationStatus())) {
+        if (!isPublished(material.getModerationStatus())
+                || (material.getType() == ResourceType.PDF && !PdfArtifacts.isRendered(material.getPath()))) {
             throw new EntityNotFoundException("Learning material not found");
         }
         return material;
@@ -188,7 +192,12 @@ public class ZitounaService {
                                 "method", safe(material.getMethodUsed()),
                                 "roadmap", safe(material.getRoadmapFollowed()),
                                 "filename", safe(material.getOriginalFilename()))));
-        return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
+        Stream<ZitounaDtos.ModerationQueueItem> replyFiles = forumAttachmentRepository.findReplyFilesForReview(
+                List.of(ModerationStatus.PENDING, ModerationStatus.NEEDS_FIXING)).stream()
+                .map(file -> queueItem("REPLY_ATTACHMENT", file.getId(), file.getOriginalFilename(), file.getAuthor(),
+                        file.getModerationStatus() == null ? ModerationStatus.PENDING : file.getModerationStatus(),
+                        file.getCreatedAt(), Map.of("reply", safe(file.getReply().getContent()))));
+        return Stream.of(forum, roadmaps, materials, replyFiles).flatMap(stream -> stream)
                 .sorted(Comparator.comparing(ZitounaDtos.ModerationQueueItem::submittedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
@@ -202,6 +211,10 @@ public class ZitounaService {
         switch (area.toUpperCase(Locale.ROOT)) {
             case "FORUM" -> {
                 ForumPost post = forumPostRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Forum post not found"));
+                if (status == ModerationStatus.APPROVED) {
+                    forumAttachmentRepository.findByPost_IdOrderByCreatedAtAsc(id)
+                            .forEach(file -> requireRendered(file.getType() == ForumAttachmentType.PDF, file.getStoredFilename()));
+                }
                 post.setModerationStatus(status);
                 post.setModerationNote(clean(note));
                 forumPostRepository.save(post);
@@ -214,11 +227,29 @@ public class ZitounaService {
             }
             case "LEARNING_MATERIAL" -> {
                 Resource resource = resourceRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+                if (status == ModerationStatus.APPROVED) {
+                    requireRendered(resource.getType() == ResourceType.PDF, resource.getPath());
+                }
                 resource.setModerationStatus(status);
                 resource.setModerationNote(clean(note));
                 resourceRepository.save(resource);
             }
+            case "REPLY_ATTACHMENT" -> {
+                ForumAttachment file = forumAttachmentRepository.findById(id)
+                        .filter(attachment -> attachment.getReply() != null)
+                        .orElseThrow(() -> new EntityNotFoundException("Reply attachment not found"));
+                if (status == ModerationStatus.APPROVED) {
+                    requireRendered(file.getType() == ForumAttachmentType.PDF, file.getStoredFilename());
+                }
+                file.setModerationStatus(status);
+            }
             default -> throw new IllegalArgumentException("Unknown moderation area");
+        }
+    }
+
+    private void requireRendered(boolean pdf, String path) {
+        if (pdf && !PdfArtifacts.isRendered(path)) {
+            throw new IllegalArgumentException("This PDF needs to be uploaded again before approval");
         }
     }
 

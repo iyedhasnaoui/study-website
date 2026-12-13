@@ -29,7 +29,6 @@ public final class MediaFileInspector {
                         valid &= new String(tail.readNBytes(2048), StandardCharsets.ISO_8859_1).contains("%%EOF");
                     }
                     mime = "application/pdf";
-                    if (valid) validatePdf(file);
                 }
                 case "wav" -> {
                     valid = category.equals("audio") && validWav(file);
@@ -173,20 +172,4 @@ public final class MediaFileInspector {
         return new boolean[]{audio, video};
     }
 
-    private static void validatePdf(MultipartFile file) throws IOException {
-        java.nio.file.Path staging = java.nio.file.Files.createTempFile("study-pdf-inspection-", ".pdf");
-        try {
-            try (InputStream in = file.getInputStream()) {
-                java.nio.file.Files.copy(in, staging, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-            try (var read = new org.apache.pdfbox.io.RandomAccessReadBufferedFile(staging.toFile());
-                 var document = new org.apache.pdfbox.pdfparser.PDFParser(read).parse(false)) {
-                if (document.getNumberOfPages() < 1 || document.getNumberOfPages() > 10000) {
-                    throw new InvalidForumAttachmentException("PDF must contain 1..10000 pages");
-                }
-            }
-        } finally {
-            FileRollback.delete(staging);
-        }
-    }
 }

@@ -76,7 +76,9 @@ public class ZitounaController {
         }
         return ResponseEntity.ok()
                 .contentType(contentType)
-                .contentLength(material.getSizeBytes() == null ? resource.contentLength() : material.getSizeBytes())
+                .contentLength(com.studywebsite.service.media.PdfArtifacts.isRendered(material.getPath()) || material.getSizeBytes() == null
+                        ? resource.contentLength() : material.getSizeBytes())
+                .cacheControl(org.springframework.http.CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "inline; filename*=UTF-8''" + java.net.URLEncoder.encode(filename, StandardCharsets.UTF_8))
                 .body(resource);

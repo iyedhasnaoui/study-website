@@ -65,7 +65,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
 
   const handleSave = async () => {
     const trimmedContent = draftContent.trim()
-    if (!trimmedContent && !reply.attachments?.length) {
+    if (!trimmedContent && !reply.attachments?.length && !reply.attachmentsAwaitingReview) {
       setError('Keep some text or at least one media attachment.')
       return
     }
@@ -181,6 +181,7 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
             ) : null}
 
             <AttachmentGallery attachments={reply.attachments} compact />
+            {reply.attachmentsAwaitingReview ? <p className="text-sm text-slate-600 dark:text-zinc-300">Attachments awaiting approval</p> : null}
 
             {error ? (
               <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">

@@ -1,4 +1,4 @@
-import { AdminContentPreview } from './AdminContentPreview'
+import { AdminContentPreview, type ModerationDecision } from './AdminContentPreview'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
@@ -410,7 +410,7 @@ function AdminPanel({ loading, queue, proposals, tagTypes, onModerate, onTagDeci
   queue: ModerationQueueItem[]
   proposals: ZitounaTag[]
   tagTypes: TagTypeDefinition[]
-  onModerate: (item: ModerationQueueItem, decision: 'approve' | 'reject' | 'needs-fixing') => Promise<void>
+  onModerate: (item: ModerationQueueItem, decision: ModerationDecision) => Promise<void>
   onTagDecision: (tag: ZitounaTag, decision: 'approve' | 'reject') => Promise<void>
   onCreateFaq: (question: string, answer: string) => Promise<void>
   onCreateType: (payload: TagTypePayload) => Promise<void>
@@ -421,11 +421,11 @@ function AdminPanel({ loading, queue, proposals, tagTypes, onModerate, onTagDeci
   const [saving, setSaving] = useState(false)
   return (
     <section className="simple-panel section-shell admin-panel">
-      <header><p className="eyebrow">Administration</p><h2>Approval queue</h2><p>Nothing is published until an admin has reviewed it. Comments remain immediate and can be removed separately.</p></header>
+      <header><p className="eyebrow">Administration</p><h2>Approval queue</h2><p>Comment text appears immediately. Reply attachments need approval.</p></header>
       {loading ? <p className="empty-state">Loading queue…</p> : null}
       <div className="admin-grid">
         <div><h3>Content awaiting review <span>{queue.length}</span></h3>{queue.map((item) => (
-          <article className="review-card" key={`${item.area}-${item.id}`}><small>{areaLabels[item.area]} · {item.authorUsername || 'Unknown author'}</small><h4>{item.title}</h4><pre>{JSON.stringify(item.details, null, 2)}</pre><AdminContentPreview item={item} /><div><button onClick={() => void onModerate(item, 'approve')}>Accept</button><button onClick={() => void onModerate(item, 'needs-fixing')}>Needs fixing</button><button className="danger" onClick={() => void onModerate(item, 'reject')}>Reject</button></div></article>
+          <article className="review-card" key={`${item.area}-${item.id}`}><small>{item.area === 'REPLY_ATTACHMENT' ? 'Reply attachment' : areaLabels[item.area]} · {item.authorUsername || 'Unknown author'}</small><h4>{item.title}</h4><pre>{JSON.stringify(item.details, null, 2)}</pre><AdminContentPreview item={item} onDecision={onModerate} /></article>
         ))}{!loading && queue.length === 0 ? <p className="empty-state">The content queue is clear.</p> : null}</div>
         <div><h3>Proposed tags <span>{proposals.length}</span></h3>{proposals.map((tag) => (
           <article className="review-card" key={tag.id}><small>{fieldLabels[tag.field]}</small><h4>{tag.name}</h4><p>Will inherit: {tagTypes.find((type) => type.field === tag.field)?.name ?? 'matching type'}</p><div><button onClick={() => void onTagDecision(tag, 'approve')}>Accept</button><button className="danger" onClick={() => void onTagDecision(tag, 'reject')}>Reject</button></div></article>
