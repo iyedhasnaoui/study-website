@@ -1,6 +1,3 @@
-> [!TIP]
-> **Testing instance is LIVE** — Try it now: **[152-67-66-214.sslip.io](http://152-67-66-214.sslip.io)**
-
 # Ifriqiya Academic Circle
 
 The application is organised around three user-facing areas:
