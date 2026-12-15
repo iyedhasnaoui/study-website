@@ -9,6 +9,8 @@ interface MediaComposerProps {
   onFilesChange: (files: File[]) => void
   disabled?: boolean
   compact?: boolean
+  /** Files the contribution already keeps; they count towards the limit of five. */
+  existingCount?: number
 }
 
 const formatBytes = (bytes: number) => {
@@ -26,7 +28,8 @@ const fileKind = (file: File) => {
 const isAcceptedFile = (file: File) =>
   file.type === 'application/pdf' || file.type.startsWith('audio/') || file.type.startsWith('video/')
 
-export function MediaComposer({ files, onFilesChange, disabled = false, compact = false }: MediaComposerProps) {
+export function MediaComposer({ files, onFilesChange, disabled = false, compact = false, existingCount = 0 }: MediaComposerProps) {
+  const maxNewFiles = Math.max(0, MAX_FILES - existingCount)
   const inputRef = useRef<HTMLInputElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -64,9 +67,9 @@ export function MediaComposer({ files, onFilesChange, disabled = false, compact 
       .filter((file, index, all) => all.findIndex((candidate) =>
         candidate.name === file.name && candidate.size === file.size && candidate.lastModified === file.lastModified
       ) === index)
-      .slice(0, MAX_FILES)
+      .slice(0, maxNewFiles)
 
-    if (filesRef.current.length + accepted.length > MAX_FILES) {
+    if (filesRef.current.length + accepted.length > maxNewFiles) {
       setError('You can attach up to five files to one contribution.')
     } else if (accepted.length > 0) {
       setError(null)
@@ -90,7 +93,7 @@ export function MediaComposer({ files, onFilesChange, disabled = false, compact 
       setError('Voice recording is not supported by this browser. You can still upload an audio file.')
       return
     }
-    if (filesRef.current.length >= MAX_FILES) {
+    if (filesRef.current.length >= maxNewFiles) {
       setError('Remove one attachment before recording a voice note.')
       return
     }
@@ -155,7 +158,7 @@ export function MediaComposer({ files, onFilesChange, disabled = false, compact 
           <strong>Add learning media</strong>
           <span>PDF, audio, video, or a voice experience</span>
         </div>
-        <span className="media-composer__count">{files.length}/{MAX_FILES}</span>
+        <span className="media-composer__count">{existingCount + files.length}/{MAX_FILES}</span>
       </div>
 
       <div className="media-composer__actions">

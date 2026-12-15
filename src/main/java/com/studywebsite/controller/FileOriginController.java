@@ -80,6 +80,13 @@ public class FileOriginController {
             resource = materialStorage.load(material.getPath());
             contentType = material.getContentType();
             filename = material.getOriginalFilename();
+        } else if (FileUrlSigner.MATERIAL_PENDING.equals(kind)) {
+            // Replacement file of an edit under review (scanned before it was stored); gone once the edit is decided.
+            Resource material = materials.findById(id).orElse(null);
+            if (material == null || !material.hasPendingFile()) return notFound();
+            resource = materialStorage.load(material.getPendingPath());
+            contentType = material.getPendingContentType();
+            filename = material.getPendingOriginalFilename();
         } else if (FileUrlSigner.FORUM.equals(kind)) {
             ForumAttachment attachment = attachments.findById(id).orElse(null);
             if (attachment == null || attachment.getScanStatus() != ScanStatus.CLEAN) return notFound();
@@ -92,6 +99,14 @@ public class FileOriginController {
                 return notFound();
             }
             resource = thumbnails.load(material.getThumbnailFilename());
+            contentType = "image/jpeg";
+            filename = "thumbnail.jpg";
+        } else if (FileUrlSigner.THUMB_PENDING.equals(kind)) {
+            Resource material = materials.findById(id).orElse(null);
+            if (material == null || !material.hasPendingFile() || material.getPendingThumbnailFilename() == null) {
+                return notFound();
+            }
+            resource = thumbnails.load(material.getPendingThumbnailFilename());
             contentType = "image/jpeg";
             filename = "thumbnail.jpg";
         } else {

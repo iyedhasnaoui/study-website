@@ -4,12 +4,13 @@ import './App.css'
 import { useAuth } from './auth/AuthContext'
 import { Navbar } from './components/Navbar'
 import { CreatePostPage } from './features/forum/CreatePostPage'
+import { EditPostPage } from './features/forum/EditPostPage'
 import { ForumPostPage } from './features/forum/ForumPostPage'
 import { getAttachmentIdFromHash, getForumHash, getForumRouteFromHash, getPostIdFromHash, type ForumRoute } from './features/forum/forumRoutes'
 import { RoadmapPage } from './features/roadmap/RoadmapPage'
 import { getRoadmapRouteFromHash, UNSAVED_MESSAGE } from './features/roadmap/roadmapRoutes'
 import { ZitounaPage } from './features/zitouna/ZitounaPage'
-import { ZitounaTabs, type ZitounaTab } from './features/zitouna/ZitounaTabs'
+import { TAB_LABELS, ZitounaTabs, type ZitounaTab } from './features/zitouna/ZitounaTabs'
 import { HomePage } from './pages/HomePage'
 import { AboutPage } from './pages/AboutPage'
 import { AdminUsersPage } from './features/admin/AdminUsersPage'
@@ -31,7 +32,7 @@ const getSectionFromHash = (hash: string): AppSection => {
 
 const isZitounaHash = (hash: string) => getSectionFromHash(hash) === 'zitouna'
 // Admin review pages and the tag manager are detail views of the Admin queue: they open at the top and their back links return through history.
-const isDetailHash = (hash: string) => /^#zitouna\/(?:(?:forum|roadmaps)\/\d+|materials\/(?:\d+|new)|admin\/(?:tags$|(?:FORUM|ROADMAP|LEARNING_MATERIAL)\/\d+))/.test(hash)
+const isDetailHash = (hash: string) => /^#zitouna\/(?:(?:forum|roadmaps)\/\d+|materials\/(?:\d+(?:\/edit)?|new)|admin\/(?:tags$|(?:FORUM|ROADMAP|LEARNING_MATERIAL)\/\d+))/.test(hash)
 
 // Links shared before roadmaps and the forum moved under #zitouna/ keep working.
 const redirectLegacyHash = () => {
@@ -54,6 +55,7 @@ function App() {
   const [forumPostId, setForumPostId] = useState<number | null>(() => getPostIdFromHash(window.location.hash))
   const [toast, setToast] = useState<string | null>(null)
   const hasUnsavedRoadmap = useRef(false)
+  const editOpenedFromPost = useRef(false)
   const handleUnsavedChange = useCallback((value: boolean) => { hasUnsavedRoadmap.current = value }, [])
   const pendingScrollY = useRef<number | null>(null)
   const isTraversingHistory = useRef(false)
@@ -238,12 +240,14 @@ function App() {
     setSection('home')
   }
 
-  const navigateForum = (nextRoute: 'create' | 'post', postId?: number) => {
+  const navigateForum = (nextRoute: 'create' | 'post' | 'edit', postId?: number) => {
     if (nextRoute === 'create' && !session) {
       openAuth('login')
       return
     }
     syncCurrentHashEntryRef.current()
+    // The edit page's back button names where it was opened from (lost on reload, then it names the feed).
+    if (nextRoute === 'edit') editOpenedFromPost.current = forumRoute === 'post'
     const nextHash = getForumHash(nextRoute, postId)
     if (window.location.hash !== nextHash) {
       isProgrammaticHashChange.current = true
@@ -337,6 +341,7 @@ function App() {
             onCreatePost={() => navigateForum('create')}
             onRequireLogin={() => openAuth('login')}
             onOpenPost={(postId) => navigateForum('post', postId)}
+            onEditPost={(postId) => navigateForum('edit', postId)}
             onBack={returnToZitouna}
           />
         </div>
@@ -374,9 +379,23 @@ function App() {
             onBack={() => navigateForum('post', forumPostId)}
           />
         </Suspense>
+      ) : forumRoute === 'edit' && forumPostId ? (
+        <EditPostPage
+          postId={forumPostId}
+          backLabel={editOpenedFromPost.current ? 'Post' : TAB_LABELS[getZitounaOrigin(getForumHash('post', forumPostId), 'forum')]}
+          onBack={() => editOpenedFromPost.current
+            ? navigateForum('post', forumPostId)
+            : returnToZitouna(getZitounaOrigin(window.location.hash, 'forum'))}
+          onSaved={() => {
+            setToast('Changes submitted for admin approval. The approved version remains public.')
+            if (editOpenedFromPost.current) navigateForum('post', forumPostId)
+            else returnToZitouna(getZitounaOrigin(window.location.hash, 'forum'))
+          }}
+        />
       ) : forumRoute === 'post' && forumPostId ? (
         <ForumPostPage
           postId={forumPostId}
+          onEdit={(postId) => navigateForum('edit', postId)}
           onBack={() => returnToZitouna(getZitounaOrigin(window.location.hash, 'forum'))}
         />
       ) : null}

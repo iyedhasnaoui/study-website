@@ -43,6 +43,79 @@ public class ForumAttachmentService {
     @Transactional
     public List<ForumAttachment> attachToPost(ForumPost post, List<MultipartFile> files) {
         validateFileCount(files);
+        return storeForPost(post, files, null);
+    }
+
+    /**
+     * Adds files to an existing post through the same checks as a new upload (type, magic bytes, inspector,
+     * 50 MB, PDF re-render, virus scan). With {@code pending} they wait for review and stay unpublished.
+     * At most five files count: the ones the post keeps plus the new ones.
+     */
+    @Transactional
+    public List<ForumAttachment> addToPost(ForumPost post, List<MultipartFile> files, boolean pending) {
+        if (files == null || files.isEmpty()) {
+            throw new InvalidForumAttachmentException("Choose at least one file to attach");
+        }
+        long kept = post.getAttachments().stream().filter(attachment -> !attachment.isPendingRemove()).count();
+        if (kept + files.size() > MAX_ATTACHMENTS_PER_CONTRIBUTION) {
+            throw new InvalidForumAttachmentException("A contribution can contain at most five attachments");
+        }
+        List<ForumAttachment> added = storeForPost(post, files, pending ? ForumAttachment.PENDING_ADD : null);
+        post.getAttachments().addAll(added);
+        return added;
+    }
+
+    /**
+     * Removes a file of the post. With {@code pending} a published file is only marked and stays public until
+     * the edit is approved; a file uploaded with the pending edit is dropped right away. Otherwise it is deleted.
+     */
+    @Transactional
+    public void removeFromPost(ForumPost post, Long attachmentId, boolean pending) {
+        ForumAttachment attachment = attachmentOf(post, attachmentId);
+        if (pending && !attachment.isPendingAdd()) {
+            attachment.setRevisionState(ForumAttachment.PENDING_REMOVE);
+            return;
+        }
+        post.getAttachments().remove(attachment);
+        deleteFileAfterCommit(attachment.getStoredFilename());
+    }
+
+    /** Takes back a removal that is waiting for review. */
+    @Transactional
+    public void keepOnPost(ForumPost post, Long attachmentId) {
+        ForumAttachment attachment = attachmentOf(post, attachmentId);
+        if (!attachment.isPendingRemove()) return;
+        if (post.getAttachments().stream().filter(file -> !file.isPendingRemove()).count()
+                >= MAX_ATTACHMENTS_PER_CONTRIBUTION) {
+            throw new InvalidForumAttachmentException("A contribution can contain at most five attachments");
+        }
+        attachment.setRevisionState(null);
+    }
+
+    /** Approval of a post edit: new files go public, removed ones are deleted. */
+    public void publishPending(ForumPost post) {
+        List<ForumAttachment> removed = post.getAttachments().stream().filter(ForumAttachment::isPendingRemove).toList();
+        post.getAttachments().removeAll(removed);
+        removed.forEach(attachment -> deleteFileAfterCommit(attachment.getStoredFilename()));
+        post.getAttachments().forEach(attachment -> attachment.setRevisionState(null));
+    }
+
+    /** Rejection or withdrawal of a post edit: new files are deleted, removed ones stay published. */
+    public void discardPending(ForumPost post) {
+        List<ForumAttachment> added = post.getAttachments().stream().filter(ForumAttachment::isPendingAdd).toList();
+        post.getAttachments().removeAll(added);
+        added.forEach(attachment -> deleteFileAfterCommit(attachment.getStoredFilename()));
+        post.getAttachments().forEach(attachment -> attachment.setRevisionState(null));
+    }
+
+    private ForumAttachment attachmentOf(ForumPost post, Long attachmentId) {
+        return post.getAttachments().stream()
+                .filter(attachment -> attachment.getId().equals(attachmentId))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException("Forum attachment not found"));
+    }
+
+    private List<ForumAttachment> storeForPost(ForumPost post, List<MultipartFile> files, String revisionState) {
         if (files == null || files.isEmpty()) return List.of();
 
         List<ForumAttachmentStorageService.StoredFile> storedFiles = new ArrayList<>();
@@ -60,6 +133,7 @@ public class ForumAttachmentService {
                         .type(stored.type())
                         .sizeBytes(stored.sizeBytes())
                         .scanStatus(ScanStatus.CLEAN)
+                        .revisionState(revisionState)
                         .build();
             }).toList();
             return attachmentRepository.saveAllAndFlush(attachments);
@@ -67,6 +141,11 @@ public class ForumAttachmentService {
             storedFiles.forEach(stored -> safelyDelete(stored.storedFilename()));
             throw exception;
         }
+    }
+
+    /** The row goes with the transaction; the file only once it has committed, so a rollback keeps it. */
+    private void deleteFileAfterCommit(String storedFilename) {
+        FileRollback.afterCommit(() -> safelyDelete(storedFilename));
     }
 
     @Transactional
@@ -112,6 +191,7 @@ public class ForumAttachmentService {
                 || (attachment.getReply() != null
                     && !AuthorVisibility.isVisible(attachment.getReply().getAuthor()))
                 || post == null || !AuthorVisibility.isVisible(post.getAuthor())
+                || attachment.isPendingAdd()
                 || (post.getModerationStatus() != null
                 && post.getModerationStatus() != com.studywebsite.model.ModerationStatus.APPROVED)) {
             throw new EntityNotFoundException("Forum attachment not found");
@@ -121,7 +201,7 @@ public class ForumAttachmentService {
 
     /**
      * Signed links for an attachment. Needs an account and a clean scan. Attachments of published posts are open
-     * to everyone; those of unpublished posts only to their uploader and admins, who get no download link until approval.
+     * to everyone; those of unpublished posts (or added by an edit under review) only to their uploader and admins, who get no download link until approval.
      */
     @Transactional(readOnly = true)
     public FileAccessResponse fileAccess(Long attachmentId) {
@@ -133,7 +213,8 @@ public class ForumAttachmentService {
             throw new EntityNotFoundException("Forum attachment not found");
         }
         ForumPost post = attachment.getPost() != null ? attachment.getPost() : attachment.getReply().getPost();
-        boolean published = post != null && (post.getModerationStatus() == null
+        // A file added by an edit under review is unpublished even on a published post.
+        boolean published = post != null && !attachment.isPendingAdd() && (post.getModerationStatus() == null
                 || post.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED);
         boolean admin = principal != null && principal.isAdmin();
         boolean uploader = principal != null && attachment.getAuthor() != null

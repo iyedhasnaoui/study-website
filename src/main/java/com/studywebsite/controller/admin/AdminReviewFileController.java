@@ -58,6 +58,16 @@ public class AdminReviewFileController {
         return download(materialStorage.load(material.getPath()), material.getOriginalFilename());
     }
 
+    /** The replacement file of a material edit under review. */
+    @GetMapping("/material-files/{id}/pending")
+    @Transactional(readOnly = true)
+    public ResponseEntity<Resource> pendingMaterialFile(@PathVariable Long id) {
+        com.studywebsite.model.Resource material = materials.findById(id)
+                .filter(com.studywebsite.model.Resource::hasPendingFile)
+                .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+        return download(materialStorage.load(material.getPendingPath()), material.getPendingOriginalFilename());
+    }
+
     @GetMapping("/forum-files/{id}/pages/{page}")
     @Transactional(readOnly = true)
     public ResponseEntity<Resource> forumPage(@PathVariable Long id, @PathVariable int page) throws IOException {
@@ -74,6 +84,15 @@ public class AdminReviewFileController {
                 .filter(file -> file.getScanStatus() == ScanStatus.CLEAN && PdfArtifacts.isRendered(file.getPath()))
                 .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
         return preview(materialStorage.load(material.getPath()), page);
+    }
+
+    @GetMapping("/material-files/{id}/pending/pages/{page}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<Resource> pendingMaterialPage(@PathVariable Long id, @PathVariable int page) throws IOException {
+        var material = materials.findById(id)
+                .filter(file -> file.hasPendingFile() && PdfArtifacts.isRendered(file.getPendingPath()))
+                .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+        return preview(materialStorage.load(material.getPendingPath()), page);
     }
 
     private ResponseEntity<Resource> preview(Resource document, int page) throws IOException {

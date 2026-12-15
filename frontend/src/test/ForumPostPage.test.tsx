@@ -1,9 +1,12 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { ForumPostPage } from '../features/forum/ForumPostPage'
 import { getForumPostById } from '../features/forum/api/forumApi'
 import type { ForumPostResponseDto } from '../features/forum/types'
 
+const auth = vi.hoisted(() => ({ session: null as null | { user: { id: number } }, role: null as null | 'VIEWER' | 'CONTRIBUTOR' | 'ADMIN' }))
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('../features/forum/api/forumApi', () => ({ getForumPostById: vi.fn() }))
 vi.mock('../features/forum/components/ReplyList', () => ({
   ReplyList: () => <div>Post replies</div>,
@@ -41,4 +44,19 @@ it('shows "Updated" only when the content was edited', async () => {
   expect(await screen.findByText(/^Posted /)).not.toHaveTextContent('Updated')
   rerender(<ForumPostPage postId={2} onBack={vi.fn()} />)
   expect(await screen.findByText(/Updated /)).toBeVisible()
+})
+
+it('offers Edit to the author only', async () => {
+  vi.mocked(getForumPostById).mockResolvedValue(post)
+  const onEdit = vi.fn()
+  auth.session = { user: { id: 2 } }; auth.role = 'CONTRIBUTOR'
+  const { unmount } = render(<ForumPostPage postId={1} onBack={vi.fn()} onEdit={onEdit} />)
+  await screen.findByRole('heading', { name: post.title })
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  unmount()
+
+  auth.session = { user: { id: 1 } }
+  render(<ForumPostPage postId={1} onBack={vi.fn()} onEdit={onEdit} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  expect(onEdit).toHaveBeenCalledWith(1)
 })

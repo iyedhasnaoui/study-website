@@ -4,6 +4,8 @@ export interface ReviewFile {
     mimeType?: string
     rendered?: boolean
     sizeBytes?: number | null
+    /** What an edit under review does to this published file. */
+    change?: 'added' | 'removed' | 'replaced'
 }
 
 /** Reads the `reviewFiles` entry of a moderation queue item, ignoring anything malformed. */

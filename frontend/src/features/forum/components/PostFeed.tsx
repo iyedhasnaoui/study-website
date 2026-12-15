@@ -14,12 +14,13 @@ export interface PostFeedProps {
   size?: number
   onTotalPages?: (totalPages: number) => void
   onOpenPost?: (postId: number) => void
+  onEditPost?: (postId: number) => void
 }
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Unable to load forum posts.'
 
-export function PostFeed({ reloadKey = 0, query, tagIds, tagFilter, page, size, onTotalPages, onOpenPost }: PostFeedProps = {}) {
+export function PostFeed({ reloadKey = 0, query, tagIds, tagFilter, page, size, onTotalPages, onOpenPost, onEditPost }: PostFeedProps = {}) {
   const [posts, setPosts] = useState<ForumPostResponseDto[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -84,12 +85,6 @@ export function PostFeed({ reloadKey = 0, query, tagIds, tagFilter, page, size, 
     }
   }
 
-  const handlePostUpdated = (updatedPost: ForumPostResponseDto) => {
-    setPosts((currentPosts) =>
-      currentPosts.map((post) => (post.id === updatedPost.id ? updatedPost : post)),
-    )
-  }
-
   return (
     <section className="space-y-5" aria-labelledby="forum-feed-heading">
       {/*<div className="flex items-start justify-between gap-4">*/}
@@ -129,8 +124,8 @@ export function PostFeed({ reloadKey = 0, query, tagIds, tagFilter, page, size, 
             post={post}
             deleting={deletingPostId === post.id}
             onDelete={handleDelete}
-            onUpdated={handlePostUpdated}
             onOpenPost={onOpenPost}
+            onEditPost={onEditPost}
           />
         ))}
       </div>

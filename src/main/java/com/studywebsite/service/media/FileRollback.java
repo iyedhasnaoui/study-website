@@ -25,6 +25,23 @@ public final class FileRollback {
         onRollback(() -> delete(path));
     }
 
+    /**
+     * Runs {@code action} once the surrounding transaction has committed (for deleting files whose rows are
+     * removed in it), or right away outside a transaction.
+     */
+    public static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
     static void registerDirectory(Path directory) {
         onRollback(() -> deleteDirectory(directory));
     }

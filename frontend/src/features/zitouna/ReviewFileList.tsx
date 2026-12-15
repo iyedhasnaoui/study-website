@@ -21,7 +21,9 @@ const formatSize = (bytes?: number | null): string => {
 export function ReviewFileList({files, fullPage = false}: {files: ReviewFile[], fullPage?: boolean}) {
     const [busyUrl, setBusyUrl] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const [selected, setSelected] = useState<string | null>(() => fullPage ? files.find(isPdf)?.contentUrl ?? null : null)
+    const [selected, setSelected] = useState<string | null>(
+        // Opens a file the edit keeps or adds before one it removes.
+        () => fullPage ? (files.find((file) => isPdf(file) && file.change !== 'removed' && file.change !== 'replaced') ?? files.find(isPdf))?.contentUrl ?? null : null)
     const [images, setImages] = useState(false)
     const viewing = files.find(file => file.contentUrl === selected)
     const close = () => setSelected(null)
@@ -81,6 +83,12 @@ export function ReviewFileList({files, fullPage = false}: {files: ReviewFile[], 
                         >
                             {busyUrl === file.contentUrl ? 'Downloading…' : `Download ${file.filename}${formatSize(file.sizeBytes)}`}
                         </button>
+                        {file.change ? (
+                            <span className={`review-file-change review-file-change--${file.change}`}>
+                                {file.change === 'added' ? 'New in this edit'
+                                    : file.change === 'replaced' ? 'Replaced by this edit' : 'Removed by this edit'}
+                            </span>
+                        ) : null}
                     </li>
                 ))}
             </ul>

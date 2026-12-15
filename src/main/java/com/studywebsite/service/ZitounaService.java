@@ -10,6 +10,7 @@ import com.studywebsite.dto.FileAccessResponse;
 import com.studywebsite.model.ScanStatus;
 import com.studywebsite.service.files.FileUrlSigner;
 import com.studywebsite.service.media.FileScanner;
+import com.studywebsite.service.media.FileRollback;
 import java.time.Instant;
 import com.studywebsite.security.AuthorVisibility;
 import com.studywebsite.dto.ForumPostCreateDto;
@@ -33,6 +34,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class ZitounaService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ZitounaService.class);
     private final ForumPostRepository forumPostRepository;
     private final RoadmapRepository roadmapRepository;
     private final ResourceRepository resourceRepository;
@@ -45,6 +47,7 @@ public class ZitounaService {
     private final FileUrlSigner fileUrlSigner;
     private final ThumbnailService thumbnailService;
     private final com.studywebsite.service.roadmap.RoadmapRevisionService roadmapRevisions;
+    private final com.studywebsite.service.media.ForumAttachmentService forumAttachments;
 
     @Transactional(readOnly = true)
     public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds) {
@@ -162,11 +165,15 @@ public class ZitounaService {
     public void deleteLearningMaterial(Long id) {
         Resource material = resourceRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
-        // Delete the stored file from disk
+        // Delete the stored files from disk, including a replacement still under review
         if (material.getPath() != null) {
             materialStorageService.delete(material.getPath());
         }
         thumbnailService.delete(material.getThumbnailFilename());
+        if (material.getPendingPath() != null) {
+            materialStorageService.delete(material.getPendingPath());
+        }
+        thumbnailService.delete(material.getPendingThumbnailFilename());
         resourceRepository.delete(material);
     }
 
@@ -177,14 +184,23 @@ public class ZitounaService {
         return materialResponse(material, principal != null && isOwner(material, principal.userId()));
     }
 
-    /**
-     * The owner's edit of a material (the file stays). An approved material stays public as it is and the
-     * edit waits for review; an unpublished one is changed in place and goes back to the queue.
-     */
+    /** The owner's edit of a material's details; the file stays. */
     @Transactional
     public ZitounaDtos.LearningMaterialResponse editMaterial(Long id, ZitounaDtos.LearningMaterialRequest request,
                                                              AuthenticatedUserPrincipal principal) {
-        Resource material = resourceRepository.findById(id)
+        return editMaterial(id, request, null, principal);
+    }
+
+    /**
+     * The owner's edit of a material, optionally with a replacement {@code file}. An approved material stays public
+     * as it is (file included) and the edit waits for review; an unpublished one is changed in place and goes back to
+     * the queue.
+     */
+    @Transactional
+    public ZitounaDtos.LearningMaterialResponse editMaterial(Long id, ZitounaDtos.LearningMaterialRequest request,
+                                                             MultipartFile file, AuthenticatedUserPrincipal principal) {
+        // Locked like a review decision, so an approval can't swap files while this edit stores a new one.
+        Resource material = resourceRepository.findForModerationById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
         if (!principal.isAdmin() && !isOwner(material, principal.userId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can change this material");
@@ -195,6 +211,9 @@ public class ZitounaService {
         TagService.AppliedTags selected = tagService.resolveSelection(request.tags(), List.of(), userId(material.getAuthor()));
         boolean pending = material.getRevisionStatus() != null || isPublished(material.getModerationStatus());
         applyMaterialFields(material, request, selected, pending);
+        if (file != null && !file.isEmpty()) {
+            replaceMaterialFile(material, file, request.type(), pending);
+        }
         if (pending) {
             if (material.getRevisionStatus() == null) {
                 // Readers keep the published date; a new edit also replaces the note about a rejected one.
@@ -213,6 +232,65 @@ public class ZitounaService {
         return materialResponse(resourceRepository.save(material), true);
     }
 
+    /**
+     * Stores a replacement file through the same pipeline as a new upload (type, size and content checks, PDF re-render,
+     * virus scan, thumbnail). With {@code pending} it waits beside the published file; otherwise it replaces it and the
+     * old file is deleted once the edit is committed.
+     */
+    private void replaceMaterialFile(Resource material, MultipartFile file, ResourceType type, boolean pending) {
+        LearningMaterialStorageService.StoredMaterial stored = materialStorageService.store(file, type);
+        // Fail closed: an infected or unscannable upload aborts the transaction, which also deletes the stored file.
+        fileScanner.requireClean(file);
+        String thumbnail = type == ResourceType.PDF ? thumbnailService.generate(PdfArtifacts.document(Path.of(stored.path()))) : null;
+        if (pending) {
+            // A second replacement during the same review drops the first one.
+            discardPendingFile(material);
+            material.setPendingPath(stored.path());
+            material.setPendingOriginalFilename(stored.originalFilename());
+            material.setPendingContentType(stored.contentType());
+            material.setPendingSizeBytes(stored.sizeBytes());
+            material.setPendingType(type);
+            material.setPendingThumbnailFilename(thumbnail);
+            return;
+        }
+        deleteMaterialFilesAfterCommit(material.getPath(), material.getThumbnailFilename());
+        material.setPath(stored.path());
+        material.setOriginalFilename(stored.originalFilename());
+        material.setContentType(stored.contentType());
+        material.setSizeBytes(stored.sizeBytes());
+        material.setType(type);
+        material.setScanStatus(ScanStatus.CLEAN);
+        material.setThumbnailFilename(thumbnail);
+    }
+
+    /** Deletes a replaced or discarded file only once the change is committed, so a rolled-back decision keeps it. */
+    private void deleteMaterialFilesAfterCommit(String path, String thumbnail) {
+        FileRollback.afterCommit(() -> {
+            try {
+                if (path != null) materialStorageService.delete(path);
+            } catch (RuntimeException exception) {
+                log.error("Unable to remove a replaced learning material file; storage reconciliation is required", exception);
+            }
+            thumbnailService.delete(thumbnail);
+        });
+    }
+
+    /** Drops the replacement file of an edit under review (its files are deleted after commit). */
+    private void discardPendingFile(Resource material) {
+        if (!material.hasPendingFile()) return;
+        deleteMaterialFilesAfterCommit(material.getPendingPath(), material.getPendingThumbnailFilename());
+        clearPendingFileFields(material);
+    }
+
+    private static void clearPendingFileFields(Resource material) {
+        material.setPendingPath(null);
+        material.setPendingOriginalFilename(null);
+        material.setPendingContentType(null);
+        material.setPendingSizeBytes(null);
+        material.setPendingType(null);
+        material.setPendingThumbnailFilename(null);
+    }
+
     private boolean isOwner(Resource material, Long userId) {
         return userId != null && material.getAuthor() != null && Objects.equals(material.getAuthor().getId(), userId);
     }
@@ -228,6 +306,10 @@ public class ZitounaService {
             throw new EntityNotFoundException("Learning material not found");
         }
         Instant expires = fileUrlSigner.expiryFromNow();
+        if (material.hasPendingFile() && principal != null && isOwner(material, principal.userId())) {
+            // The author's own view shows their edit, so its replacement file: inline only, like any unpublished file.
+            return new FileAccessResponse(fileUrlSigner.url(FileUrlSigner.MATERIAL_PENDING, id, FileUrlSigner.INLINE, expires), null, expires);
+        }
         String download = isPublished(material.getModerationStatus())
                 ? fileUrlSigner.url(FileUrlSigner.MATERIAL, id, FileUrlSigner.ATTACHMENT, expires) : null;
         return new FileAccessResponse(fileUrlSigner.url(FileUrlSigner.MATERIAL, id, FileUrlSigner.INLINE, expires), download, expires);
@@ -347,7 +429,7 @@ public class ZitounaService {
         ForumPost post = forumPostRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Forum post not found"));
         requireQueued(needsReview(post.getModerationStatus()) || needsReview(post.getRevisionStatus()));
         String content = dto.getContent() == null ? "" : dto.getContent().strip();
-        if (content.isBlank() && post.getAttachments().isEmpty()) {
+        if (content.isBlank() && post.getAttachments().stream().allMatch(com.studywebsite.model.ForumAttachment::isPendingRemove)) {
             throw new IllegalArgumentException("Write a message or attach a PDF, audio, or video file");
         }
         TagService.AppliedTags selected = tagService.resolveSelection(dto.getTagSelection(), dto.getTags(), userId(post.getAuthor()));
@@ -614,6 +696,7 @@ public class ZitounaService {
                     if (withdrawing) {
                         discardForumRevision(post);
                     } else if (status == ModerationStatus.APPROVED) {
+                        forumAttachments.publishPending(post);
                         post.setTitle(post.getPendingTitle());
                         post.setContent(post.getPendingContent());
                         if (post.hasRevisionTags()) {
@@ -770,18 +853,24 @@ public class ZitounaService {
     /** With {@code includeRevision} (the owner's own view), a pending edit is shown instead of the published fields. */
     private ZitounaDtos.LearningMaterialResponse materialResponse(Resource material, boolean includeRevision) {
         MaterialFields shown = materialView(material, includeRevision);
+        // The owner's view of an edit that replaces the file shows the new file.
+        boolean newFile = includeRevision && material.hasPendingFile();
         return new ZitounaDtos.LearningMaterialResponse(
-                material.getId(), shown.title(), shown.description(), material.getType(),
-                material.getOriginalFilename(), material.getContentType(), material.getSizeBytes(),
+                material.getId(), shown.title(), shown.description(),
+                newFile ? material.getPendingType() : material.getType(),
+                newFile ? material.getPendingOriginalFilename() : material.getOriginalFilename(),
+                newFile ? material.getPendingContentType() : material.getContentType(),
+                newFile ? material.getPendingSizeBytes() : material.getSizeBytes(),
                 shown.gradeNote(), shown.solutionApproach(), shown.methodUsed(), shown.roadmapFollowed(),
                 userId(material.getAuthor()), username(material.getAuthor()), effectiveStatus(shown.status()),
                 shown.note(),
-                tags(shown.tags()), orderIds(shown.institutionOrder()), thumbnailUrl(material),
+                tags(shown.tags()), orderIds(shown.institutionOrder()), newFile ? pendingThumbnailUrl(material) : thumbnailUrl(material),
                 material.getCreatedAt(),
                 includeRevision && material.getRevisionStatus() != null ? material.getUpdatedAt() : material.publicUpdatedAt(),
                 includeRevision && material.getRevisionStatus() != null,
                 includeRevision ? material.getEditRejectedAt() : null,
-                includeRevision ? material.getEditRejectionNote() : null);
+                includeRevision ? material.getEditRejectionNote() : null,
+                newFile);
     }
 
     private record MaterialFields(String title, String description, String gradeNote, String solutionApproach,
@@ -840,6 +929,18 @@ public class ZitounaService {
 
     /** Approval of an owner's edit: the revision replaces the published fields. */
     private void publishMaterialRevision(Resource m) {
+        if (m.hasPendingFile()) {
+            // The new file goes public; the old one is deleted once the approval is committed.
+            deleteMaterialFilesAfterCommit(m.getPath(), m.getThumbnailFilename());
+            m.setPath(m.getPendingPath());
+            m.setOriginalFilename(m.getPendingOriginalFilename());
+            m.setContentType(m.getPendingContentType());
+            m.setSizeBytes(m.getPendingSizeBytes());
+            m.setType(m.getPendingType());
+            m.setThumbnailFilename(m.getPendingThumbnailFilename());
+            m.setScanStatus(ScanStatus.CLEAN);
+            clearPendingFileFields(m);
+        }
         m.setTitle(m.getPendingTitle());
         m.setDescription(m.getPendingDescription());
         m.setGradeNote(m.getPendingGradeNote());
@@ -857,8 +958,9 @@ public class ZitounaService {
         clearMaterialRevision(m);
     }
 
-    /** Drops an owner's edit; the published fields stay as they are. */
+    /** Drops an owner's edit; the published fields and file stay as they are. */
     private void clearMaterialRevision(Resource m) {
+        discardPendingFile(m);
         m.setPendingTitle(null);
         m.setPendingDescription(null);
         m.setPendingGradeNote(null);
@@ -886,18 +988,34 @@ public class ZitounaService {
             details.put("publishedSolutionApproach", safe(material.getSolutionApproach()));
             details.put("publishedMethod", safe(material.getMethodUsed()));
             details.put("publishedRoadmap", safe(material.getRoadmapFollowed()));
+            if (material.hasPendingFile()) {
+                details.put("publishedFilename", safe(material.getOriginalFilename()));
+                details.put("publishedType", material.getType().name());
+            }
         }
+        boolean newFile = material.getRevisionStatus() != null && material.hasPendingFile();
         details.put("description", safe(shown.description()));
-        details.put("type", material.getType().name());
+        details.put("type", (newFile ? material.getPendingType() : material.getType()).name());
         details.put("tags", shown.tags().stream().map(ZitounaTag::getName).sorted().toList());
         details.put("grade", safe(shown.gradeNote()));
         details.put("solutionApproach", safe(shown.solutionApproach()));
         details.put("method", safe(shown.methodUsed()));
         details.put("roadmap", safe(shown.roadmapFollowed()));
-        details.put("filename", safe(material.getOriginalFilename()));
-        details.put("reviewFiles", List.of(reviewFile(material.getOriginalFilename(),
+        details.put("filename", safe(newFile ? material.getPendingOriginalFilename() : material.getOriginalFilename()));
+        Map<String, Object> published = reviewFile(material.getOriginalFilename(),
                 "/api/admin/previews/material-files/" + material.getId(),
-                material.getContentType(), material.getSizeBytes(), material.getPath())));
+                material.getContentType(), material.getSizeBytes(), material.getPath());
+        if (newFile) {
+            // The replacement first, so the review page opens it.
+            Map<String, Object> replacement = reviewFile(material.getPendingOriginalFilename(),
+                    "/api/admin/previews/material-files/" + material.getId() + "/pending",
+                    material.getPendingContentType(), material.getPendingSizeBytes(), material.getPendingPath());
+            replacement.put("change", "added");
+            published.put("change", "replaced");
+            details.put("reviewFiles", List.of(replacement, published));
+        } else {
+            details.put("reviewFiles", List.of(published));
+        }
         return details;
     }
 
@@ -934,6 +1052,12 @@ public class ZitounaService {
         return fileUrlSigner.url(FileUrlSigner.THUMB, material.getId(), FileUrlSigner.INLINE, fileUrlSigner.expiryFromNow());
     }
 
+    /** Signed link to the thumbnail of a replacement file; only the owner's own view asks for it. */
+    private String pendingThumbnailUrl(Resource material) {
+        if (material.getPendingThumbnailFilename() == null || CurrentUser.find().isEmpty()) return null;
+        return fileUrlSigner.url(FileUrlSigner.THUMB_PENDING, material.getId(), FileUrlSigner.INLINE, fileUrlSigner.expiryFromNow());
+    }
+
     private ZitounaDtos.FaqResponse faqResponse(FaqEntry entry) {
         return new ZitounaDtos.FaqResponse(
                 entry.getId(),
@@ -946,8 +1070,9 @@ public class ZitounaService {
         );
     }
 
-    /** Drops an edit of a published post; the published title, content and tags stay as they are. */
+    /** Drops an edit of a published post; the published title, content, tags and files stay as they are. */
     private void discardForumRevision(ForumPost post) {
+        forumAttachments.discardPending(post);
         post.setPendingTitle(null);
         post.setPendingContent(null);
         post.getPendingTags().clear();
@@ -978,9 +1103,15 @@ public class ZitounaService {
             details.put("content", safe(post.getContent()));
         }
         details.put("reviewFiles", post.getAttachments().stream()
-                .map(attachment -> reviewFile(attachment.getOriginalFilename(),
-                        "/api/admin/previews/forum-files/" + attachment.getId(),
-                        attachment.getMimeType(), attachment.getSizeBytes(), attachment.getStoredFilename()))
+                .map(attachment -> {
+                    Map<String, Object> file = reviewFile(attachment.getOriginalFilename(),
+                            "/api/admin/previews/forum-files/" + attachment.getId(),
+                            attachment.getMimeType(), attachment.getSizeBytes(), attachment.getStoredFilename());
+                    // What the edit under review does to the published files.
+                    if (attachment.isPendingAdd()) file.put("change", "added");
+                    else if (attachment.isPendingRemove()) file.put("change", "removed");
+                    return file;
+                })
                 .toList());
         return details;
     }

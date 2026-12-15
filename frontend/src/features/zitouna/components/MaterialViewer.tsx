@@ -10,12 +10,19 @@ import type {LearningMaterial} from '../types'
 import {ClampedText} from './ClampedText'
 import {MaterialEditForm} from './MaterialEditForm'
 import {RejectedEditNote} from '../../../components/RejectedEditNote'
+import {canEditMaterial} from '../materialPermissions'
 
 /** Material page at #zitouna/materials/:id: compact labeled details above a full-width PDF. */
-export default function MaterialViewer({id, backLabel, onBack}: {id: number, backLabel: string, onBack: () => void}) {
+export default function MaterialViewer({id, startEditing = false, backLabel, onBack}: {
+    id: number
+    /** Opened from a card's "Edit" (#zitouna/materials/<id>/edit): show the edit form first. */
+    startEditing?: boolean
+    backLabel: string
+    onBack: () => void
+}) {
     const [material, setMaterial] = useState<LearningMaterial | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const [isEditing, setIsEditing] = useState(false)
+    const [isEditing, setIsEditing] = useState(startEditing)
     const {isReady, isAuthenticated, session, canContribute} = useAuth()
 
     useEffect(() => {
@@ -24,23 +31,30 @@ export default function MaterialViewer({id, backLabel, onBack}: {id: number, bac
         let cancelled = false
         setMaterial(null)
         setError(null)
-        setIsEditing(false)
+        setIsEditing(startEditing)
         getLearningMaterial(id)
             .then((result) => { if (!cancelled) setMaterial(result) })
             .catch((reason) => { if (!cancelled) setError(getApiErrorMessage(reason, 'This material could not be found.')) })
         return () => { cancelled = true }
-    }, [id, isReady, isAuthenticated])
+    }, [id, isReady, isAuthenticated, startEditing])
+
+    // Leaving the edit form shows the material; the address follows without a new history entry.
+    const stopEditing = () => {
+        setIsEditing(false)
+        if (startEditing) window.history.replaceState(window.history.state, '', `#zitouna/materials/${id}`)
+    }
 
     const isPdf = material?.type === 'PDF'
 
     // Signed, short-lived links; the API only issues them to signed-in users who may see this material.
-    const {access, error: accessError} = useFileAccess(material && isPdf ? `/api/learning-materials/${material.id}/file-access` : null)
+    // Paused while editing, so a saved edit that replaces the file fetches the link to the new one.
+    const {access, error: accessError} = useFileAccess(material && isPdf ? `/api/learning-materials/${material.id}/file-access` : null, !isEditing)
 
     const back = <BackLink label={backLabel} onClick={onBack} />
     if (error) return <section className="section-shell mt-4">{back}<p className="empty-state">{error}</p></section>
     if (!material) return <section className="section-shell mt-4">{back}</section>
 
-    const canEdit = canContribute && session?.user.id === material.authorId && material.moderationStatus !== 'REJECTED'
+    const canEdit = canEditMaterial(material, canContribute, session?.user.id ?? null)
     // Back on the left; the owner's edit state and action on the right of the same row.
     const topRow = canEdit || material.pendingRevision || material.editRejectedAt ? (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
@@ -59,14 +73,14 @@ export default function MaterialViewer({id, backLabel, onBack}: {id: number, bac
         </div>
     ) : back
 
-    if (isEditing) {
+    if (isEditing && canEdit) {
         return (
             <section className="section-shell mt-4">
                 {topRow}
                 <MaterialEditForm
                     material={material}
-                    onCancel={() => setIsEditing(false)}
-                    onSaved={(updated) => { setMaterial(updated); setIsEditing(false) }}
+                    onCancel={stopEditing}
+                    onSaved={(updated) => { setMaterial(updated); stopEditing() }}
                 />
             </section>
         )

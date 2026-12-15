@@ -45,7 +45,18 @@ it('parses the attachment route without disturbing the post route', () => {
   expect(getPostIdFromHash(hash)).toBe(12)
   expect(getAttachmentIdFromHash(hash)).toBe(5)
   expect(getForumRouteFromHash('#zitouna/forum/12')).toBe('post')
+  expect(getForumRouteFromHash('#zitouna/forum/12/edit')).toBe('edit')
+  expect(getPostIdFromHash('#zitouna/forum/12/edit')).toBe(12)
   expect(getAttachmentIdFromHash('#zitouna/forum/12')).toBeNull()
   expect(getForumRouteFromHash('#zitouna/forum/12/attachments/x')).toBeNull()
   expect(getForumRouteFromHash('#zitouna/forum')).toBeNull()
+})
+
+it('shows the author their edit: removed files hidden, new ones marked', () => {
+  render(<AttachmentGallery postId={12} attachments={[
+    { ...pdf, revisionState: 'PENDING_REMOVE' },
+    { ...pdf, id: 7, filename: 'added.pdf', revisionState: 'PENDING_ADD' },
+  ]} />)
+  expect(screen.queryByText('notes.pdf')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /added\.pdf/ })).toHaveTextContent('Awaiting approval')
 })

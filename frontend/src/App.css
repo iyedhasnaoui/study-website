@@ -1851,6 +1851,22 @@
 .media-composer__file-size { flex: 0 0 auto; color: #7c8796; font-size: 0.7rem; }
 .media-composer__files li > button { flex: 0 0 auto; border: 0; background: transparent; color: #8d98a7; padding: 2px 5px; font-size: 1.1rem; line-height: 1; }
 .media-composer__files li > button:hover { color: #be123c; }
+/* Current files of a post being edited (CurrentAttachmentList) */
+.media-composer__files li > .media-composer__file-action {
+  border-radius: 8px;
+  color: var(--gold-600);
+  padding: 4px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.media-composer__files li > .media-composer__file-action:hover { color: var(--gold-600); background: rgba(195, 149, 56, 0.12); }
+.dark .media-composer__files li > .media-composer__file-action { color: var(--gold-400); }
+.media-composer__files li > .media-composer__file-action:focus-visible { outline: 2px solid var(--gold-500); outline-offset: 1px; }
+.media-composer__file-state { flex: 0 0 auto; color: var(--muted); font-size: 0.68rem; font-weight: 700; }
+.media-composer__files li.is-removing .media-composer__file-name { color: var(--muted); text-decoration: line-through; }
+@media (max-width: 479px) {
+  .media-composer__files--current .media-composer__file-size { display: none; }
+}
 .media-composer__error { margin: 10px 0 0; color: #b42318; font-size: 0.76rem; font-weight: 700; }
 
 .attachment-gallery {

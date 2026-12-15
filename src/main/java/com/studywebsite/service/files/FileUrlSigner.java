@@ -23,6 +23,9 @@ public class FileUrlSigner {
     public static final String MATERIAL = "material";
     public static final String FORUM = "forum";
     public static final String THUMB = "thumb";
+    /** The replacement file (and its thumbnail) of a material edit under review; links go to its author only. */
+    public static final String MATERIAL_PENDING = "material-pending";
+    public static final String THUMB_PENDING = "thumb-pending";
     public static final String INLINE = "inline";
     public static final String ATTACHMENT = "attachment";
 

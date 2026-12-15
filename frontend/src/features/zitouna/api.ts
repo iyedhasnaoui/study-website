@@ -91,9 +91,21 @@ export async function getLearningMaterial(id: number): Promise<LearningMaterial>
     return response.data
 }
 
-/** The owner's edit of the details and tags (the file stays). An approved material stays public until the edit is approved. */
-export async function updateLearningMaterial(id: number, payload: Record<string, unknown>): Promise<LearningMaterial> {
-    const response = await apiClient.put<LearningMaterial>(`/api/learning-materials/${id}`, payload)
+/**
+ * The owner's edit of the details and tags, optionally with a replacement file. An approved material (file included)
+ * stays public until the edit is approved.
+ */
+export async function updateLearningMaterial(id: number, payload: Record<string, unknown>, file?: File | null): Promise<LearningMaterial> {
+    if (!file) {
+        const response = await apiClient.put<LearningMaterial>(`/api/learning-materials/${id}`, payload)
+        return response.data
+    }
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('payload', new Blob([JSON.stringify(payload)], {type: 'application/json'}))
+    const response = await apiClient.put<LearningMaterial>(`/api/learning-materials/${id}`, formData, {
+        headers: {'Content-Type': 'multipart/form-data'},
+    })
     return response.data
 }
 

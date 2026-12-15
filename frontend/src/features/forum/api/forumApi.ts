@@ -102,6 +102,26 @@ export async function updatePost(
   return updateForumPost(id, payload, userId)
 }
 
+/** Uploads files to a post; on an approved post they wait for review with the edit. */
+export async function addPostAttachments(postId: number, files: File[]): Promise<ForumPostResponseDto> {
+  const formData = new FormData()
+  files.forEach((file) => formData.append('files', file, file.name))
+  const response = await forumApiClient.post<ForumPostResponseDto>(`/api/forum/posts/${postId}/attachments`, formData)
+  return response.data
+}
+
+/** Removes a file; from an approved post only once the edit is approved. */
+export async function removePostAttachment(postId: number, attachmentId: number): Promise<ForumPostResponseDto> {
+  const response = await forumApiClient.delete<ForumPostResponseDto>(`/api/forum/posts/${postId}/attachments/${attachmentId}`)
+  return response.data
+}
+
+/** Takes back a removal that is waiting for review. */
+export async function keepPostAttachment(postId: number, attachmentId: number): Promise<ForumPostResponseDto> {
+  const response = await forumApiClient.post<ForumPostResponseDto>(`/api/forum/posts/${postId}/attachments/${attachmentId}/keep`)
+  return response.data
+}
+
 export async function deleteForumPost(id: number, userId?: number): Promise<void> {
   await forumApiClient.delete(`/api/forum/posts/${id}`, {
     headers: withUserHeader(userId),

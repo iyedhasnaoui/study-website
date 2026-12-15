@@ -1,3 +1,4 @@
+import {canEditMaterial} from './materialPermissions'
 import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {MembersContributeNote} from '../../components/MembersContributeNote'
 import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
@@ -64,10 +65,13 @@ const TAG_MANAGER_HASH = '#zitouna/admin/tags'
 
 const MATERIAL_CREATE_HASH = '#zitouna/materials/new'
 
+// #zitouna/materials/<id>, or …/<id>/edit to open the page with the author's edit form.
 const getMaterialIdFromHash = (hash: string): number | null => {
-    const match = /^#zitouna\/materials\/(\d+)$/.exec(hash)
+    const match = /^#zitouna\/materials\/(\d+)(?:\/edit)?$/.exec(hash)
     return match ? Number(match[1]) : null
 }
+
+const isMaterialEditHash = (hash: string) => /^#zitouna\/materials\/\d+\/edit$/.test(hash)
 
 function reviewFromHash(hash: string) {
     const match = /^#zitouna\/admin\/(FORUM|LEARNING_MATERIAL|ROADMAP)\/(\d+)$/.exec(hash)
@@ -88,6 +92,7 @@ interface ZitounaPageProps {
     onCreatePost: () => void
     onRequireLogin: () => void
     onOpenPost?: (postId: number) => void
+    onEditPost?: (postId: number) => void
     /** Leaves the material viewer for the tab it was opened from. */
     onBack?: (tab: ZitounaTab) => void
 }
@@ -117,13 +122,14 @@ const allAreas = Object.keys(areaLabels) as FeedArea[]
 const allQueueAreas = Object.keys(queueAreaLabels) as ModerationQueueItem['area'][]
 
 
-export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: ZitounaPageProps) {
+export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onEditPost, onBack}: ZitounaPageProps) {
     const {session, canContribute} = useAuth()
     const isAdmin = Boolean(session?.user.roles?.includes('ADMIN'))
     const [tab, setTab] = useState<ZitounaTab>(() => getZitounaTabFromHash(window.location.hash) ?? 'discover')
     const [review, setReview] = useState(() => reviewFromHash(window.location.hash))
     const backToQueue = () => onBack ? onBack('admin') : navigateToTab('admin')
     const [viewerId, setViewerId] = useState<number | null>(() => getMaterialIdFromHash(window.location.hash))
+    const [viewerEditing, setViewerEditing] = useState(() => isMaterialEditHash(window.location.hash))
     const [creatingMaterial, setCreatingMaterial] = useState(() => window.location.hash === MATERIAL_CREATE_HASH)
     const [managingTags, setManagingTags] = useState(() => window.location.hash === TAG_MANAGER_HASH)
     const [tags, setTags] = useState<ZitounaTag[]>([])
@@ -187,6 +193,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
             if (tabFromHash) setTab(tabFromHash)
             setReview(reviewFromHash(window.location.hash))
             setViewerId(getMaterialIdFromHash(window.location.hash))
+            setViewerEditing(isMaterialEditHash(window.location.hash))
             setCreatingMaterial(window.location.hash === MATERIAL_CREATE_HASH)
             setManagingTags(window.location.hash === TAG_MANAGER_HASH)
             // Switching between Zitouna tabs already fetches; only a return from elsewhere needs a reload.
@@ -482,7 +489,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
 
             {tab === 'materials' && viewerId !== null ? (
                 <Suspense fallback={<section className="section-shell mt-4"><p className="empty-state">Loading viewer…</p></section>}>
-                    <MaterialViewer id={viewerId} backLabel={TAB_LABELS[materialOrigin]}
+                    <MaterialViewer id={viewerId} startEditing={viewerEditing} backLabel={TAB_LABELS[materialOrigin]}
                                     onBack={() => onBack ? onBack(materialOrigin) : navigateToTab(materialOrigin)} />
                 </Suspense>
             ) : null}
@@ -510,6 +517,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                     signedIn={Boolean(session)}
                     canContribute={canContribute}
                     isAdmin={isAdmin}
+                    userId={session?.user.id ?? null}
                     loading={loading}
                     onUpload={() => { window.location.hash = MATERIAL_CREATE_HASH }}
                     onDelete={(id) => {
@@ -611,6 +619,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                                 size={PAGE_SIZE}
                                 onTotalPages={setForumTotalPages}
                                 onOpenPost={onOpenPost}
+                                onEditPost={onEditPost}
                             />
                             <Pagination currentPage={forumPage} totalPages={forumTotalPages} onPageChange={(p) => setForumPage(p)} />
                         </div>
@@ -706,6 +715,7 @@ function MaterialsPanel({
                             signedIn,
                             canContribute,
                             isAdmin,
+                            userId,
                             loading,
                             onUpload,
                             onDelete,
@@ -714,6 +724,7 @@ function MaterialsPanel({
     signedIn: boolean
     canContribute: boolean
     isAdmin: boolean
+    userId: number | null
     loading: boolean
     onUpload: () => void
     onDelete: (id: number) => void
@@ -757,7 +768,8 @@ function MaterialsPanel({
                 {error ? <p className="form-error mb-4" role="alert">{error}</p> : null}
                 <div className="material-grid">
                     {materials.map((material) => (
-                        <MaterialCard key={material.id} material={material} isAdmin={isAdmin} onDelete={handleDelete} />
+                        <MaterialCard key={material.id} material={material} isAdmin={isAdmin} onDelete={handleDelete}
+                                      canEdit={canEditMaterial(material, canContribute, userId)} />
                     ))}
                 </div>
                 {!loading && materials.length === 0 ?

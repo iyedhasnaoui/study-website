@@ -1,6 +1,6 @@
 import {lazy, Suspense, useState, type ReactNode} from 'react'
 import {ReviewFileList} from '../ReviewFileList'
-import {readReviewFiles} from '../reviewFiles'
+import {readReviewFiles, type ReviewFile} from '../reviewFiles'
 import {getRoadmapHash} from '../../roadmap/roadmapRoutes'
 import {rememberAdminOrigin} from '../../../lib/zitounaOrigin'
 import type {ReviewField} from './ReviewDiff'
@@ -84,6 +84,13 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
     const tagField = (value: string[]): ReviewField => ({
         kind: 'tags', label: 'Tags', after: value, before: 'publishedTags' in details ? tags(details.publishedTags) : value,
     })
+    // What the edit does to the post's files (marked by the server), shown like tags: added and removed.
+    const fileField = (files: ReviewFile[]): ReviewField => ({
+        kind: 'files', label: 'Files',
+        added: files.filter((file) => file.change === 'added').map((file) => file.filename),
+        removed: files.filter((file) => file.change === 'removed').map((file) => file.filename),
+        kept: files.filter((file) => !file.change).map((file) => file.filename),
+    })
     const renderDiff = (fields: ReviewField[], noChangeNote?: string): ReactNode => (
         <Suspense fallback={null}><ReviewDiff fields={fields} noChangeNote={noChangeNote}/></Suspense>
     )
@@ -102,6 +109,7 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
                     textField('text', 'Title', 'publishedTitle', title),
                     textField('text', 'Content', 'publishedContent', content),
                     tagField(tagList),
+                    fileField(readReviewFiles(details.reviewFiles)),
                 ]) : (
                     <>
                         {renderTagList(tagList, 'Tags')}
@@ -145,6 +153,8 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
                     textField('text', 'Solution approach', 'publishedSolutionApproach', solutionApproach),
                     textField('text', 'Method used', 'publishedMethod', method),
                     textField('text', 'Roadmap followed', 'publishedRoadmap', roadmap),
+                    // Sent only when the edit replaces the file: "File: old → new".
+                    textField('value', 'File', 'publishedFilename', filename),
                 ]) : (
                     <>
                         {renderTextBlock(description, 'Description', 'lm-description')}

@@ -10,13 +10,16 @@ import {NODE_TYPE_LABELS} from '../../roadmap/components/RoadmapFlowNode'
 export type ReviewField =
     | {kind: 'text' | 'value'; label: string; before: string; after: string}
     | {kind: 'tags'; label: string; before: string[]; after: string[]}
+    /** Files by name; added and removed come from the server, so two files with one name stay apart. */
+    | {kind: 'files'; label: string; added: string[]; removed: string[]; kept: string[]}
 
 /** Unchanged stretches longer than this are folded to their edges, so long posts stay reviewable. */
 const FOLD_AT = 1200
 const FOLD_CONTEXT = 280
 
 const isChanged = (field: ReviewField): boolean =>
-    field.kind === 'tags' ? !sameTags(field.before, field.after) : field.before !== field.after
+    field.kind === 'files' ? field.added.length > 0 || field.removed.length > 0
+        : field.kind === 'tags' ? !sameTags(field.before, field.after) : field.before !== field.after
 
 /** What an edit of approved content changes, field by field (admin review page). */
 export default function ReviewDiff({fields, noChangeNote = 'This edit does not change any field.'}: {fields: ReviewField[]; noChangeNote?: string}) {
@@ -32,7 +35,8 @@ export default function ReviewDiff({fields, noChangeNote = 'This edit does not c
             ) : changed.map((field) => (
                 <section key={field.label} className="review-diff__field" aria-label={`${field.label}, changed`}>
                     <h3 className="review-diff__label">{field.label}</h3>
-                    {field.kind === 'tags' ? <TagChanges before={field.before} after={field.after}/>
+                    {field.kind === 'files' ? <FileChanges added={field.added} removed={field.removed} kept={field.kept}/>
+                        : field.kind === 'tags' ? <TagChanges before={field.before} after={field.after}/>
                         : field.kind === 'value' ? <ValueChange before={field.before} after={field.after}/>
                             : <TextChanges before={field.before} after={field.after}/>}
                 </section>
@@ -43,7 +47,8 @@ export default function ReviewDiff({fields, noChangeNote = 'This edit does not c
                     {unchanged.map((field) => (
                         <div key={field.label} className="review-diff__field">
                             <h3 className="review-diff__label">{field.label}</h3>
-                            {field.kind === 'tags' ? <TagList tags={field.after}/> : <p className="review-diff__text">{field.after || <Empty/>}</p>}
+                            {field.kind === 'files' ? <FileChanges added={[]} removed={[]} kept={field.kept}/>
+                                : field.kind === 'tags' ? <TagList tags={field.after}/> : <p className="review-diff__text">{field.after || <Empty/>}</p>}
                         </div>
                     ))}
                 </details>
@@ -121,6 +126,25 @@ function ValueChange({before, after}: {before: string; after: string}) {
             <span aria-hidden="true"> → </span><span className="sr-only">changed to</span>
             {after ? <Added>{after}</Added> : <Empty/>}
         </p>
+    )
+}
+
+function FileChanges({added, removed, kept}: {added: string[]; removed: string[]; kept: string[]}) {
+    if (added.length + removed.length + kept.length === 0) return <Empty/>
+    return (
+        <ul className="review-diff__tags">
+            {added.map((name, index) => (
+                <li key={`+${index}`} className="tag-pill review-diff__tag--added">
+                    <span aria-hidden="true">+</span><span className="sr-only">Added file</span> {name}
+                </li>
+            ))}
+            {removed.map((name, index) => (
+                <li key={`-${index}`} className="tag-pill review-diff__tag--removed">
+                    <span aria-hidden="true">−</span><span className="sr-only">Removed file</span> <s>{name}</s>
+                </li>
+            ))}
+            {kept.map((name, index) => <li key={`=${index}`} className="tag-pill">{name}</li>)}
+        </ul>
     )
 }
 

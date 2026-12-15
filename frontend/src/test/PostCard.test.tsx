@@ -6,8 +6,6 @@ import type { ForumPostResponseDto } from '../features/forum/types'
 
 const auth = vi.hoisted(() => ({ session: null as null | { user: { id: number } }, role: null as null | 'VIEWER' | 'CONTRIBUTOR' | 'ADMIN' }))
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('../features/forum/api/forumApi', () => ({ updatePost: vi.fn() }))
-import { updatePost } from '../features/forum/api/forumApi'
 
 const post: ForumPostResponseDto = { id: 7, title: 'Local discussion', content: 'Original content', authorId: 1,
   authorUsername: 'author', tags: [], moderationStatus: 'APPROVED', moderationNote: null,
@@ -41,24 +39,24 @@ it.each(['anonymous', 'other viewer', 'other contributor'])('hides edit/delete f
 it.each(['own contributor', 'other admin'])('allows edit/delete for %s', async (kind) => {
   auth.session = { user: { id: kind === 'own contributor' ? 1 : 2 } }
   auth.role = kind === 'other admin' ? 'ADMIN' : 'CONTRIBUTOR'
-  vi.mocked(updatePost).mockResolvedValue({ ...post, content: 'Edited content' })
-  const onUpdated = vi.fn()
-  render(<PostCard post={post} onDelete={onDelete} onUpdated={onUpdated} />)
+  const onEditPost = vi.fn()
+  render(<PostCard post={post} onDelete={onDelete} onEditPost={onEditPost} />)
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  await userEvent.clear(screen.getByRole('textbox', { name: 'Content' }))
-  await userEvent.type(screen.getByRole('textbox', { name: 'Content' }), 'Edited content')
-  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-  expect(updatePost).toHaveBeenCalledWith(7, { title: post.title, content: 'Edited content' })
-  expect(onUpdated).toHaveBeenCalled()
-  expect(screen.getByRole('status')).toHaveTextContent('Changes submitted for admin approval')
+  expect(onEditPost).toHaveBeenCalledWith(7)
   await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
   expect(onDelete).toHaveBeenCalledWith(7)
+})
+
+it('hides Edit on a rejected post', () => {
+  auth.session = { user: { id: 1 } }; auth.role = 'CONTRIBUTOR'
+  render(<PostCard post={{ ...post, moderationStatus: 'REJECTED' }} onEditPost={vi.fn()} />)
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
 })
 
 it('lets a viewer edit their own post while keeping Delete unavailable', () => {
   auth.session = { user: { id: 1 } }
   auth.role = 'VIEWER'
-  render(<PostCard post={post} onDelete={onDelete} />)
+  render(<PostCard post={post} onDelete={onDelete} onEditPost={vi.fn()} />)
   expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled()
   expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
 })
@@ -78,15 +76,4 @@ it('shows the edit date when it falls on another day', () => {
 it('shows no edit date when only the record changed', () => {
   render(<PostCard post={{ ...post, createdAt: '2020-11-02T09:00:00', updatedAt: '2020-11-06T09:00:00' }} />)
   expect(screen.queryByText(/edited/)).not.toBeInTheDocument()
-})
-
-it('closes the editor when the session loses permission', async () => {
-  auth.session = { user: { id: 1 } }; auth.role = 'CONTRIBUTOR'
-  const view = render(<PostCard post={post} onDelete={onDelete} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  auth.session = null
-  auth.role = null
-  view.rerender(<PostCard post={post} onDelete={onDelete} />)
-  expect(screen.queryByRole('textbox', { name: 'Content' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
 })

@@ -161,7 +161,8 @@ public class ForumPostController {
             throw new InvalidForumContributionException("Post title must contain at least 5 characters");
         }
         if (dto.getContent() != null) {
-            if (content.isBlank() && (existing.getAttachments() == null || existing.getAttachments().isEmpty())) {
+            if (content.isBlank() && (existing.getAttachments() == null || existing.getAttachments().stream()
+                    .allMatch(com.studywebsite.model.ForumAttachment::isPendingRemove))) {
                 throw new InvalidForumContributionException("Write a message or attach a PDF, audio, or video file");
             }
         }
@@ -175,15 +176,8 @@ public class ForumPostController {
         boolean changed = tagsChanged || !Objects.equals(title, baseTitle) || !Objects.equals(content, baseContent);
 
         // An approved post (or one with an edit already under review) stays public as published; the edit waits for review.
-        if (existing.getRevisionStatus() != null || existing.getModerationStatus() == null
-                || existing.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED) {
-            if (existing.getRevisionStatus() == null) {
-                existing.setPendingTagsSet(false);
-                // Readers keep the published dates; a new edit also replaces the note about a rejected one.
-                if (existing.getPublishedUpdatedAt() == null) existing.setPublishedUpdatedAt(existing.getUpdatedAt());
-                existing.setEditRejectedAt(null);
-                existing.setEditRejectionNote(null);
-            }
+        if (editsAwaitReview(existing)) {
+            beginRevision(existing, principal);
             if (changed) existing.setPendingEditedAt(LocalDateTime.now());
             existing.setPendingTitle(title);
             existing.setPendingContent(content);
@@ -196,9 +190,6 @@ public class ForumPostController {
                 existing.setPendingPartnerInstitution(selected.partnerInstitution());
                 existing.setPendingTagsSet(true);
             }
-            existing.setRevisionSubmittedById(principal.userId());
-            existing.setRevisionStatus(com.studywebsite.model.ModerationStatus.PENDING);
-            existing.setRevisionNote(null);
         } else {
             if (changed) existing.setEditedAt(LocalDateTime.now());
             existing.setPublishedUpdatedAt(null);
@@ -217,6 +208,108 @@ public class ForumPostController {
 
         ForumPost saved = forumPostService.create(existing);
         return ResponseEntity.ok(toResponseDto(saved, true));
+    }
+
+    /**
+     * Adds files to a post. On an approved post they wait for review with the edit (only the uploader and
+     * admins can open them meanwhile); on a post not approved yet they are part of it right away.
+     */
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    @Transactional
+    @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ForumPostResponseDto> addAttachments(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files) {
+        ForumPost post = editablePost(id, principal);
+        writeRateLimiter.check(com.studywebsite.security.WriteRateLimiter.Action.POST, principal.userId());
+        boolean pending = editsAwaitReview(post);
+        forumAttachmentService.addToPost(post, files, pending);
+        markFilesChanged(post, principal, pending);
+        return ResponseEntity.ok(toResponseDto(forumPostService.create(post), true));
+    }
+
+    /** Removes a file; from an approved post only once the edit is approved. */
+    @PreAuthorize("hasAnyRole('VIEWER','CONTRIBUTOR','ADMIN')")
+    @Transactional
+    @DeleteMapping("/{id}/attachments/{attachmentId}")
+    public ResponseEntity<ForumPostResponseDto> removeAttachment(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id,
+            @PathVariable Long attachmentId) {
+        ForumPost post = editablePost(id, principal);
+        boolean pending = editsAwaitReview(post);
+        String content = pending && post.getRevisionStatus() != null ? post.getPendingContent() : post.getContent();
+        long remaining = post.getAttachments().stream()
+                .filter(attachment -> !attachment.isPendingRemove() && !attachment.getId().equals(attachmentId))
+                .count();
+        if ((content == null || content.isBlank()) && remaining == 0) {
+            throw new InvalidForumContributionException("Write a message or attach a PDF, audio, or video file");
+        }
+        forumAttachmentService.removeFromPost(post, attachmentId, pending);
+        markFilesChanged(post, principal, pending);
+        return ResponseEntity.ok(toResponseDto(forumPostService.create(post), true));
+    }
+
+    /** Takes back a removal that waits for review. */
+    @PreAuthorize("hasAnyRole('VIEWER','CONTRIBUTOR','ADMIN')")
+    @Transactional
+    @PostMapping("/{id}/attachments/{attachmentId}/keep")
+    public ResponseEntity<ForumPostResponseDto> keepAttachment(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id,
+            @PathVariable Long attachmentId) {
+        ForumPost post = editablePost(id, principal);
+        forumAttachmentService.keepOnPost(post, attachmentId);
+        markFilesChanged(post, principal, editsAwaitReview(post));
+        return ResponseEntity.ok(toResponseDto(forumPostService.create(post), true));
+    }
+
+    private ForumPost editablePost(Long id, AuthenticatedUserPrincipal principal) {
+        ForumPost post = forumPostService.getById(id);
+        requireOwner(post, principal);
+        if (post.getModerationStatus() == com.studywebsite.model.ModerationStatus.REJECTED) {
+            throw new InvalidForumContributionException("Rejected posts cannot be edited");
+        }
+        return post;
+    }
+
+    /** Edits of an approved post (or of one with an edit already under review) wait for review. */
+    private static boolean editsAwaitReview(ForumPost post) {
+        return post.getRevisionStatus() != null || post.getModerationStatus() == null
+                || post.getModerationStatus() == com.studywebsite.model.ModerationStatus.APPROVED;
+    }
+
+    /** Opens (or reopens) the edit under review; the published post stays as it is. */
+    private static void beginRevision(ForumPost post, AuthenticatedUserPrincipal principal) {
+        if (post.getRevisionStatus() == null) {
+            post.setPendingTagsSet(false);
+            // Readers keep the published dates; a new edit also replaces the note about a rejected one.
+            if (post.getPublishedUpdatedAt() == null) post.setPublishedUpdatedAt(post.getUpdatedAt());
+            post.setEditRejectedAt(null);
+            post.setEditRejectionNote(null);
+            post.setPendingTitle(post.getTitle());
+            post.setPendingContent(post.getContent());
+        }
+        post.setRevisionSubmittedById(principal.userId());
+        post.setRevisionStatus(com.studywebsite.model.ModerationStatus.PENDING);
+        post.setRevisionNote(null);
+    }
+
+    /**
+     * A change of files sends the post (or its edit) back to review. The changed date also moves the post's
+     * version, so an admin holding an older copy of the queue cannot approve files they have not seen.
+     */
+    private static void markFilesChanged(ForumPost post, AuthenticatedUserPrincipal principal, boolean pending) {
+        if (pending) {
+            beginRevision(post, principal);
+            post.setPendingEditedAt(LocalDateTime.now());
+        } else {
+            post.setEditedAt(LocalDateTime.now());
+            post.setPublishedUpdatedAt(null);
+            post.setModerationStatus(com.studywebsite.model.ModerationStatus.PENDING);
+            post.setModerationNote(null);
+        }
     }
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
@@ -259,8 +352,10 @@ public class ForumPostController {
                                 ? com.studywebsite.model.ModerationStatus.APPROVED
                                 : p.getModerationStatus()))
                 .moderationNote(showRevision ? p.getRevisionNote() : p.getModerationNote())
+                // Readers see the published files; the author also sees what the edit under review adds or removes.
                 .attachments(p.getAttachments() == null ? List.of() : p.getAttachments().stream()
-                        .map(ForumAttachmentResponseDto::from)
+                        .filter(attachment -> showRevision || !attachment.isPendingAdd())
+                        .map(attachment -> ForumAttachmentResponseDto.from(attachment, showRevision))
                         .toList())
                 .createdAt(p.getCreatedAt())
                 .updatedAt(showRevision ? p.getUpdatedAt() : p.publicUpdatedAt())

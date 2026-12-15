@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 
-/** "..." menu for a card. Closes on outside click and Escape (focus returns to the toggle). */
-export function CardMenu({label, onDelete}: {label: string, onDelete: () => void}) {
+/** "..." menu for a card with the actions the caller allows. Closes on outside click and Escape (focus returns to the toggle). */
+export function CardMenu({label, onEdit, onDelete}: {label: string, onEdit?: () => void, onDelete?: () => void}) {
     const [open, setOpen] = useState(false)
     const rootRef = useRef<HTMLDivElement>(null)
     const toggleRef = useRef<HTMLButtonElement>(null)
@@ -32,10 +32,18 @@ export function CardMenu({label, onDelete}: {label: string, onDelete: () => void
             </button>
             {open ? (
                 <div role="menu" className="card-menu__panel">
-                    <button type="button" role="menuitem" className="card-menu__item card-menu__item--danger"
-                            onClick={() => { setOpen(false); onDelete() }}>
-                        Delete
-                    </button>
+                    {onEdit ? (
+                        <button type="button" role="menuitem" className="card-menu__item"
+                                onClick={() => { setOpen(false); onEdit() }}>
+                            Edit
+                        </button>
+                    ) : null}
+                    {onDelete ? (
+                        <button type="button" role="menuitem" className="card-menu__item card-menu__item--danger"
+                                onClick={() => { setOpen(false); onDelete() }}>
+                            Delete
+                        </button>
+                    ) : null}
                 </div>
             ) : null}
         </div>

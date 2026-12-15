@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { diffTags, diffText, type DiffPart } from '../features/zitouna/reviewDiff'
 import ReviewDiff from '../features/zitouna/components/ReviewDiff'
+import { QueueItemDetails } from '../features/zitouna/components/QueueItemDetails'
 
 const joined = (parts: DiffPart[], kind: DiffPart['kind'] | 'old' | 'new') => parts
   .filter(part => kind === 'old' ? part.kind !== 'added' : kind === 'new' ? part.kind !== 'removed' : part.kind === kind)
@@ -100,4 +101,30 @@ describe('ReviewDiff', () => {
     await userEvent.click(expand)
     expect(screen.queryByRole('button', { name: /unchanged characters/ })).toBeNull()
   })
+})
+
+it('lists files added and removed by an edit, even with the same name', () => {
+  render(<ReviewDiff fields={[
+    { kind: 'files', label: 'Files', added: ['notes.pdf'], removed: ['notes.pdf'], kept: ['talk.mp3'] },
+  ]} />)
+  const files = screen.getByRole('region', { name: 'Files, changed' })
+  expect(within(files).getByText('Added file')).toBeInTheDocument()
+  expect(within(files).getByText('Removed file')).toBeInTheDocument()
+  expect(within(files).getByText('talk.mp3')).toBeInTheDocument()
+})
+
+it('shows a replaced material file as "File: old → new" and lists the new file first', async () => {
+  render(<QueueItemDetails area="LEARNING_MATERIAL" itemId={4} title="Notes" fullPage={false} details={{
+    reviewKind: 'Edited material awaiting approval', type: 'AUDIO', tags: [], publishedTags: [],
+    publishedTitle: 'Notes', filename: 'talk.mp3', publishedFilename: 'notes.pdf',
+    reviewFiles: [
+      { filename: 'talk.mp3', contentUrl: '/api/admin/previews/material-files/4/pending', change: 'added' },
+      { filename: 'notes.pdf', contentUrl: '/api/admin/previews/material-files/4', change: 'replaced' },
+    ],
+  }} />)
+  const file = await screen.findByRole('region', { name: 'File, changed' })
+  expect(within(file).getByText('notes.pdf').closest('del')).not.toBeNull()
+  expect(within(file).getByText('talk.mp3').closest('ins')).not.toBeNull()
+  expect(screen.getByText('New in this edit')).toBeInTheDocument()
+  expect(screen.getByText('Replaced by this edit')).toBeInTheDocument()
 })

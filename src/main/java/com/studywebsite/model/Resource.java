@@ -134,6 +134,35 @@ public class Resource {
     @Column(name = "pending_roadmap_followed", columnDefinition = "TEXT")
     private String pendingRoadmapFollowed;
 
+    /*
+     * A replacement file uploaded with an edit of an approved material. It passed the same checks as a new upload
+     * (scan, inspection, PDF re-render) before it was stored, so it is clean; readers keep the published file until
+     * the edit is approved. Null when the edit keeps the file.
+     */
+    @Column(name = "pending_path")
+    private String pendingPath;
+
+    @Column(name = "pending_original_filename")
+    private String pendingOriginalFilename;
+
+    @Column(name = "pending_content_type")
+    private String pendingContentType;
+
+    @Column(name = "pending_size_bytes")
+    private Long pendingSizeBytes;
+
+    @Column(name = "pending_thumbnail_filename", length = 80)
+    private String pendingThumbnailFilename;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pending_type", length = 16)
+    private ResourceType pendingType;
+
+    /** True while an edit under review replaces the file. */
+    public boolean hasPendingFile() {
+        return pendingPath != null;
+    }
+
     @ManyToMany
     @JoinTable(
             name = "resource_pending_tags",

@@ -7,7 +7,10 @@ import type {LearningMaterial} from '../types'
 
 import '../../roadmap/roadmap.css'
 
-/** The owner's edit of a material's details and tags. The file itself cannot be replaced. */
+/** The type the server expects for a file (it checks the content too). */
+const fileType = (file: File) => file.type === 'application/pdf' ? 'PDF' : file.type.startsWith('audio/') ? 'AUDIO' : 'VIDEO'
+
+/** The owner's edit of a material's details and tags, optionally with a replacement file. */
 export function MaterialEditForm({material, onSaved, onCancel}: {
     material: LearningMaterial
     onSaved: (updated: LearningMaterial) => void
@@ -24,6 +27,9 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
     const [tags, setTags] = useState<TagItem[]>(() => orderInstitutions(material.tags, material.institutionOrder))
     const [proposals, setProposals] = useState<TagProposalItem[]>([])
     const [tagProblems, setTagProblems] = useState<string[]>([])
+    const [file, setFile] = useState<File | null>(null)
+    // Changing the key empties the native file input when the member keeps the current file.
+    const [fileInputKey, setFileInputKey] = useState(0)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const isPublished = material.moderationStatus === 'APPROVED' || material.pendingRevision
@@ -37,9 +43,9 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
                 ...form,
                 title: form.title.trim(),
                 gradeNote: form.gradeNote.trim(),
-                type: material.type,
+                type: file ? fileType(file) : material.type,
                 tags: buildTagSelection(tags, proposals),
-            }))
+            }, file))
         } catch (reason) {
             setError(getApiErrorMessage(reason, 'Unable to save the changes.'))
             setSaving(false)
@@ -59,10 +65,26 @@ export function MaterialEditForm({material, onSaved, onCancel}: {
                                  onProposalsChange={setProposals} allowProposals checkRules
                                  onRuleProblemsChange={setTagProblems} placeholder="Add relevant tags..." />
             </div>
+            <div className="material-form__wide file-field material-file-replace">
+                <p className="material-file-replace__current">
+                    <span>Current file</span>
+                    <strong>{material.originalFilename || 'Unnamed file'}</strong>
+                    {material.pendingFile ? <em>Awaiting approval</em> : null}
+                </p>
+                <label>Replace file
+                    <input key={fileInputKey} type="file" accept="application/pdf,audio/*,video/*"
+                           onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                </label>
+                {file ? (
+                    <button type="button" className="roadmap-link" onClick={() => { setFile(null); setFileInputKey((key) => key + 1) }}>
+                        Keep current file
+                    </button>
+                ) : null}
+            </div>
             {error ? <p role="alert" className="form-error material-form__wide">{error}</p> : null}
             <p className="roadmap-muted material-form__wide text-xs">
                 {isPublished
-                    ? 'Readers keep seeing the approved version until an administrator approves your changes.'
+                    ? 'Readers keep seeing the approved version (and file) until an administrator approves your changes.'
                     : 'Saving sends the material back for approval.'}
             </p>
             <div className="material-form__wide flex flex-wrap items-center gap-4">

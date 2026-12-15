@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { BackLink } from '../../components/BackLink'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
+import { useAuth } from '../../auth/AuthContext'
 import { getApiErrorMessage } from '../../lib/apiClient'
 import { getZitounaOrigin } from '../../lib/zitounaOrigin'
 import { TAB_LABELS } from '../zitouna/ZitounaTabs'
@@ -10,12 +11,14 @@ import { AttachmentGallery } from './components/AttachmentGallery'
 import { PostContent } from './components/PostContent'
 import { ReplyList } from './components/ReplyList'
 import { getForumHash } from './forumRoutes'
+import { canEditPost } from './postPermissions'
 import type { ForumPostResponseDto } from './types'
 import './forum.css'
 
 interface ForumPostPageProps {
   postId: number
   onBack: () => void
+  onEdit?: (postId: number) => void
 }
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -29,7 +32,8 @@ const formatDateTime = (value: string | null): string => {
   return Number.isNaN(parsed.getTime()) ? value : dateFormatter.format(parsed)
 }
 
-export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
+export function ForumPostPage({ postId, onBack, onEdit }: ForumPostPageProps) {
+  const { session, role } = useAuth()
   const [post, setPost] = useState<ForumPostResponseDto | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -82,9 +86,20 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
             {/* Right column — Post content */}
             <div className="min-w-0 flex-1 space-y-4">
               <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
-                  {post.title}
-                </h1>
+                <div className="flex items-start justify-between gap-4">
+                  <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+                    {post.title}
+                  </h1>
+                  {onEdit && canEditPost(post, session?.user.id, role) ? (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(post.id)}
+                      className="shrink-0 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-(--gold-400) hover:text-(--gold-600) dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-(--gold-500)/50 dark:hover:text-(--gold-400)"
+                    >
+                      Edit
+                    </button>
+                  ) : null}
+                </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                   Posted {formatDateTime(post.createdAt)}
                   {post.editedAt ? ` · Updated ${formatDateTime(post.editedAt)}` : ''}

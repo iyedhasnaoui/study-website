@@ -90,7 +90,7 @@ public class ZitounaController {
     }
 
     /** The owner edits the details and tags; an approved material stays public until the edit is approved. */
-    @PutMapping("/api/learning-materials/{id}")
+    @PutMapping(value = "/api/learning-materials/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     public ZitounaDtos.LearningMaterialResponse editMaterial(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
@@ -98,6 +98,18 @@ public class ZitounaController {
             @Valid @RequestBody ZitounaDtos.LearningMaterialRequest request
     ) {
         return zitounaService.editMaterial(id, request, principal);
+    }
+
+    /** The same edit with a replacement file (optional): it waits for approval beside the published file. */
+    @PutMapping(value = "/api/learning-materials/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    public ZitounaDtos.LearningMaterialResponse editMaterialWithFile(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestPart("payload") ZitounaDtos.LearningMaterialRequest request,
+            @RequestPart(value = "file", required = false) MultipartFile file
+    ) {
+        return zitounaService.editMaterial(id, request, file, principal);
     }
 
     @GetMapping("/api/learning-materials/{id}/file-access")

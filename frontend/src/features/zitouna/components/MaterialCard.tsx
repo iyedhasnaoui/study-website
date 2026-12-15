@@ -23,10 +23,12 @@ function Icon({name}: {name: keyof typeof icons}) {
 interface MaterialCardProps {
     material: LearningMaterial
     isAdmin: boolean
+    /** The author may edit (opens the material page with the edit form). */
+    canEdit?: boolean
     onDelete: (id: number) => void
 }
 
-export function MaterialCard({material, isAdmin, onDelete}: MaterialCardProps) {
+export function MaterialCard({material, isAdmin, canEdit = false, onDelete}: MaterialCardProps) {
     const status = material.moderationStatus
     // Signed thumbnail links expire; an image that fails to load falls back to the placeholder.
     const [thumbnailFailed, setThumbnailFailed] = useState(false)
@@ -46,7 +48,11 @@ export function MaterialCard({material, isAdmin, onDelete}: MaterialCardProps) {
                          onError={() => setThumbnailFailed(true)} />
                 ) : null}
                 <span className="material-type material-card__badge">{material.type}</span>
-                {isAdmin ? <CardMenu label={`Actions for ${material.title}`} onDelete={() => onDelete(material.id)} /> : null}
+                {isAdmin || canEdit ? (
+                    <CardMenu label={`Actions for ${material.title}`}
+                              onEdit={canEdit ? () => { window.location.hash = `#zitouna/materials/${material.id}/edit` } : undefined}
+                              onDelete={isAdmin ? () => onDelete(material.id) : undefined} />
+                ) : null}
             </div>
 
             <div className="material-card__body">

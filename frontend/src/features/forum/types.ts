@@ -13,6 +13,8 @@ export interface ForumAttachmentResponseDto {
   type: ForumAttachmentType
   sizeBytes: number
   createdAt: string | null
+  /** Only for the author while an edit under review adds or removes this file. */
+  revisionState?: 'PENDING_ADD' | 'PENDING_REMOVE' | null
 }
 
 export interface TagProposalDto {

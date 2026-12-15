@@ -31,6 +31,9 @@ import java.time.LocalDateTime;
 @Builder
 public class ForumAttachment {
 
+    public static final String PENDING_ADD = "PENDING_ADD";
+    public static final String PENDING_REMOVE = "PENDING_REMOVE";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -70,7 +73,25 @@ public class ForumAttachment {
     @Column(name = "scan_status", length = 16)
     private ScanStatus scanStatus;
 
+    /**
+     * Change of a published post's files that waits for review: {@link #PENDING_ADD} (uploaded, visible only to
+     * the uploader and admins) or {@link #PENDING_REMOVE} (still public until approval). Null = published as is.
+     * A plain string so no CHECK constraint has to be maintained by hand.
+     */
+    @Column(name = "revision_state", length = 20)
+    private String revisionState;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /** Uploaded with an edit under review; not part of the published post yet. */
+    public boolean isPendingAdd() {
+        return PENDING_ADD.equals(revisionState);
+    }
+
+    /** Published, but an edit under review removes it. */
+    public boolean isPendingRemove() {
+        return PENDING_REMOVE.equals(revisionState);
+    }
 }
