@@ -12,8 +12,9 @@ import {
 import type { RoadmapGraphResponseDto } from '../types'
 import { edgeTypes, nodeId, nodeTypes, toFlowEdges, toFlowNodes } from './flowGraph'
 import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
-import { OLIVE_TRUNK_ID, toOliveFlow } from '../olive/oliveGraph'
+import { isOliveDecorId, toOliveFlow } from '../olive/oliveGraph'
 import { OliveBranchEdge } from '../olive/OliveBranchEdge'
+import { OliveCrown } from '../olive/OliveCrown'
 import { OliveNode } from '../olive/OliveNode'
 import { OliveTrunk } from '../olive/OliveTrunk'
 import type { RoadmapViewMode } from '../olive/RoadmapViewToggle'
@@ -34,7 +35,7 @@ interface RoadmapPreviewProps {
   mode?: RoadmapViewMode
 }
 
-const oliveNodeTypes = { oliveNode: OliveNode, oliveTrunk: OliveTrunk }
+const oliveNodeTypes = { oliveNode: OliveNode, oliveTrunk: OliveTrunk, oliveCrown: OliveCrown }
 const oliveEdgeTypes = { oliveBranch: OliveBranchEdge }
 
 function highlightClass(dbId: number | null, highlight?: RoadmapPreviewProps['highlight']) {
@@ -49,7 +50,7 @@ export function RoadmapPreview({ graph, focusNodeId, highlight, mode = 'classic'
   // React Flow owns the selection; the state only keeps its node measurements and selected flags.
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
     (olive?.nodes ?? toFlowNodes(graph)).map((node): Node =>
-      node.id === OLIVE_TRUNK_ID
+      isOliveDecorId(node.id)
         ? node
         : {
             ...node,

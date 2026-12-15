@@ -21,26 +21,19 @@ function OliveTrunkComponent() {
       </defs>
       <ellipse cx={MID} cy={GROUND + 2} rx="150" ry="7" className="olive-trunk__shade" />
       <line x1="0" x2={OLIVE_TRUNK_WIDTH} y1={GROUND} y2={GROUND} stroke={`url(#${fade})`} strokeWidth="2" className="olive-trunk__ground" />
-      {/* Three strands that part near the base, so the trunk is wide at the ground and gnarled. */}
+      {/* One smooth silhouette: as thick as the spine at the top, flaring to a wider, uneven foot. */}
       <path
         className="olive-trunk__wood"
-        d={`M${MID - 22} 0 C${MID - 27} 28 ${MID - 17} 58 ${MID - 28} 88 C${MID - 34} 104 ${MID - 56} 112 ${MID - 80} ${GROUND}
-            L${MID + 80} ${GROUND} C${MID + 58} 112 ${MID + 42} 104 ${MID + 34} 88 C${MID + 20} 60 ${MID + 29} 28 ${MID + 22} 0 Z`}
+        d={`M${MID - 12} 0 C${MID - 13} 30 ${MID - 14} 44 ${MID - 17} 60 C${MID - 21} 78 ${MID - 30} 92 ${MID - 46} 104
+            C${MID - 60} 112 ${MID - 84} 114 ${MID - 98} ${GROUND} L${MID + 88} ${GROUND} C${MID + 72} 114 ${MID + 54} 112 ${MID + 40} 102
+            C${MID + 27} 92 ${MID + 21} 78 ${MID + 17} 60 C${MID + 14} 44 ${MID + 13} 30 ${MID + 12} 0 Z`}
       />
-      <path
-        className="olive-trunk__strand"
-        d={`M${MID - 24} 66 C${MID - 32} 86 ${MID - 52} 104 ${MID - 90} ${GROUND} L${MID - 36} ${GROUND} C${MID - 30} 104 ${MID - 22} 88 ${MID - 14} 70 Z`}
-      />
-      <path
-        className="olive-trunk__strand"
-        d={`M${MID + 22} 62 C${MID + 32} 84 ${MID + 54} 104 ${MID + 90} ${GROUND} L${MID + 40} ${GROUND} C${MID + 32} 104 ${MID + 22} 88 ${MID + 12} 68 Z`}
-      />
-      {/* Splits between the strands, and grain lines, so it reads as old wood rather than a blob. */}
-      <path className="olive-trunk__split" d={`M${MID - 12} 62 C${MID - 14} 86 ${MID - 22} 104 ${MID - 30} ${GROUND}`} />
-      <path className="olive-trunk__split" d={`M${MID + 10} 58 C${MID + 14} 84 ${MID + 22} 104 ${MID + 32} ${GROUND}`} />
-      <path className="olive-trunk__grain" d={`M${MID - 9} 6 C${MID - 14} 22 ${MID - 3} 38 ${MID - 9} 58`} />
-      <path className="olive-trunk__grain" d={`M${MID + 6} 14 C${MID + 12} 30 ${MID + 1} 46 ${MID + 8} 62`} />
-      <path className="olive-trunk__grain" d={`M${MID - 2} 30 C${MID - 5} 46 ${MID + 3} 60 ${MID - 1} 76`} />
+      {/* Bark lines running down the trunk and out along the foot, and two faint knots. */}
+      <path className="olive-trunk__bark" d={`M${MID - 5} 4 C${MID - 7} 30 ${MID - 6} 60 ${MID - 12} 90 C${MID - 16} 102 ${MID - 24} 110 ${MID - 36} ${GROUND}`} />
+      <path className="olive-trunk__bark" d={`M${MID + 6} 8 C${MID + 8} 34 ${MID + 7} 62 ${MID + 14} 90 C${MID + 18} 102 ${MID + 28} 110 ${MID + 42} ${GROUND}`} />
+      <path className="olive-trunk__bark" d={`M${MID - 1} 44 C${MID - 2} 66 ${MID + 1} 84 ${MID - 2} 108`} />
+      <path className="olive-trunk__knot" d={`M${MID - 12} 74 C${MID - 11} 67 ${MID - 5} 67 ${MID - 4} 74`} />
+      <path className="olive-trunk__knot" d={`M${MID + 6} 52 C${MID + 7} 46 ${MID + 12} 46 ${MID + 13} 52`} />
     </svg>
   )
 }

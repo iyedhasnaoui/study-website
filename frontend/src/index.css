@@ -27,6 +27,11 @@
   /* Derived from the tokens above: grey-brown bark and silvery leaves. */
   --olive-bark: color-mix(in srgb, var(--muted) 60%, var(--gold-600));
   --olive-silver: color-mix(in srgb, var(--olive-200) 55%, var(--muted));
+  /* Crown foliage: quieter than the cards. */
+  --olive-leaf: color-mix(in srgb, var(--olive-500) 45%, var(--cream));
+  --olive-leaf-under: color-mix(in srgb, var(--olive-silver) 45%, var(--paper));
+  --olive-twig: color-mix(in srgb, var(--olive-bark) 70%, var(--cream));
+  --olive-fruit: color-mix(in srgb, var(--olive-700) 75%, var(--navy-950));
 }
 
 .dark {
@@ -35,6 +40,10 @@
   --olive-200: #56612f;
   --olive-bark: color-mix(in srgb, #aebbd0 55%, var(--gold-500));
   --olive-silver: color-mix(in srgb, var(--olive-500) 50%, #aebbd0);
+  --olive-leaf: color-mix(in srgb, var(--olive-500) 40%, var(--navy-900));
+  --olive-leaf-under: color-mix(in srgb, var(--olive-silver) 40%, var(--navy-900));
+  --olive-twig: color-mix(in srgb, var(--olive-bark) 60%, var(--navy-900));
+  --olive-fruit: color-mix(in srgb, var(--olive-700) 60%, var(--navy-950));
 }
 
 * {

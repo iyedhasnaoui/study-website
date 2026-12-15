@@ -109,12 +109,22 @@
 .olive-drupe { fill: var(--olive-700); stroke: var(--olive-500); stroke-width: .6; }
 .olive-trunk { overflow: visible; color: var(--olive-bark); }
 .olive-trunk__wood { fill: var(--olive-bark); }
-.olive-trunk__strand { fill: var(--olive-bark); stroke: var(--navy-950); stroke-opacity: .25; stroke-width: 1; }
-.olive-trunk__split { fill: none; stroke: var(--navy-950); stroke-opacity: .35; stroke-width: 1.5; stroke-linecap: round; }
-.olive-trunk__grain { fill: none; stroke: var(--paper); stroke-opacity: .3; stroke-width: 1.5; stroke-linecap: round; }
+.olive-trunk__knot { fill: none; stroke: var(--navy-950); stroke-opacity: .25; stroke-width: 1.2; stroke-linecap: round; }
+.olive-trunk__bark { fill: none; stroke: var(--navy-950); stroke-opacity: .3; stroke-width: 1.2; stroke-linecap: round; }
 .olive-trunk__shade { fill: var(--olive-200); opacity: .35; }
-.dark .olive-trunk__grain { stroke: var(--navy-950); stroke-opacity: .4; }
-.roadmap-preview .react-flow__node-oliveTrunk { cursor: default; pointer-events: none; }
+.roadmap-preview .react-flow__node-oliveTrunk, .roadmap-preview .react-flow__node-oliveCrown { cursor: default; pointer-events: none; }
+/* Crown: leaves, fine twigs and olives behind the cards, quieter than them. */
+.olive-crown { position: relative; width: 1px; height: 1px; pointer-events: none; }
+.olive-crown svg { position: absolute; overflow: visible; opacity: .85; }
+.olive-crown__leaf { fill: var(--shoot-top, var(--olive-leaf)); }
+.olive-crown__under { fill: var(--shoot-under, var(--olive-leaf-under)); }
+.olive-crown__shoot-stem { fill: none; stroke: var(--shoot-stem, var(--olive-twig)); stroke-width: 1.2; stroke-linecap: round; }
+/* Behind the front shoots: darker and quieter, for depth. */
+.olive-crown__back { --shoot-top: color-mix(in srgb, var(--olive-leaf) 70%, var(--navy-950)); --shoot-under: color-mix(in srgb, var(--olive-leaf-under) 70%, var(--navy-950)); --shoot-stem: color-mix(in srgb, var(--olive-twig) 70%, var(--navy-950)); opacity: .7; }
+.olive-crown__blobs { fill: color-mix(in srgb, var(--olive-leaf) 70%, var(--navy-950)); opacity: .22; }
+.olive-crown__twig { fill: none; stroke: var(--olive-twig); stroke-linecap: round; }
+.olive-crown__stem { fill: none; stroke: var(--olive-twig); stroke-width: 1; stroke-linecap: round; }
+.olive-crown__fruit { fill: var(--olive-fruit); }
 
 /* Notes hang beside their step as small cards. */
 .olive-node.roadmap-node--note { border-width: 1px; border-color: var(--line); background: var(--paper); color: var(--ink); }

@@ -2,9 +2,14 @@ import type { Edge, Node } from '@xyflow/react'
 
 import type { RoadmapGraphResponseDto } from '../types'
 import { nodeId, toFlowEdges, toFlowNodes, type FlowNode } from '../components/flowGraph'
+import type { OliveCrownNode } from './OliveCrown'
+import { oliveDecor } from './oliveDecor'
 import { OLIVE_CARD_WIDTH, oliveEdgeKey, oliveLayout, type OliveEdgeKind, type OliveRole, type OliveSide } from './oliveLayout'
 
 export const OLIVE_TRUNK_ID = 'olive-trunk'
+export const OLIVE_CROWN_ID = 'olive-crown'
+/** The trunk and crown are drawn as nodes, but they are decor: no card, no selection. */
+export const isOliveDecorId = (id: string) => id === OLIVE_TRUNK_ID || id === OLIVE_CROWN_ID
 export const OLIVE_TRUNK_WIDTH = 640
 /** How far the trunk tucks up under the main topic's card. */
 const TRUNK_OVERLAP = 24
@@ -70,7 +75,7 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
     if (role === 'trunk') rankSize.set(layout.rank.get(id) as number, (rankSize.get(layout.rank.get(id) as number) ?? 0) + 1)
   }
 
-  const nodes: (OliveFlowNode | OliveTrunkNode)[] = flowNodes.map((node) => ({
+  const nodes: (OliveFlowNode | OliveTrunkNode | OliveCrownNode)[] = flowNodes.map((node) => ({
     ...node,
     type: 'oliveNode',
     position: layout.positions.get(node.id) ?? node.position,
@@ -131,6 +136,25 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
     }
   })
 
+  // Foliage behind everything, seeded by the roadmap so it looks the same every time. Not part of
+  // `firstView`, and a 1px node, so fit-to-view and the first scroll position don't change.
+  const decor = oliveDecor(layout, edges.map(({ source, target, data }) => ({ source, target, data: data as OliveEdgeData })), `${graph.roadmapId}:${[...layout.positions.keys()].sort().join(',')}`)
+  if (decor.shoots.length > 0) {
+    nodes.unshift({
+      id: OLIVE_CROWN_ID,
+      type: 'oliveCrown',
+      position: decor.origin,
+      width: 1,
+      height: 1,
+      data: { decor },
+      selectable: false,
+      focusable: false,
+      draggable: false,
+      zIndex: -2,
+      domAttributes: { 'aria-hidden': true },
+    })
+  }
+
   // The reader starts at the trunk with the first steps above it, then climbs. Side items are left
   // out so the view stays centred on the trunk; they show around it.
   const firstView = nodes
@@ -144,7 +168,4 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
   return { nodes, edges, firstView }
 }
 
-/** Distance from a gate's card to the knot its branches leave from (px). */
-export const OLIVE_GATE_KNOT = 20
-/** Distance from a merge's card to the knot its branches meet at (px). */
-export const OLIVE_MERGE_KNOT = 16
+export { OLIVE_GATE_KNOT, OLIVE_MERGE_KNOT } from './oliveBranchPath'

@@ -1,18 +1,27 @@
+import type { OliveEdgeKind, OliveSide } from './oliveLayout'
+
 export interface Point {
   x: number
   y: number
 }
 
+/** Distance from a gate's card to the knot its branches leave from (px). */
+export const OLIVE_GATE_KNOT = 20
+/** Distance from a merge's card to the knot its branches meet at (px). */
+export const OLIVE_MERGE_KNOT = 16
+/** How far apart twigs leave the same side of a card, at most. */
+const TWIG_SPREAD = 12
+
 /** The trunk starts thick at the main topic and thins slowly, so a long spine never turns into a twig. */
 export function trunkWidth(rank: number): number {
-  return Math.max(5, 12 * 0.94 ** Math.max(0, rank))
+  return Math.max(6, 22 * 0.955 ** Math.max(0, rank))
 }
 
 const SAMPLES = 20
 const MAX_BEND = 96
 
 /** A point and unit direction on the cubic Bézier p0..p3 at t. */
-function sample([p0, p1, p2, p3]: Point[], t: number): { point: Point; tangent: Point } {
+export function sampleCurve([p0, p1, p2, p3]: Point[], t: number): { point: Point; tangent: Point } {
   const u = 1 - t
   const point = {
     x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
@@ -49,7 +58,7 @@ export function taperedOutline(curve: Point[], startWidth: number, endWidth: num
   const right: Point[] = []
   for (let i = 0; i <= SAMPLES; i++) {
     const t = i / SAMPLES
-    const { point, tangent } = sample(curve, t)
+    const { point, tangent } = sampleCurve(curve, t)
     const half = (startWidth + (endWidth - startWidth) * t) / 2
     left.push({ x: point.x - tangent.y * half, y: point.y + tangent.x * half })
     right.push({ x: point.x + tangent.y * half, y: point.y - tangent.x * half })
@@ -99,7 +108,7 @@ function freeLeaf(obstacles: Obstacle[], x: number, y: number, angle: number, le
 
 /** Two small leaves off the side of a trunk stretch, pointing up and out. Leaves that would touch a card are left out. */
 export function sideSprig(curve: Point[], side: 'left' | 'right', seed: string, obstacles: Obstacle[]): string {
-  const { point, tangent } = sample(curve, 0.5)
+  const { point, tangent } = sampleCurve(curve, 0.5)
   const heading = (Math.atan2(tangent.y, tangent.x) * 180) / Math.PI
   const turn = side === 'right' ? 1 : -1
   // From the bark's edge, not its middle.
@@ -112,7 +121,7 @@ export function sideSprig(curve: Point[], side: 'left' | 'right', seed: string, 
 
 /** A small fan of three leaves at the end of a branch, angled away from the card it meets. */
 export function leafCluster(curve: Point[], seed: string, obstacles: Obstacle[], t = 0.88): string {
-  const { point, tangent } = sample(curve, t)
+  const { point, tangent } = sampleCurve(curve, t)
   const heading = (Math.atan2(tangent.y, tangent.x) * 180) / Math.PI
   return [-62, 0, 62]
     .map((turn, index) => freeLeaf(obstacles, point.x, point.y, heading + turn, 16 + jitter(seed, index + 7) * 3, 3))
@@ -121,7 +130,7 @@ export function leafCluster(curve: Point[], seed: string, obstacles: Obstacle[],
 
 /** Two olives on short stems hanging from a curve at t. Empty if they would touch a card. */
 export function olivePair(curve: Point[], t: number, obstacles: Obstacle[]): { stems: string; olives: { x: number; y: number; angle: number }[] } {
-  const { point } = sample(curve, t)
+  const { point } = sampleCurve(curve, t)
   const stems: string[] = []
   const olives: { x: number; y: number; angle: number }[] = []
   for (const side of [-1, 1]) {
@@ -133,4 +142,49 @@ export function olivePair(curve: Point[], t: number, obstacles: Obstacle[]): { s
     olives.push({ ...center, angle: side * -15 })
   }
   return { stems: stems.join(''), olives }
+}
+
+/** What `woodCurve` needs to know about an edge (a subset of `OliveEdgeData`). */
+export interface WoodSpec {
+  kind: OliveEdgeKind
+  sourceRank: number
+  targetRank: number
+  strand: boolean
+  fromGate: boolean
+  intoMerge: boolean
+  side: OliveSide | null
+  twigIndex: number
+  twigCount: number
+}
+
+/**
+ * The routed path of an edge between two cards, and how thick it is at each end. Shared by the
+ * branch drawing and the decor, so foliage grows from exactly the wood that is drawn.
+ */
+export function woodCurve(spec: WoodSpec, s: Obstacle, t: Obstacle): { curve: Point[]; startWidth: number; endWidth: number; depth: number } {
+  const toRight = spec.kind === 'link' ? t.x + t.width / 2 > s.x + s.width / 2 : spec.side !== 'left'
+  if (spec.kind === 'trunk') {
+    const curve = branchCurve(
+      { x: s.x + s.width / 2, y: spec.fromGate ? s.y - OLIVE_GATE_KNOT : s.y },
+      { x: t.x + t.width / 2, y: spec.intoMerge ? t.y + t.height + OLIVE_MERGE_KNOT : t.y + t.height },
+    )
+    const scale = spec.strand ? 0.8 : 1
+    return { curve, startWidth: trunkWidth(spec.sourceRank) * scale, endWidth: trunkWidth(spec.targetRank) * scale, depth: 0 }
+  }
+  if (spec.kind === 'subtwig') {
+    // Down the side column, near its inner edge (the trunk side).
+    const x = toRight ? s.x + 16 : s.x + s.width - 16
+    const curve = branchCurve({ x, y: s.y + s.height }, { x: toRight ? t.x + 16 : t.x + t.width - 16, y: t.y })
+    return { curve, startWidth: 2, endWidth: 1.5, depth: 1 }
+  }
+  if (spec.kind === 'twig') {
+    const spread = spec.twigCount > 1 ? Math.min(TWIG_SPREAD, (s.height - 16) / (spec.twigCount - 1)) : 0
+    const curve = twigCurve(
+      { x: toRight ? s.x + s.width : s.x, y: s.y + s.height / 2 + (spec.twigIndex - (spec.twigCount - 1) / 2) * spread },
+      { x: toRight ? t.x : t.x + t.width, y: t.y + t.height / 2 },
+    )
+    return { curve, startWidth: 3.5, endWidth: 1.5, depth: 0.35 }
+  }
+  const curve = twigCurve({ x: toRight ? s.x + s.width : s.x, y: s.y + s.height / 2 }, { x: toRight ? t.x : t.x + t.width, y: t.y + t.height / 2 })
+  return { curve, startWidth: 1.5, endWidth: 1.5, depth: 1 }
 }
