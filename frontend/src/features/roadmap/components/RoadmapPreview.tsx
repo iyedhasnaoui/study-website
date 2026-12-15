@@ -22,13 +22,25 @@ interface RoadmapPreviewProps {
   graph: RoadmapGraphResponseDto
   /** Deep-link target: starts selected and centred. */
   focusNodeId?: number | null
+  /** Admin review of an edit: steps it adds or changes get a marker (CSS class on the node only). */
+  highlight?: { added: number[]; changed: number[] }
 }
 
-export function RoadmapPreview({ graph, focusNodeId }: RoadmapPreviewProps) {
+function highlightClass(dbId: number | null, highlight?: RoadmapPreviewProps['highlight']) {
+  if (!highlight || dbId === null) return undefined
+  if (highlight.added.includes(dbId)) return 'is-diff-added'
+  return highlight.changed.includes(dbId) ? 'is-diff-changed' : undefined
+}
+
+export function RoadmapPreview({ graph, focusNodeId, highlight }: RoadmapPreviewProps) {
   const focusId = focusNodeId ? nodeId(focusNodeId) : null
   // React Flow owns the selection; the state only keeps its node measurements and selected flags.
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(
-    toFlowNodes(graph).map((node) => ({ ...node, selected: node.id === focusId })),
+    toFlowNodes(graph).map((node) => ({
+      ...node,
+      selected: node.id === focusId,
+      className: highlightClass(node.data.dbId, highlight),
+    })),
   )
   const edges = useMemo(
     () => toFlowEdges(graph).map((edge) => ({ ...edge, selectable: false })),

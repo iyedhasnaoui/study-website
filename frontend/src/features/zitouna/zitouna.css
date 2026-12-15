@@ -452,3 +452,27 @@
 .dark .review-diff__tag--removed { background: color-mix(in srgb, #fca5a5 14%, transparent); color: #fca5a5; }
 .dark .review-page .review-card .review-diff__expand { border-color: rgba(221,181,91,.3); background: transparent; color: var(--gold-400); }
 .dark .review-diff__unchanged summary { color: #f7f1e2; }
+
+/* Roadmap edits: steps and connections changed (Step 7). */
+.review-graph-diff { gap: 16px; }
+.review-graph-diff > .review-diff__label { margin: 0; }
+.review-graph-diff__heading { margin: 0 0 8px; color: var(--navy-700); font-size: .85rem; font-weight: 700; }
+.review-graph-diff__list { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; list-style: none; }
+.review-graph-diff__node { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
+.review-graph-diff__title { font-weight: 700; }
+.review-graph-diff__type { color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.review-graph-diff__fields { flex-basis: 100%; margin: 4px 0 0; padding-left: 12px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.review-graph-diff__field { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
+.review-graph-diff__field dt { color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.review-graph-diff__field dd { margin: 0; min-width: 0; }
+@media (max-width: 480px) { .review-graph-diff__field { grid-template-columns: minmax(0, 1fr); } }
+.review-graph-legend { margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: .8rem; }
+.review-graph-legend__item { display: inline-flex; align-items: center; gap: 8px; }
+.review-graph-legend__item::before { content: ""; width: 16px; height: 12px; border-radius: 4px; }
+.review-graph-legend__item--added::before { outline: 3px solid var(--gold-500); outline-offset: -3px; }
+.review-graph-legend__item--changed::before { outline: 2px dashed var(--navy-700); outline-offset: -2px; }
+.dark .review-graph-diff__heading { color: #f7f1e2; }
+.dark .review-graph-diff__type, .dark .review-graph-diff__field dt, .dark .review-graph-legend { color: #aebbd0; }
+.dark .review-graph-diff__fields { border-left-color: rgba(221,181,91,.16); }
+.dark .review-graph-legend__item--added::before { outline-color: var(--gold-400); }
+.dark .review-graph-legend__item--changed::before { outline-color: #aebbd0; }

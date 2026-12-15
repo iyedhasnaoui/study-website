@@ -10,7 +10,7 @@ const setCenter = vi.fn()
 // jsdom cannot lay a board out, so React Flow is reduced to one selecting button per node.
 vi.mock('@xyflow/react', async (importOriginal) => {
   const { useEffect, useState } = await import('react')
-  type Node = { id: string; selected?: boolean; position: { x: number; y: number } }
+  type Node = { id: string; selected?: boolean; className?: string; position: { x: number; y: number } }
   return {
     ...(await importOriginal<typeof import('@xyflow/react')>()),
     Background: () => null,
@@ -28,6 +28,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
       return nodes.map((node) => (
         <button
           key={node.id}
+          className={node.className}
           onClick={() => {
             nodes.forEach((other) => { other.selected = other === node })
             setSelected((count) => count + 1)
@@ -84,4 +85,19 @@ it('opens a deep-linked node straight away, leaving the viewport alone', () => {
 
   expect(screen.getByRole('dialog')).toBeInTheDocument()
   expect(setCenter).not.toHaveBeenCalled()
+})
+
+it('marks the steps an edit adds or changes, and only those', () => {
+  const edited = {
+    nodes: [
+      { id: 1, title: 'Basics', nodeType: 'ROOT', positionX: 0, positionY: 0 },
+      { id: 2, title: 'Renamed', nodeType: 'PRIMARY', positionX: 0, positionY: 100 },
+      { id: -1, title: 'New', nodeType: 'PRIMARY', positionX: 0, positionY: 200 },
+    ],
+    edges: [],
+  } as unknown as RoadmapGraphResponseDto
+  render(<RoadmapPreview graph={edited} highlight={{ added: [-1], changed: [2] }} />)
+  expect(screen.getByRole('button', { name: 'n-1' })).toHaveClass('is-diff-added')
+  expect(screen.getByRole('button', { name: 'n2' })).toHaveClass('is-diff-changed')
+  expect(screen.getByRole('button', { name: 'n1' }).className).toBe('')
 })

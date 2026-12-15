@@ -203,6 +203,74 @@ class PendingRevisionIntegrationTest {
     }
 
     @Test
+    void roadmapRevisionReviewListsTheGraphChanges() throws Exception {
+        User owner = user();
+        RequestPostProcessor author = TestAuth.contributor(owner.getId());
+        long roadmapId = createRoadmap(author);
+        long rootId = graph(roadmapId, author).get("nodes").get(0).get("id").asLong();
+        JsonNode first = saveGraph(author, roadmapId, """
+                {"nodes":[
+                  {"id":%d,"ref":"root","title":"Root","nodeType":"ROOT","gate":false,"positionX":0,"positionY":0},
+                  {"ref":"a","title":"Step A","nodeType":"PRIMARY","gate":false,"positionX":0,"positionY":200},
+                  {"ref":"b","title":"Step B","nodeType":"PRIMARY","gate":false,"positionX":0,"positionY":400}],
+                 "edges":[{"sourceRef":"root","targetRef":"a"},{"sourceRef":"a","targetRef":"b"}]}
+                """.formatted(rootId));
+        approve("ROADMAP", roadmapId, queueItem("ROADMAP", roadmapId).get("details").get("version").asLong());
+        long stepA = nodeId(first, "Step A");
+        long stepB = nodeId(first, "Step B");
+
+        // A details-only edit: a revision, but the graph is unchanged.
+        mvc.perform(put("/api/roadmaps/{id}", roadmapId).with(author).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"only the text\"}"))
+                .andExpect(status().isOk());
+        JsonNode unchanged = queueItem("ROADMAP", roadmapId).get("details").get("graphDiff");
+        for (String list : List.of("addedNodes", "removedNodes", "changedNodes", "addedEdges", "removedEdges")) {
+            assertThat(unchanged.get(list)).as(list).isEmpty();
+        }
+
+        // Step A is renamed, gets a subtitle and becomes optional; Step B is removed; Step C is added under A.
+        JsonNode revision = saveGraph(author, roadmapId, """
+                {"nodes":[
+                  {"id":%d,"ref":"root","title":"Root","nodeType":"ROOT","gate":false,"positionX":0,"positionY":0},
+                  {"id":%d,"ref":"a","title":"Step A renamed","description":"why","nodeType":"OPTIONAL","gate":false,"positionX":0,"positionY":200},
+                  {"ref":"c","title":"Step C","nodeType":"PRIMARY","gate":false,"positionX":0,"positionY":400}],
+                 "edges":[{"sourceRef":"root","targetRef":"a"},{"sourceRef":"a","targetRef":"c"}]}
+                """.formatted(rootId, stepA));
+        long stepC = nodeId(revision, "Step C");
+
+        JsonNode diff = queueItem("ROADMAP", roadmapId).get("details").get("graphDiff");
+        assertThat(diff.get("addedNodes")).hasSize(1);
+        assertThat(diff.get("addedNodes").get(0).get("id").asLong()).isEqualTo(stepC).isNegative();
+        assertThat(diff.get("addedNodes").get(0).get("title").asText()).isEqualTo("Step C");
+        assertThat(diff.get("removedNodes")).hasSize(1);
+        assertThat(diff.get("removedNodes").get(0).get("id").asLong()).isEqualTo(stepB);
+        assertThat(diff.get("removedNodes").get(0).get("title").asText()).isEqualTo("Step B");
+
+        assertThat(diff.get("changedNodes")).hasSize(1);
+        JsonNode changedA = diff.get("changedNodes").get(0);
+        assertThat(changedA.get("id").asLong()).isEqualTo(stepA);
+        List<String> fields = new ArrayList<>();
+        changedA.get("changes").forEach(change -> fields.add(change.get("field").asText()));
+        assertThat(fields).containsExactly("title", "subtitle", "type");
+        assertThat(changedA.get("changes").get(0).get("before").asText()).isEqualTo("Step A");
+        assertThat(changedA.get("changes").get(0).get("after").asText()).isEqualTo("Step A renamed");
+        assertThat(changedA.get("changes").get(1).get("before").isNull()).isTrue();
+        assertThat(changedA.get("changes").get(2).get("after").asText()).isEqualTo("OPTIONAL");
+
+        assertThat(diff.get("addedEdges")).hasSize(1);
+        assertThat(diff.get("addedEdges").get(0).get("sourceTitle").asText()).isEqualTo("Step A renamed");
+        assertThat(diff.get("addedEdges").get(0).get("targetTitle").asText()).isEqualTo("Step C");
+        assertThat(diff.get("removedEdges")).hasSize(1);
+        assertThat(diff.get("removedEdges").get(0).get("sourceTitle").asText()).isEqualTo("Step A");
+        assertThat(diff.get("removedEdges").get(0).get("targetTitle").asText()).isEqualTo("Step B");
+
+        // Readers still get the published graph, and approval leaves no diff behind.
+        assertThat(graph(roadmapId, null).get("nodes")).hasSize(3);
+        approve("ROADMAP", roadmapId, queueItem("ROADMAP", roadmapId).get("details").get("version").asLong());
+        assertThat(nodeId(graph(roadmapId, null), "Step A renamed")).isEqualTo(stepA);
+    }
+
+    @Test
     void rejectedEditsAreDiscarded() throws Exception {
         User owner = user();
         RequestPostProcessor author = TestAuth.contributor(owner.getId());

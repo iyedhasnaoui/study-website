@@ -1,5 +1,7 @@
 import {useMemo, useState, type ReactNode} from 'react'
 import {diffTags, diffText, sameTags, type DiffPart} from '../reviewDiff'
+import {isGraphUnchanged, type GraphDiff, type GraphEdgeChange, type GraphFieldChange, type GraphNodeChange} from '../graphDiff'
+import {NODE_TYPE_LABELS} from '../../roadmap/components/RoadmapFlowNode'
 
 /**
  * One field of an edit under review, published value first. `text` is compared word by word, `value`
@@ -17,7 +19,7 @@ const isChanged = (field: ReviewField): boolean =>
     field.kind === 'tags' ? !sameTags(field.before, field.after) : field.before !== field.after
 
 /** What an edit of approved content changes, field by field (admin review page). */
-export default function ReviewDiff({fields}: {fields: ReviewField[]}) {
+export default function ReviewDiff({fields, noChangeNote = 'This edit does not change any field.'}: {fields: ReviewField[]; noChangeNote?: string}) {
     const changed = fields.filter(isChanged)
     const unchanged = fields.filter((field) => !isChanged(field))
     return (
@@ -26,7 +28,7 @@ export default function ReviewDiff({fields}: {fields: ReviewField[]}) {
                 Changes against the published version: <ins>added</ins> <del>removed</del>
             </div>
             {changed.length === 0 ? (
-                <div className="review-diff__note">This edit does not change any field.</div>
+                <div className="review-diff__note">{noChangeNote}</div>
             ) : changed.map((field) => (
                 <section key={field.label} className="review-diff__field" aria-label={`${field.label}, changed`}>
                     <h3 className="review-diff__label">{field.label}</h3>
@@ -144,4 +146,121 @@ function TagChanges({before, after}: {before: string[]; after: string[]}) {
 function TagList({tags}: {tags: string[]}) {
     if (tags.length === 0) return <p className="review-diff__text"><Empty/></p>
     return <ul className="review-diff__tags">{tags.map((tag) => <li key={tag} className="tag-pill">#{tag}</li>)}</ul>
+}
+
+const GRAPH_FIELD_LABELS: Record<GraphFieldChange['field'], string> = {
+    title: 'Title',
+    subtitle: 'Subtitle',
+    notes: 'Notes',
+    type: 'Type',
+    gate: 'Gate',
+    position: 'Position',
+    linkedRoadmap: 'Own roadmap',
+}
+
+/** Steps and connections a roadmap edit adds, removes or changes (admin review page, Step 7). */
+export function RoadmapGraphDiff({diff}: {diff: GraphDiff}) {
+    return (
+        <section className="review-diff review-graph-diff" aria-label="Graph, changes">
+            <h3 className="review-diff__label">Graph</h3>
+            {isGraphUnchanged(diff) ? <div className="review-diff__note">The graph is unchanged.</div> : (
+                <>
+                    <NodeGroup title="Steps added" nodes={diff.addedNodes} mark="added"/>
+                    <NodeGroup title="Steps removed" nodes={diff.removedNodes} mark="removed"/>
+                    {diff.changedNodes.length > 0 ? (
+                        <div className="review-graph-diff__group">
+                            <h4 className="review-graph-diff__heading">Steps changed</h4>
+                            <ul className="review-graph-diff__list">
+                                {diff.changedNodes.map((node) => (
+                                    <li key={node.id} className="review-graph-diff__node">
+                                        <NodeName node={node}/>
+                                        <dl className="review-graph-diff__fields">
+                                            {node.changes.map((change) => (
+                                                <div key={change.field} className="review-graph-diff__field">
+                                                    <dt>{GRAPH_FIELD_LABELS[change.field]}</dt>
+                                                    <dd><GraphFieldValue change={change}/></dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+                    <EdgeGroup title="Connections added" edges={diff.addedEdges} mark="added"/>
+                    <EdgeGroup title="Connections removed" edges={diff.removedEdges} mark="removed"/>
+                </>
+            )}
+        </section>
+    )
+}
+
+function NodeName({node}: {node: GraphNodeChange}) {
+    return (
+        <>
+            <span className="review-graph-diff__title">{node.title || 'Untitled step'}</span>
+            <span className="review-graph-diff__type">{NODE_TYPE_LABELS[node.nodeType]}</span>
+        </>
+    )
+}
+
+function NodeGroup({title, nodes, mark}: {title: string; nodes: GraphNodeChange[]; mark: 'added' | 'removed'}) {
+    if (nodes.length === 0) return null
+    const Mark = mark === 'added' ? Added : Removed
+    return (
+        <div className="review-graph-diff__group">
+            <h4 className="review-graph-diff__heading">{title}</h4>
+            <ul className="review-graph-diff__list">
+                {nodes.map((node) => (
+                    <li key={node.id} className="review-graph-diff__node">
+                        <Mark><span className="review-graph-diff__title">{node.title || 'Untitled step'}</span></Mark>
+                        <span className="review-graph-diff__type">{NODE_TYPE_LABELS[node.nodeType]}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    )
+}
+
+function EdgeGroup({title, edges, mark}: {title: string; edges: GraphEdgeChange[]; mark: 'added' | 'removed'}) {
+    if (edges.length === 0) return null
+    const Mark = mark === 'added' ? Added : Removed
+    return (
+        <div className="review-graph-diff__group">
+            <h4 className="review-graph-diff__heading">{title}</h4>
+            <ul className="review-graph-diff__list">
+                {edges.map((edge) => (
+                    <li key={`${edge.sourceId}->${edge.targetId}`} className="review-graph-diff__node">
+                        <Mark>
+                            {edge.sourceTitle || 'Untitled step'}
+                            <span aria-hidden="true"> → </span><span className="sr-only"> leads to </span>
+                            {edge.targetTitle || 'Untitled step'}
+                        </Mark>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    )
+}
+
+function GraphFieldValue({change}: {change: GraphFieldChange}) {
+    const {field, before, after} = change
+    switch (field) {
+        case 'notes':
+            return <TextChanges before={before ?? ''} after={after ?? ''}/>
+        case 'position':
+            return <span className="review-diff__text">Moved on the board</span>
+        case 'type':
+            return <ValueChange before={typeLabel(before)} after={typeLabel(after)}/>
+        case 'gate':
+            return <ValueChange before={before === 'true' ? 'Gate' : 'No gate'} after={after === 'true' ? 'Gate' : 'No gate'}/>
+        case 'linkedRoadmap':
+            return <ValueChange before={before ? 'Linked' : ''} after={after ? 'Linked' : ''}/>
+        default:
+            return <ValueChange before={before ?? ''} after={after ?? ''}/>
+    }
+}
+
+function typeLabel(value: string | null): string {
+    return value && value in NODE_TYPE_LABELS ? NODE_TYPE_LABELS[value as GraphNodeChange['nodeType']] : (value ?? '')
 }

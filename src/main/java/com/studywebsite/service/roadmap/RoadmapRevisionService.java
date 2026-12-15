@@ -60,6 +60,25 @@ public class RoadmapRevisionService {
     public record SnapshotEdge(Long sourceId, Long targetId) {
     }
 
+    /**
+     * What a revision changes in the graph, for the admin review page. Node ids are the revision's
+     * (negative for added nodes), so the pending graph preview can highlight them.
+     */
+    public record GraphDiff(List<NodeChange> addedNodes, List<NodeChange> removedNodes, List<NodeChange> changedNodes,
+                            List<EdgeChange> addedEdges, List<EdgeChange> removedEdges) {
+    }
+
+    /** `changes` is empty for added and removed nodes. */
+    public record NodeChange(Long id, String title, RoadmapNodeType nodeType, List<FieldChange> changes) {
+    }
+
+    /** `field` is one of title, subtitle, notes, type, gate, position, linkedRoadmap; values are raw (null = empty). */
+    public record FieldChange(String field, String before, String after) {
+    }
+
+    public record EdgeChange(Long sourceId, String sourceTitle, Long targetId, String targetTitle) {
+    }
+
     /** The revision's graph as unsaved entities, only for the response mappers. */
     public record Graph(List<RoadmapNode> nodes, List<RoadmapEdge> edges) {
     }
@@ -165,6 +184,77 @@ public class RoadmapRevisionService {
         validator.validate(shapeOf(remaining));
         roadmap.setPendingGraph(write(remaining));
         return extracted;
+    }
+
+    /** The graph changes of the open revision against the published graph; null without a revision. */
+    public GraphDiff diff(Roadmap roadmap) {
+        if (roadmap.getRevisionStatus() == null) return null;
+        Snapshot published = publishedSnapshot(roadmap.getId());
+        Snapshot pending = snapshot(roadmap);
+        Map<Long, SnapshotNode> before = new LinkedHashMap<>();
+        published.nodes().forEach(node -> before.put(node.id(), node));
+        Map<Long, SnapshotNode> after = new LinkedHashMap<>();
+        pending.nodes().forEach(node -> after.put(node.id(), node));
+
+        List<NodeChange> added = new ArrayList<>();
+        List<NodeChange> changed = new ArrayList<>();
+        for (SnapshotNode node : pending.nodes()) {
+            SnapshotNode old = before.get(node.id());
+            if (old == null) {
+                added.add(new NodeChange(node.id(), node.title(), node.nodeType(), List.of()));
+                continue;
+            }
+            List<FieldChange> changes = fieldChanges(old, node);
+            if (!changes.isEmpty()) changed.add(new NodeChange(node.id(), node.title(), node.nodeType(), changes));
+        }
+        List<NodeChange> removed = published.nodes().stream()
+                .filter(node -> !after.containsKey(node.id()))
+                .map(node -> new NodeChange(node.id(), node.title(), node.nodeType(), List.of()))
+                .toList();
+
+        Set<SnapshotEdge> publishedEdges = new HashSet<>(published.edges());
+        Set<SnapshotEdge> pendingEdges = new HashSet<>(pending.edges());
+        List<EdgeChange> addedEdges = pending.edges().stream()
+                .filter(edge -> !publishedEdges.contains(edge))
+                .map(edge -> edgeChange(edge, after))
+                .toList();
+        List<EdgeChange> removedEdges = published.edges().stream()
+                .filter(edge -> !pendingEdges.contains(edge))
+                .map(edge -> edgeChange(edge, before))
+                .toList();
+        return new GraphDiff(added, removed, changed, addedEdges, removedEdges);
+    }
+
+    private static List<FieldChange> fieldChanges(SnapshotNode before, SnapshotNode after) {
+        List<FieldChange> changes = new ArrayList<>();
+        addChange(changes, "title", before.title(), after.title());
+        addChange(changes, "subtitle", blankToNull(before.description()), blankToNull(after.description()));
+        addChange(changes, "notes", blankToNull(before.content()), blankToNull(after.content()));
+        addChange(changes, "type", name(before.nodeType()), name(after.nodeType()));
+        addChange(changes, "gate", String.valueOf(Boolean.TRUE.equals(before.gate())),
+                String.valueOf(Boolean.TRUE.equals(after.gate())));
+        if (!java.util.Objects.equals(before.positionX(), after.positionX())
+                || !java.util.Objects.equals(before.positionY(), after.positionY())) {
+            changes.add(new FieldChange("position", null, null));
+        }
+        addChange(changes, "linkedRoadmap", before.linkedRoadmapId() == null ? null : before.linkedRoadmapId().toString(),
+                after.linkedRoadmapId() == null ? null : after.linkedRoadmapId().toString());
+        return changes;
+    }
+
+    private static void addChange(List<FieldChange> changes, String field, String before, String after) {
+        if (!java.util.Objects.equals(before, after)) changes.add(new FieldChange(field, before, after));
+    }
+
+    private static String name(RoadmapNodeType type) {
+        return (type == null ? RoadmapNodeType.PRIMARY : type).name();
+    }
+
+    private static EdgeChange edgeChange(SnapshotEdge edge, Map<Long, SnapshotNode> nodes) {
+        SnapshotNode source = nodes.get(edge.sourceId());
+        SnapshotNode target = nodes.get(edge.targetId());
+        return new EdgeChange(edge.sourceId(), source == null ? null : source.title(),
+                edge.targetId(), target == null ? null : target.title());
     }
 
     /** Approval: the revision becomes the published roadmap. Must run inside the caller's transaction. */

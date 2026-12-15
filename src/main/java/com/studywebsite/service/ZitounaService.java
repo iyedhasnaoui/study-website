@@ -918,6 +918,7 @@ public class ZitounaService {
             details.put("publishedTitle", safe(roadmap.getTitle()));
             details.put("publishedDescription", safe(roadmap.getDescription()));
             details.put("publishedTags", roadmap.getTags().stream().map(ZitounaTag::getName).sorted().toList());
+            details.put("graphDiff", roadmapRevisions.diff(roadmap));
         }
         details.put("description", safe(roadmapReviewDescription(roadmap)));
         details.put("tags", roadmap.reviewTags().stream().map(ZitounaTag::getName).sorted().toList());

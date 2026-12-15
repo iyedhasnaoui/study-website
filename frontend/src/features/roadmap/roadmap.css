@@ -17,6 +17,18 @@
 .dark .roadmap-node.is-selected { outline-color: var(--gold-400); }
 .dark .roadmap-node .react-flow__handle { border-color: var(--navy-950); background: var(--gold-400); }
 
+/* Admin review of an edit: steps it adds or changes. A ring plus a word, so colour is not the only marker;
+   the selection outline still wins on the selected step. */
+.react-flow__node.is-diff-added .roadmap-node:not(.is-selected) { outline: 3px solid var(--gold-500); outline-offset: 3px; }
+.react-flow__node.is-diff-changed .roadmap-node:not(.is-selected) { outline: 2px dashed var(--navy-700); outline-offset: 3px; }
+.react-flow__node.is-diff-added::before, .react-flow__node.is-diff-changed::before { position: absolute; z-index: 1; top: -12px; left: 8px; padding: 0 6px; border-radius: 999px; font-size: 9px; font-weight: 700; letter-spacing: .06em; line-height: 16px; text-transform: uppercase; pointer-events: none; }
+.react-flow__node.is-diff-added::before { content: "New"; background: var(--gold-500); color: var(--navy-950); }
+.react-flow__node.is-diff-changed::before { content: "Changed"; background: var(--navy-700); color: var(--paper); }
+.dark .react-flow__node.is-diff-added .roadmap-node:not(.is-selected) { outline-color: var(--gold-400); }
+.dark .react-flow__node.is-diff-changed .roadmap-node:not(.is-selected) { outline-color: #aebbd0; }
+.dark .react-flow__node.is-diff-added::before { background: var(--gold-400); }
+.dark .react-flow__node.is-diff-changed::before { background: #aebbd0; color: var(--navy-950); }
+
 /* Cards, text and links around the boards. */
 .roadmap-card { border: 1px solid var(--line); border-radius: 28px; background: var(--paper); box-shadow: 0 20px 50px rgba(6,25,54,.07); }
 .roadmap-panel__title { margin: 0; font: 400 1.5rem/1.2 Georgia, "Times New Roman", serif; }

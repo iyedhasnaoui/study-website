@@ -4,10 +4,12 @@ import {readReviewFiles} from '../reviewFiles'
 import {getRoadmapHash} from '../../roadmap/roadmapRoutes'
 import {rememberAdminOrigin} from '../../../lib/zitounaOrigin'
 import type {ReviewField} from './ReviewDiff'
+import {graphHighlight, readGraphDiff} from '../graphDiff'
 
 const QueueRoadmapPreview = lazy(() => import('./QueueRoadmapPreview'))
 // Loaded only when an edit of approved content is reviewed (brings in the diff library).
 const ReviewDiff = lazy(() => import('./ReviewDiff'))
+const RoadmapGraphDiff = lazy(() => import('./ReviewDiff').then((module) => ({default: module.RoadmapGraphDiff})))
 
 const DETAILS_PREVIEW = 300
 
@@ -82,8 +84,8 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
     const tagField = (value: string[]): ReviewField => ({
         kind: 'tags', label: 'Tags', after: value, before: 'publishedTags' in details ? tags(details.publishedTags) : value,
     })
-    const renderDiff = (fields: ReviewField[]): ReactNode => (
-        <Suspense fallback={null}><ReviewDiff fields={fields}/></Suspense>
+    const renderDiff = (fields: ReviewField[], noChangeNote?: string): ReactNode => (
+        <Suspense fallback={null}><ReviewDiff fields={fields} noChangeNote={noChangeNote}/></Suspense>
     )
 
     if (area === 'FORUM') {
@@ -164,6 +166,8 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
         const reviewKind = str(details.reviewKind)
         const description = str(details.description)
         const tagList = tags(details.tags)
+        // Edits only: steps and connections changed, and the same steps marked on the pending graph.
+        const graphDiff = reviewKind ? readGraphDiff(details.graphDiff) : null
         return (
             <div className="space-y-3">
                 {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
@@ -171,13 +175,14 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
                     textField('text', 'Title', 'publishedTitle', title),
                     textField('text', 'Description', 'publishedDescription', description),
                     tagField(tagList),
-                ]) : renderTextBlock(description, 'Description', 'roadmap-description')}
+                ], 'Title, description and tags are unchanged.') : renderTextBlock(description, 'Description', 'roadmap-description')}
+                {graphDiff ? <Suspense fallback={null}><RoadmapGraphDiff diff={graphDiff}/></Suspense> : null}
                 <a className="roadmap-link" href={getRoadmapHash({name: 'detail', roadmapId: itemId})}
                    onClick={() => rememberAdminOrigin(getRoadmapHash({name: 'detail', roadmapId: itemId}))}>
                     Open roadmap →
                 </a>
                 {reviewKind ? null : renderTagList(tagList, 'Tags')}
-                {fullPage ? <Suspense fallback={null}><QueueRoadmapPreview roadmapId={itemId} /></Suspense> : null}
+                {fullPage ? <Suspense fallback={null}><QueueRoadmapPreview roadmapId={itemId} highlight={graphDiff ? graphHighlight(graphDiff) : undefined} /></Suspense> : null}
             </div>
         )
     }
