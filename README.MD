@@ -35,6 +35,7 @@ The frontend uses hash routes. All Zitouna pages live under `#zitouna/`.
 | --- | --- |
 | `#zitouna/discover`, `/materials`, `/roadmaps`, `/forum`, `/faq`, `/admin` | Zitouna tabs (`admin` is for administrators) |
 | `#zitouna/admin/{area}/{id}` | Full submission and file review for administrators |
+| `#zitouna/admin/tags` | Tag manager: rename tags or change their type (administrators) |
 | `#zitouna/materials/{id}` | Learning material in the document viewer |
 | `#zitouna/roadmaps/new` | Create a roadmap |
 | `#zitouna/roadmaps/{id}` | Roadmap preview |
@@ -102,6 +103,7 @@ In **Admin queue**, click a submission title to open the full review, including 
 | `GET` | `/api/admin/moderation` | Review pending and needs-fixing content |
 | `POST` | `/api/admin/moderation/{area}/{id}/{decision}` | Approve, reject, request fixes, or withdraw your own submission |
 | `POST` / `PUT` | `/api/admin/tag-types`, `/api/admin/tag-types/{id}` | Create or update validation rules |
+| `GET` / `PUT` | `/api/admin/tags/{id}/edit-impact`, `/api/admin/tags/{id}` | Preview the effect of a tag edit, then rename or retype the tag |
 | `POST` / `PUT` / `DELETE` | `/api/admin/faq`, `/api/admin/faq/{id}` | Maintain one-question/one-answer FAQ entries |
 | `POST` / `DELETE` | `/api/admin/users/{id}/ban` | Ban or unban a contributor |
 
@@ -111,14 +113,27 @@ Administrator endpoints require an account that has the `ADMIN` realm role in Ke
 
 Before deploying anywhere other than your own machine, follow [Deployment security](docs/DEPLOYMENT_SECURITY.md): secrets, network exposure, logging, upload limits and the release checklist.
 
-1. [Build the PDF worker](#pdf-upload-and-review) to enable PDF uploads. Start the backend with `gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS/Linux. Docker must be available: `docker-compose.yml` provides PostgreSQL, Keycloak and ClamAV. On the first start ClamAV downloads its signatures for a few minutes, and uploads are refused until it is ready.
-2. In `frontend`, run `npm install` and then `npm run dev`.
-3. Open `http://127.0.0.1:5173/#home`.
+You need Java 17, Docker and Node.js. The account that runs the backend must be able to run `docker` without `sudo`. Run the commands from the repository root, and use `gradlew.bat` on Windows. [new_commands.md](new_commands.md) has the same steps with more detail.
 
-The backend uses Java 17. Frontend production verification is `npm run build`; linting is `npm run lint`.
+1. Build the [PDF worker](#pdf-upload-and-review) image. Repeat this after backend upgrades. Without the image, PDF uploads fail.
 
+   ```sh
+   ./gradlew pdfWorkerJar
+   docker build -f docker/pdf-worker/Dockerfile -t study-pdf-worker build/pdf-worker
+   ```
 
+2. If your database already has data from an earlier version, apply the [independent review migration](docs/security/independent-review.sql) once. Skip this for a fresh database.
 
+   ```sh
+   docker compose up -d postgres
+   docker compose exec -T postgres psql -U postgres -d studydb -v ON_ERROR_STOP=1 < docs/security/independent-review.sql
+   ```
+
+3. Start the backend with `./gradlew bootRun`. Add `SPRING_PROFILES_ACTIVE=dev` for the [Dev Role Switcher](#dev-role-switcher-in-a-deployed-test-build). `docker-compose.yml` starts automatically and provides PostgreSQL, Keycloak and ClamAV. On the first start ClamAV downloads its signatures for a few minutes, and uploads are refused until it is ready.
+4. In `frontend`, run `npm install` and then `npm run dev`.
+5. Open `http://127.0.0.1:5173/#home`.
+
+Backend tests are `./gradlew test`. They build the worker jar and run it without Docker. Frontend production verification is `npm run build`; linting is `npm run lint`.
 
 ## Configuration
 
