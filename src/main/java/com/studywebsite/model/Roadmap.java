@@ -85,6 +85,10 @@ public class Roadmap {
     @Column(name = "edit_rejection_note", columnDefinition = "TEXT")
     private String editRejectionNote;
 
+    /** The administrator's note when this was accepted; shown only to the author until their next edit. */
+    @Column(name = "approval_note", columnDefinition = "TEXT")
+    private String approvalNote;
+
     /** The last change readers saw; pending or rejected edits don't move it. Null means updatedAt. */
     @Column(name = "published_updated_at")
     private LocalDateTime publishedUpdatedAt;

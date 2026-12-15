@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/AuthContext'
 import { BackLink } from '../../components/BackLink'
-import { RejectedEditNote } from '../../components/RejectedEditNote'
+import { ModerationStatusNotice } from '../../components/ModerationStatusNotice'
 import { NodeCount } from '../../components/NodeCount'
 import { ClampedText } from '../zitouna/components/ClampedText'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
@@ -27,68 +27,6 @@ interface RoadmapDetailPageProps {
   onBackToFeed: () => void
   /** Lets controls outside this page ask before leaving unsaved changes. */
   onUnsavedChange?: (hasUnsavedChanges: boolean) => void
-}
-
-function ModerationNotice({
-                            status,
-                            note,
-                            revision = false,
-                            reviewer = false,
-                          }: {
-  status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN' | null
-  note?: string | null
-  /** The status belongs to the author's edit of an approved roadmap, which readers do not see yet. */
-  revision?: boolean
-  /** An administrator looking at someone else's submission. */
-  reviewer?: boolean
-}) {
-  if (!status || status === 'APPROVED') return null
-
-  if (status === 'WITHDRAWN') {
-    return <p className="mb-6">Withdrawn from review. Edit and save the roadmap to submit it again.</p>
-  }
-
-  if (status === 'PENDING' && reviewer) {
-    return (
-        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-          <strong className="font-semibold">Pending review:</strong> {revision
-            ? 'You are looking at an edit of an approved roadmap. Readers still see the approved version.'
-            : 'This roadmap is not published yet. Decide on it from the Admin queue.'}
-        </div>
-    )
-  }
-
-  if (status === 'PENDING') {
-    return (
-        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-          <strong className="font-semibold">Awaiting admin approval:</strong> {revision
-            ? 'Your changes are in the moderation queue. Readers see the approved version until they are approved.'
-            : 'This roadmap is currently in the moderation queue and is only visible to its author and administrators.'}
-        </div>
-    )
-  }
-
-  if (status === 'NEEDS_FIXING') {
-    return (
-        <div className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200">
-          <strong className="font-semibold">Action required (Needs fixing):</strong> {revision
-            ? 'An administrator requested changes to your edit. Readers see the approved version.'
-            : 'An administrator requested changes before this roadmap can be published.'}
-          {note ? <p className="mt-1 font-mono text-xs">{note}</p> : null}
-        </div>
-    )
-  }
-
-  if (status === 'REJECTED') {
-    return (
-        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
-          <strong className="font-semibold">Roadmap rejected:</strong> This roadmap was rejected by an administrator and is not publicly visible.
-          {note ? <p className="mt-1 font-mono text-xs">{note}</p> : null}
-        </div>
-    )
-  }
-
-  return null
 }
 
 export function RoadmapDetailPage({
@@ -221,6 +159,7 @@ export function RoadmapDetailPage({
           pendingRevision: updated.pendingRevision,
           editRejectedAt: updated.editRejectedAt,
           editRejectionNote: updated.editRejectionNote,
+          approvalNote: updated.approvalNote,
         })
         setIsEditingDetails(false)
       }}
@@ -256,10 +195,13 @@ export function RoadmapDetailPage({
 
   return (
     <main className="roadmap-page section-shell py-4">
+      <div className="mb-4">
+        <ModerationStatusNotice subject="roadmap" dismissKey={`roadmap:${roadmapId}`} version={graph.updatedAt} status={graph.moderationStatus} note={graph.moderationNote}
+                                approvalNote={graph.approvalNote} revision={graph.pendingRevision}
+                                reviewer={isAdmin && session?.user.id !== graph.authorId}
+                                editRejectedAt={graph.editRejectedAt} editRejectionNote={graph.editRejectionNote} />
+      </div>
       <BackLink label={backLabel} onClick={leaveToFeed} />
-      <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} revision={graph.pendingRevision}
-                        reviewer={isAdmin && session?.user.id !== graph.authorId} />
-      <RejectedEditNote rejectedAt={graph.editRejectedAt} note={graph.editRejectionNote} className="mb-4" />
 
       {showEditor ? (
         <>

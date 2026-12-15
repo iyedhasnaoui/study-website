@@ -109,6 +109,7 @@ public class RoadmapRevisionService {
             if (roadmap.getPublishedUpdatedAt() == null) roadmap.setPublishedUpdatedAt(roadmap.getUpdatedAt());
             roadmap.setEditRejectedAt(null);
             roadmap.setEditRejectionNote(null);
+            roadmap.setApprovalNote(null);
             roadmap.setPendingTitle(roadmap.getTitle());
             roadmap.setPendingDescription(roadmap.getDescription());
             roadmap.getPendingTags().clear();

@@ -78,6 +78,28 @@ public class ZitounaController {
         return ResponseEntity.noContent().build();
     }
 
+    /** The author deletes: at once when never approved (204), otherwise a request for an administrator (202). */
+    @DeleteMapping("/api/learning-materials/{id}")
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    public ResponseEntity<Void> deleteOwnMaterial(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        return zitounaService.deleteOwnMaterial(id, principal)
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.accepted().build();
+    }
+
+    @DeleteMapping("/api/learning-materials/{id}/deletion-request")
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    public ResponseEntity<Void> withdrawMaterialDeletion(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        zitounaService.withdrawMaterialDeletion(id, principal);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping(value = "/api/learning-materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     public ResponseEntity<ZitounaDtos.LearningMaterialResponse> submitMaterial(

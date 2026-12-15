@@ -33,6 +33,10 @@ public class ForumPostResponseDto {
     /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
     private LocalDateTime editRejectedAt;
     private String editRejectionNote;
+    /** Author only: the administrator's note from accepting this. */
+    private String approvalNote;
+    /** True when this is the viewer's own pending edit; readers still see the approved version. */
+    private boolean pendingRevision;
     private Integer replyCount;
 }
 

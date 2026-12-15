@@ -21,6 +21,7 @@ const tagNames = (value: unknown): string[] => Array.isArray(value) ? value.filt
 /** One compact entry of the approval queue; the whole row opens the review page. */
 export function QueueRow({item}: {item: ModerationQueueItem}) {
     const isEdit = Boolean(item.details.reviewKind)
+    const isDeletion = Boolean(item.details.deletionRequest)
     const tagProblem = item.details.tagProblem ? String(item.details.tagProblem) : null
     const tags = tagNames(item.details.tags)
     const meta = [
@@ -33,6 +34,7 @@ export function QueueRow({item}: {item: ModerationQueueItem}) {
             <span className="queue-row__badges">
                 <span className="queue-badge">{queueAreaLabels[item.area]}</span>
                 {isEdit ? <span className="queue-badge queue-badge--edit">Edit</span> : null}
+                {isDeletion ? <span className="queue-badge queue-badge--problem">Deletion request</span> : null}
                 <span className={`queue-badge${item.status === 'NEEDS_FIXING' ? ' queue-badge--fixing' : ''}`}>
                     {queueStatusLabel(item.status)}
                 </span>

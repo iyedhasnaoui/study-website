@@ -128,6 +128,6 @@ it('tells an administrator that someone else\'s pending roadmap is pending revie
 
   render(<RoadmapDetailPage roadmapId={42} onBackToFeed={backToFeed} />)
 
-  expect(await screen.findByText(/Pending review:/)).toBeVisible()
+  expect(await screen.findByText(/Pending review\./)).toBeVisible()
   expect(screen.queryByText(/Awaiting admin approval/)).not.toBeInTheDocument()
 })

@@ -113,6 +113,16 @@ export async function deleteLearningMaterial(id: number): Promise<void> {
     await apiClient.delete(`/api/admin/learning-materials/${id}`)
 }
 
+/** The author's delete: removed at once when never approved, otherwise a request for an administrator. */
+export async function deleteOwnLearningMaterial(id: number): Promise<'deleted' | 'requested'> {
+    const response = await apiClient.delete(`/api/learning-materials/${id}`)
+    return response.status === 202 ? 'requested' : 'deleted'
+}
+
+export async function withdrawMaterialDeletion(id: number): Promise<void> {
+    await apiClient.delete(`/api/learning-materials/${id}/deletion-request`)
+}
+
 export async function submitLearningMaterial(
     payload: {
         title: string

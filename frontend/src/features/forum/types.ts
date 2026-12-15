@@ -70,6 +70,10 @@ export interface ForumPostResponseDto {
   /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
   editRejectedAt?: string | null
   editRejectionNote?: string | null
+  /** Author only: the administrator's note from accepting this. */
+  approvalNote?: string | null
+  /** True when this is the viewer's own pending edit; readers still see the approved version. */
+  pendingRevision?: boolean
   replyCount: number
 }
 

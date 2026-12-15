@@ -83,6 +83,13 @@ export interface LearningMaterial {
   editRejectionNote?: string | null
   /** Author only: the pending edit replaces the file; the file fields describe the new one. */
   pendingFile?: boolean
+  /** Author only: they asked an administrator to delete this approved material. */
+  deletionRequested?: boolean
+  /** Author only: the administrator's note from accepting this. */
+  approvalNote?: string | null
+  /** Author only: when an administrator rejected their deletion request, with the note. */
+  deletionRejectedAt?: string | null
+  deletionRejectionNote?: string | null
 }
 
 export interface FaqEntry {

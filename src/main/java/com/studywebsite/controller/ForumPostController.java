@@ -288,6 +288,7 @@ public class ForumPostController {
             if (post.getPublishedUpdatedAt() == null) post.setPublishedUpdatedAt(post.getUpdatedAt());
             post.setEditRejectedAt(null);
             post.setEditRejectionNote(null);
+            post.setApprovalNote(null);
             post.setPendingTitle(post.getTitle());
             post.setPendingContent(post.getContent());
         }
@@ -363,6 +364,8 @@ public class ForumPostController {
                 .editedAt(showRevision && p.getPendingEditedAt() != null ? p.getPendingEditedAt() : p.getEditedAt())
                 .editRejectedAt(includeRevision ? p.getEditRejectedAt() : null)
                 .editRejectionNote(includeRevision ? p.getEditRejectionNote() : null)
+                .approvalNote(includeRevision ? p.getApprovalNote() : null)
+                .pendingRevision(showRevision)
                 .replyCount(p.getReplies() == null ? 0 : (int) p.getReplies().stream()
                         .filter(reply -> AuthorVisibility.isVisible(reply.getAuthor()))
                         .count())

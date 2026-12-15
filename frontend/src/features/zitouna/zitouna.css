@@ -40,6 +40,12 @@
 .tag-filter-fields [role="option"]:focus-visible { outline: 2px solid var(--gold-500); outline-offset: -2px; }
 .zitouna-notice,.zitouna-error { margin-top: 20px; padding: 13px 17px; border-radius: 14px; font-size: .82rem; font-weight: 700; }
 .zitouna-notice { border: 1px solid rgba(43,122,75,.2); background: #edf9f1; color: #24613a; }
+.zitouna-notice--gold { border-color: rgba(195,149,56,.45); background: rgba(195,149,56,.12); color: var(--gold-600); }
+/* Same colours as the status tags: awaiting approval (amber), needs fixing (orange), rejected (rose). */
+.zitouna-notice--pending { border-color: rgba(146,64,14,.2); background: #fef3c7; color: #92400e; }
+.zitouna-notice--fixing { border-color: rgba(154,52,18,.2); background: #fff7ed; color: #9a3412; }
+.zitouna-notice--rejected { border-color: rgba(159,18,57,.2); background: #ffe4e6; color: #9f1239; }
+.zitouna-notice--neutral { border-color: var(--line); background: rgba(195,149,56,.12); color: var(--muted); }
 .zitouna-error,.form-error { border: 1px solid #f2c5c0; background: #fff3f1; color: #9c2b21; }
 .zitouna-workspace { margin-top: 32px; display: grid; grid-template-columns: 260px 1fr; align-items: start; gap: 26px; }
 .zitouna-workspace--single { grid-template-columns: minmax(0,1fr); }
@@ -174,6 +180,11 @@
 .dark .zitouna-tabs--muted button.is-active { background: rgba(221,181,91,.16); color: #f7f1e2; }
 .dark .zitouna-global-filters__heading > button { color: var(--gold-400); border-color: rgba(221,181,91,.16); }
 .dark .zitouna-notice { border-color: rgba(43,122,75,.3); background: rgba(43,122,75,.15); color: #86efac; }
+.dark .zitouna-notice--pending { border-color: rgba(252,211,77,.25); background: rgba(120,53,15,.4); color: #fcd34d; }
+.dark .zitouna-notice--fixing { border-color: rgba(253,186,116,.25); background: rgba(124,45,18,.4); color: #fdba74; }
+.dark .zitouna-notice--rejected { border-color: rgba(253,164,175,.25); background: rgba(136,19,55,.4); color: #fda4af; }
+.dark .zitouna-notice--neutral { border-color: var(--line); background: rgba(195,149,56,.14); color: var(--muted); }
+.dark .zitouna-notice--gold { border-color: rgba(195,149,56,.4); background: rgba(195,149,56,.14); color: var(--gold-400); }
 .dark .zitouna-error,.dark .form-error { border-color: rgba(220,38,38,.25); background: rgba(127,29,29,.2); color: #fca5a5; }
 .dark .filter-panel legend { color: #94a3b8; }
 .dark .filter-panel label { color: #cbd5e1; }

@@ -5,25 +5,29 @@ import {useFileAccess} from '../../../lib/useFileAccess'
 import {formatShortDate} from '../../../lib/formatDate'
 import {BackLink} from '../../../components/BackLink'
 import DocumentViewer from '../../../components/viewer/DocumentViewer'
-import {getLearningMaterial} from '../api'
+import {deleteOwnLearningMaterial, getLearningMaterial, withdrawMaterialDeletion} from '../api'
 import type {LearningMaterial} from '../types'
 import {ClampedText} from './ClampedText'
 import {MaterialEditForm} from './MaterialEditForm'
-import {RejectedEditNote} from '../../../components/RejectedEditNote'
+import {ModerationStatusNotice} from '../../../components/ModerationStatusNotice'
+import {DELETION_REQUESTED_NOTICE} from '../deletionNotice'
 import {canEditMaterial} from '../materialPermissions'
 
 /** Material page at #zitouna/materials/:id: compact labeled details above a full-width PDF. */
-export default function MaterialViewer({id, startEditing = false, backLabel, onBack}: {
+export default function MaterialViewer({id, startEditing = false, backLabel, onNotice, onBack}: {
     id: number
     /** Opened from a card's "Edit" (#zitouna/materials/<id>/edit): show the edit form first. */
     startEditing?: boolean
     backLabel: string
+    /** Page-level notice (shown above the tab, like "Learning material deleted"). */
+    onNotice?: (message: string) => void
     onBack: () => void
 }) {
     const [material, setMaterial] = useState<LearningMaterial | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [isEditing, setIsEditing] = useState(startEditing)
-    const {isReady, isAuthenticated, session, canContribute} = useAuth()
+    const [actionError, setActionError] = useState<string | null>(null)
+    const {isReady, isAuthenticated, session, canContribute, isAdmin} = useAuth()
 
     useEffect(() => {
         // Unapproved materials are only visible with a token, so wait until sign-in has been restored.
@@ -31,6 +35,7 @@ export default function MaterialViewer({id, startEditing = false, backLabel, onB
         let cancelled = false
         setMaterial(null)
         setError(null)
+        setActionError(null)
         setIsEditing(startEditing)
         getLearningMaterial(id)
             .then((result) => { if (!cancelled) setMaterial(result) })
@@ -55,26 +60,72 @@ export default function MaterialViewer({id, startEditing = false, backLabel, onB
     if (!material) return <section className="section-shell mt-4">{back}</section>
 
     const canEdit = canEditMaterial(material, canContribute, session?.user.id ?? null)
+    const isOwner = canContribute && session?.user.id != null && session.user.id === material.authorId
+    // A material that was approved (an edit under review still counts) is only deleted after an administrator agrees.
+    const wasApproved = material.moderationStatus === 'APPROVED' || Boolean(material.pendingRevision)
+
+    const askDelete = async () => {
+        const prompt = wasApproved
+            ? 'Ask an administrator to delete this material? It stays published until they agree.'
+            : 'Delete this material? Its file will be removed for good.'
+        if (!window.confirm(prompt)) return
+        setActionError(null)
+        try {
+            if (await deleteOwnLearningMaterial(material.id) === 'deleted') onBack()
+            else {
+                setMaterial({...material, deletionRequested: true})
+                onNotice?.(DELETION_REQUESTED_NOTICE)
+            }
+        } catch (reason) {
+            setActionError(getApiErrorMessage(reason, 'Unable to delete the material.'))
+        }
+    }
+    const cancelDeleteRequest = async () => {
+        setActionError(null)
+        try {
+            await withdrawMaterialDeletion(material.id)
+            setMaterial({...material, deletionRequested: false})
+        } catch (reason) {
+            setActionError(getApiErrorMessage(reason, 'Unable to withdraw the request.'))
+        }
+    }
+
     // Back on the left; the owner's edit state and action on the right of the same row.
-    const topRow = canEdit || material.pendingRevision || material.editRejectedAt ? (
+    const topRow = canEdit || isOwner ? (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
             {back}
             <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                {material.pendingRevision ? (
-                    <span role="status" className="roadmap-muted text-xs">
-                        Your changes are awaiting approval. Readers see the approved version.
-                    </span>
+                {material.deletionRequested ? (
+                    <>
+                        <span className="roadmap-muted text-xs">Deletion requested. Cancel it to edit.</span>
+                        <button type="button" className="roadmap-link" onClick={() => void cancelDeleteRequest()}>Cancel request</button>
+                    </>
                 ) : null}
-                <RejectedEditNote rejectedAt={material.editRejectedAt} note={material.editRejectionNote} />
-                {canEdit && !isEditing ? (
+                {canEdit && !isEditing && !material.deletionRequested ? (
                     <button type="button" className="roadmap-link" onClick={() => setIsEditing(true)}>Edit details</button>
                 ) : null}
+                {isOwner && !isEditing && !material.deletionRequested ? (
+                    <button type="button" className="roadmap-link" onClick={() => void askDelete()}>
+                        {wasApproved ? 'Request deletion' : 'Delete'}
+                    </button>
+                ) : null}
             </div>
+            {actionError ? <p role="alert" className="form-error w-full">{actionError}</p> : null}
         </div>
     ) : back
 
-    if (isEditing && canEdit) {
+    const statusNotice = (
+        <ModerationStatusNotice shell subject="material" dismissKey={`material:${material.id}`} version={material.updatedAt} status={material.moderationStatus} note={material.moderationNote}
+                                approvalNote={material.approvalNote} revision={material.pendingRevision}
+                                reviewer={isAdmin && session?.user.id !== material.authorId}
+                                editRejectedAt={material.editRejectedAt} editRejectionNote={material.editRejectionNote}
+                                deletionRejectedAt={material.deletionRejectedAt} deletionRejectionNote={material.deletionRejectionNote} />
+    )
+
+    if (isEditing && canEdit && !material.deletionRequested) {
         return (
+            <>
+            {statusNotice}
             <section className="section-shell mt-4">
                 {topRow}
                 <MaterialEditForm
@@ -83,6 +134,7 @@ export default function MaterialViewer({id, startEditing = false, backLabel, onB
                     onSaved={(updated) => { setMaterial(updated); stopEditing() }}
                 />
             </section>
+            </>
         )
     }
 
@@ -113,6 +165,8 @@ export default function MaterialViewer({id, startEditing = false, backLabel, onB
     )
 
     return (
+        <>
+        {statusNotice}
         <section className="section-shell viewer-page">
             {topRow}
             <DocumentViewer
@@ -125,5 +179,6 @@ export default function MaterialViewer({id, startEditing = false, backLabel, onB
                     : accessError ?? 'Loading your file…'}
             />
         </section>
+        </>
     )
 }

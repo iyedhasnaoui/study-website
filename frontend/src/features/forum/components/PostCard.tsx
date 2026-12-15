@@ -70,12 +70,9 @@ export function PostCard({ post, onDelete, onOpenPost, onEditPost, deleting = fa
                       ? 'Needs fixing'
                       : post.moderationStatus === 'WITHDRAWN' ? 'Withdrawn' : 'Rejected'}
                   </span>
-                  {post.moderationNote ? (
-                    <span className="text-xs text-slate-500 dark:text-zinc-400">{post.moderationNote}</span>
-                  ) : null}
                 </div>
               ) : null}
-              <RejectedEditNote rejectedAt={post.editRejectedAt} note={post.editRejectionNote} className="mt-1" />
+              <RejectedEditNote rejectedAt={post.editRejectedAt} note={post.editRejectionNote} dismissKey={`post:${post.id}`} className="[&>.zitouna-notice]:mt-3" />
           </div>
         </div>
 

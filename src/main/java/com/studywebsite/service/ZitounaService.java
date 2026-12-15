@@ -177,6 +177,45 @@ public class ZitounaService {
         resourceRepository.delete(material);
     }
 
+    /**
+     * The author's delete. A material that was never approved is deleted at once (files included); an approved one
+     * stays public and a deletion request goes to the admin queue. Returns true when it was deleted.
+     */
+    @Transactional
+    public boolean deleteOwnMaterial(Long id, AuthenticatedUserPrincipal principal) {
+        Resource material = resourceRepository.findForModerationById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+        if (!isOwner(material, principal.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can delete this material");
+        }
+        if (!isPublished(material.getModerationStatus())) {
+            deleteLearningMaterial(id);
+            return true;
+        }
+        if (material.getRevisionStatus() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Withdraw your pending edit before asking to delete this material");
+        }
+        if (!material.isDeletionRequested()) {
+            material.clearAuthorNotes();
+            material.setDeletionRequestedAt(LocalDateTime.now());
+            resourceRepository.save(material);
+        }
+        return false;
+    }
+
+    /** The author takes back a deletion request; the material stays as it is. */
+    @Transactional
+    public void withdrawMaterialDeletion(Long id, AuthenticatedUserPrincipal principal) {
+        Resource material = resourceRepository.findForModerationById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+        if (!isOwner(material, principal.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the author can change this request");
+        }
+        material.setDeletionRequestedAt(null);
+        resourceRepository.save(material);
+    }
+
     /** One material for the viewer: published ones for everyone, unpublished only for their author or an admin. */
     @Transactional(readOnly = true)
     public ZitounaDtos.LearningMaterialResponse getMaterial(Long id, AuthenticatedUserPrincipal principal) {
@@ -208,6 +247,9 @@ public class ZitounaService {
         if (material.getModerationStatus() == ModerationStatus.REJECTED && material.getRevisionStatus() == null) {
             throw new IllegalArgumentException("Rejected materials cannot be edited");
         }
+        if (material.isDeletionRequested()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Withdraw the deletion request before editing this material");
+        }
         TagService.AppliedTags selected = tagService.resolveSelection(request.tags(), List.of(), userId(material.getAuthor()));
         boolean pending = material.getRevisionStatus() != null || isPublished(material.getModerationStatus());
         applyMaterialFields(material, request, selected, pending);
@@ -218,8 +260,7 @@ public class ZitounaService {
             if (material.getRevisionStatus() == null) {
                 // Readers keep the published date; a new edit also replaces the note about a rejected one.
                 if (material.getPublishedUpdatedAt() == null) material.setPublishedUpdatedAt(material.getUpdatedAt());
-                material.setEditRejectedAt(null);
-                material.setEditRejectionNote(null);
+                material.clearAuthorNotes();
             }
             material.setRevisionSubmittedById(principal.userId());
             material.setRevisionStatus(ModerationStatus.PENDING);
@@ -408,13 +449,16 @@ public class ZitounaService {
                         roadmap.getRevisionStatus() == null ? roadmap.getCreatedAt() : roadmap.getUpdatedAt(),
                         roadmapReviewDetails(roadmap), roadmap.reviewTags(), roadmap.reviewInstitutionOrder()));
         Stream<ZitounaDtos.ModerationQueueItem> materials = resourceRepository.findAll().stream()
-                .filter(material -> needsReview(material.getModerationStatus()) || needsReview(material.getRevisionStatus()))
+                .filter(material -> needsReview(material.getModerationStatus()) || needsReview(material.getRevisionStatus())
+                        || material.isDeletionRequested())
                 .filter(material -> matchesQueueFilters(material.reviewTags(), requestedTags, cleanQuery,
                         materialView(material, true).title(), materialView(material, true).description()))
                 .map(material -> queueItem("LEARNING_MATERIAL", material.getId(), materialView(material, true).title(),
                         material.getAuthor(),
-                        material.getRevisionStatus() == null ? material.getModerationStatus() : material.getRevisionStatus(),
-                        material.getRevisionStatus() == null ? material.getCreatedAt() : material.getUpdatedAt(),
+                        material.isDeletionRequested() ? ModerationStatus.PENDING
+                                : material.getRevisionStatus() == null ? material.getModerationStatus() : material.getRevisionStatus(),
+                        material.isDeletionRequested() ? material.getDeletionRequestedAt()
+                                : material.getRevisionStatus() == null ? material.getCreatedAt() : material.getUpdatedAt(),
                         materialReviewDetails(material), material.reviewTags(), material.reviewInstitutionOrder()));
         return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
                 .filter(item -> areas.isEmpty() || areas.contains(item.area()))
@@ -736,6 +780,7 @@ public class ZitounaService {
                     post.setModerationStatus(status);
                     post.setModerationNote(withdrawing ? null : clean(note));
                 }
+                if (status == ModerationStatus.APPROVED) post.setApprovalNote(clean(note));
                 forumPostRepository.save(post);
                 entityTags = post.getTags();
             }
@@ -766,11 +811,32 @@ public class ZitounaService {
                     roadmap.setModerationStatus(status);
                     roadmap.setModerationNote(withdrawing ? null : clean(note));
                 }
+                if (status == ModerationStatus.APPROVED) roadmap.setApprovalNote(clean(note));
                 roadmapRepository.save(roadmap);
                 entityTags = roadmap.getTags();
             }
             case "LEARNING_MATERIAL" -> {
                 Resource resource = resourceRepository.findForModerationById(id).orElseThrow(() -> new EntityNotFoundException("Learning material not found"));
+                if (resource.isDeletionRequested()) {
+                    // The author asked to delete an approved material: accepting deletes it, anything else keeps it.
+                    requireIndependentReview(actor, resource.getAuthor(), userId(resource.getAuthor()),
+                            ModerationStatus.APPROVED, ModerationStatus.PENDING, status);
+                    if (status == ModerationStatus.NEEDS_FIXING) {
+                        throw new IllegalArgumentException("A deletion request can only be accepted or rejected");
+                    }
+                    if (status == ModerationStatus.APPROVED) {
+                        deleteLearningMaterial(id);
+                    } else {
+                        resource.setDeletionRequestedAt(null);
+                        if (!withdrawing) {
+                            resource.clearAuthorNotes();
+                            resource.setDeletionRejectedAt(LocalDateTime.now());
+                            resource.setDeletionRejectionNote(clean(note));
+                        }
+                        resourceRepository.save(resource);
+                    }
+                    return;
+                }
                 requireIndependentReview(actor, resource.getAuthor(), resource.getRevisionSubmittedById(),
                         resource.getModerationStatus(), resource.getRevisionStatus(), status);
                 if (resource.getRevisionStatus() != null) {
@@ -781,6 +847,7 @@ public class ZitounaService {
                     } else if (status == ModerationStatus.REJECTED) {
                         // A rejected edit is discarded: the author sees the published material again.
                         clearMaterialRevision(resource);
+                        resource.clearAuthorNotes();
                         resource.setEditRejectedAt(LocalDateTime.now());
                         resource.setEditRejectionNote(clean(note));
                     } else {
@@ -791,6 +858,7 @@ public class ZitounaService {
                     resource.setModerationStatus(status);
                     resource.setModerationNote(withdrawing ? null : clean(note));
                 }
+                if (status == ModerationStatus.APPROVED) resource.setApprovalNote(clean(note));
                 resourceRepository.save(resource);
                 entityTags = resource.getTags();
             }
@@ -870,7 +938,10 @@ public class ZitounaService {
                 includeRevision && material.getRevisionStatus() != null,
                 includeRevision ? material.getEditRejectedAt() : null,
                 includeRevision ? material.getEditRejectionNote() : null,
-                newFile);
+                newFile, includeRevision && material.isDeletionRequested(),
+                includeRevision ? material.getApprovalNote() : null,
+                includeRevision ? material.getDeletionRejectedAt() : null,
+                includeRevision ? material.getDeletionRejectionNote() : null);
     }
 
     private record MaterialFields(String title, String description, String gradeNote, String solutionApproach,
@@ -977,6 +1048,10 @@ public class ZitounaService {
     private Map<String, Object> materialReviewDetails(Resource material) {
         MaterialFields shown = materialView(material, true);
         Map<String, Object> details = new LinkedHashMap<>();
+        if (material.isDeletionRequested()) {
+            details.put("deletionRequest", true);
+            details.put("revisionSubmittedById", userId(material.getAuthor()));
+        }
         if (material.getRevisionStatus() != null) {
             details.put("revisionSubmittedById", material.getRevisionSubmittedById());
             details.put("reviewKind", "Edited material awaiting approval");

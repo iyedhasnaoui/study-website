@@ -37,6 +37,8 @@ export interface RoadmapResponseDto {
     /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
     editRejectedAt?: string | null
     editRejectionNote?: string | null
+    /** Author only: the administrator's note from accepting this. */
+    approvalNote?: string | null
     nodes: RoadmapNodeResponseDto[]
     edges: RoadmapEdgeResponseDto[]
     tags: string[]
@@ -62,6 +64,8 @@ export interface RoadmapGraphResponseDto {
     /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
     editRejectedAt?: string | null
     editRejectionNote?: string | null
+    /** Author only: the administrator's note from accepting this. */
+    approvalNote?: string | null
     advisories: string[]
     tags: string[]
     tagItems?: TagItem[]

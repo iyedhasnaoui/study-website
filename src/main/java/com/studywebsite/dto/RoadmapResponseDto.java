@@ -44,4 +44,6 @@ public class RoadmapResponseDto {
     /** Author only: when their last edit was rejected (and discarded), with the administrator's note. */
     private LocalDateTime editRejectedAt;
     private String editRejectionNote;
+    /** Author only: the administrator's note from accepting this. */
+    private String approvalNote;
 }

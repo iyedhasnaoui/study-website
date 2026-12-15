@@ -188,7 +188,7 @@ function EditPostForm({ post: loadedPost, onSaved, onCancel }: { post: ForumPost
             className="rounded-2xl border border-gray-200 bg-white/95 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80"
             aria-label="Edit post"
         >
-            <RejectedEditNote rejectedAt={post.editRejectedAt} note={post.editRejectionNote} className="mb-4" />
+            <RejectedEditNote rejectedAt={post.editRejectedAt} note={post.editRejectionNote} dismissKey={`post:${post.id}`} className="mb-4 [&>.zitouna-notice]:mt-0" />
 
             <form className="space-y-4" onSubmit={handleSubmit} noValidate>
                 <label className="block space-y-2">

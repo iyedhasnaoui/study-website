@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { BackLink } from '../../components/BackLink'
+import { ModerationStatusNotice } from '../../components/ModerationStatusNotice'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
 import { useAuth } from '../../auth/AuthContext'
 import { getApiErrorMessage } from '../../lib/apiClient'
@@ -62,6 +63,14 @@ export function ForumPostPage({ postId, onBack, onEdit }: ForumPostPageProps) {
 
   return (
     <main className="section-shell py-4">
+      {!isLoading && !error && post ? (
+        <div className="mb-4">
+          <ModerationStatusNotice subject="post" dismissKey={`post:${post.id}`} version={post.updatedAt} status={post.moderationStatus} note={post.moderationNote}
+                                  approvalNote={post.approvalNote} revision={post.pendingRevision}
+                                  reviewer={role === 'ADMIN' && session?.user.id !== post.authorId}
+                                  editRejectedAt={post.editRejectedAt} editRejectionNote={post.editRejectionNote} />
+        </div>
+      ) : null}
       <BackLink label={TAB_LABELS[getZitounaOrigin(getForumHash('post', postId), 'forum')]} onClick={onBack} />
 
       {error ? (

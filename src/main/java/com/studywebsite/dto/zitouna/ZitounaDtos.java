@@ -159,7 +159,13 @@ public final class ZitounaDtos {
             LocalDateTime editRejectedAt,
             String editRejectionNote,
             /* Owner only: the pending edit replaces the file; the file fields above describe the new one. */
-            boolean pendingFile
+            boolean pendingFile,
+            boolean deletionRequested,
+            /* Owner only: the administrator's note from accepting this. */
+            String approvalNote,
+            /* Owner only: when an administrator rejected their deletion request, with the note. */
+            LocalDateTime deletionRejectedAt,
+            String deletionRejectionNote
     ) {
     }
 

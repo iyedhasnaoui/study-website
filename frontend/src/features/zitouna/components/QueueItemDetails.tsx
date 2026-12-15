@@ -144,6 +144,11 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
                         <span className="text-xs text-slate-500 dark:text-zinc-400 italic">📎 {filename}</span>
                     ) : null}
                 </div>
+                {details.deletionRequest ? (
+                    <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">
+                        The author asked to delete this approved material. Accepting removes it and its file for good.
+                    </div>
+                ) : null}
                 {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
                 {reviewKind ? renderDiff([
                     textField('text', 'Title', 'publishedTitle', title),

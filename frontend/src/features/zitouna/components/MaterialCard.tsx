@@ -25,10 +25,12 @@ interface MaterialCardProps {
     isAdmin: boolean
     /** The author may edit (opens the material page with the edit form). */
     canEdit?: boolean
+    /** The author may delete (or ask for deletion of) their own material. */
+    canDelete?: boolean
     onDelete: (id: number) => void
 }
 
-export function MaterialCard({material, isAdmin, canEdit = false, onDelete}: MaterialCardProps) {
+export function MaterialCard({material, isAdmin, canEdit = false, canDelete = false, onDelete}: MaterialCardProps) {
     const status = material.moderationStatus
     // Signed thumbnail links expire; an image that fails to load falls back to the placeholder.
     const [thumbnailFailed, setThumbnailFailed] = useState(false)
@@ -48,10 +50,10 @@ export function MaterialCard({material, isAdmin, canEdit = false, onDelete}: Mat
                          onError={() => setThumbnailFailed(true)} />
                 ) : null}
                 <span className="material-type material-card__badge">{material.type}</span>
-                {isAdmin || canEdit ? (
+                {isAdmin || canEdit || canDelete ? (
                     <CardMenu label={`Actions for ${material.title}`}
                               onEdit={canEdit ? () => { window.location.hash = `#zitouna/materials/${material.id}/edit` } : undefined}
-                              onDelete={isAdmin ? () => onDelete(material.id) : undefined} />
+                              onDelete={isAdmin || canDelete ? () => onDelete(material.id) : undefined} />
                 ) : null}
             </div>
 
@@ -63,13 +65,13 @@ export function MaterialCard({material, isAdmin, canEdit = false, onDelete}: Mat
                         </span>
                     ) : status === 'NEEDS_FIXING' ? (
                         <span className="inline-flex items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900/40 dark:text-orange-300">
-                            Needs fixing{material.moderationNote ? ` — ${material.moderationNote}` : ''}
+                            Needs fixing
                         </span>
                     ) : status === 'WITHDRAWN' ? (
                         <span className="tag-pill">Withdrawn</span>
                     ) : status === 'REJECTED' ? (
                         <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
-                            Rejected{material.moderationNote ? ` — ${material.moderationNote}` : ''}
+                            Rejected
                         </span>
                     ) : null}
                 </div>

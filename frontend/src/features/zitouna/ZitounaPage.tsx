@@ -3,6 +3,8 @@ import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {MembersContributeNote} from '../../components/MembersContributeNote'
 import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {Pagination} from '../../components/Pagination'
+import {NoticeBar} from '../../components/NoticeBar'
+import {DELETION_REQUESTED_NOTICE} from './deletionNotice'
 import {MaterialCard} from './components/MaterialCard'
 import {ContentSearchBar} from './components/ContentSearchBar'
 import {formatShortDate} from '../../lib/formatDate'
@@ -20,6 +22,7 @@ import {
     createTag,
     decideTag,
     deleteLearningMaterial,
+    deleteOwnLearningMaterial,
     getFaq,
     getLearningMaterials,
     getModerationQueue,
@@ -435,12 +438,9 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onEditPos
             ) : null}
 
             {notice ? (
-                <div className="zitouna-notice section-shell flex items-center justify-between" role="status">
-                    <span>{notice}</span>
-                    <button type="button" className="ml-4 font-bold opacity-70 hover:opacity-100" onClick={() => setNotice(null)}>
-                        ✕
-                    </button>
-                </div>
+                <NoticeBar shell tone={notice === DELETION_REQUESTED_NOTICE ? 'gold' : 'done'} onDismiss={() => setNotice(null)}>
+                    {notice}
+                </NoticeBar>
             ) : null}
             {error ? <div className="zitouna-error section-shell" role="alert">{error}</div> : null}
 
@@ -489,7 +489,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onEditPos
 
             {tab === 'materials' && viewerId !== null ? (
                 <Suspense fallback={<section className="section-shell mt-4"><p className="empty-state">Loading viewer…</p></section>}>
-                    <MaterialViewer id={viewerId} startEditing={viewerEditing} backLabel={TAB_LABELS[materialOrigin]}
+                    <MaterialViewer id={viewerId} startEditing={viewerEditing} onNotice={setNotice} backLabel={TAB_LABELS[materialOrigin]}
                                     onBack={() => onBack ? onBack(materialOrigin) : navigateToTab(materialOrigin)} />
                 </Suspense>
             ) : null}
@@ -520,6 +520,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onEditPos
                     userId={session?.user.id ?? null}
                     loading={loading}
                     onUpload={() => { window.location.hash = MATERIAL_CREATE_HASH }}
+                    onNotice={setNotice}
                     onDelete={(id) => {
                         setMaterials((current) => current.filter((m) => m.id !== id))
                         setNotice('Learning material deleted.')
@@ -719,6 +720,7 @@ function MaterialsPanel({
                             loading,
                             onUpload,
                             onDelete,
+                            onNotice,
                         }: {
     materials: LearningMaterial[]
     signedIn: boolean
@@ -728,14 +730,25 @@ function MaterialsPanel({
     loading: boolean
     onUpload: () => void
     onDelete: (id: number) => void
+    onNotice: (message: string) => void
 }) {
     const [error, setError] = useState<string | null>(null)
 
     const handleDelete = async (materialId: number) => {
-        if (!window.confirm('Are you sure you want to delete this learning material?')) return
+        const own = !isAdmin ? materials.find((material) => material.id === materialId) : undefined
+        const askAdmin = own != null && (own.moderationStatus === 'APPROVED' || own.pendingRevision)
+        if (!window.confirm(askAdmin
+            ? 'Ask an administrator to delete this material? It stays published until they agree.'
+            : 'Are you sure you want to delete this learning material?')) return
         try {
-            await deleteLearningMaterial(materialId)
-            onDelete(materialId)
+            if (isAdmin) {
+                await deleteLearningMaterial(materialId)
+                onDelete(materialId)
+            } else if (await deleteOwnLearningMaterial(materialId) === 'deleted') {
+                onDelete(materialId)
+            } else {
+                onNotice(DELETION_REQUESTED_NOTICE)
+            }
         } catch (reason) {
             setError(getApiErrorMessage(reason, 'Unable to delete the material.'))
         }
@@ -769,7 +782,8 @@ function MaterialsPanel({
                 <div className="material-grid">
                     {materials.map((material) => (
                         <MaterialCard key={material.id} material={material} isAdmin={isAdmin} onDelete={handleDelete}
-                                      canEdit={canEditMaterial(material, canContribute, userId)} />
+                                      canEdit={canEditMaterial(material, canContribute, userId)}
+                                      canDelete={canContribute && userId != null && userId === material.authorId && !material.deletionRequested} />
                     ))}
                 </div>
                 {!loading && materials.length === 0 ?

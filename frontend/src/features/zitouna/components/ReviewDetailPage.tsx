@@ -42,6 +42,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
     const ownedByMe = viewerId != null && viewerId === item.authorId
     const canDecide = !submittedByMe && !ownedByMe
     const isEdit = Boolean(item.details.reviewKind)
+    const isDeletion = Boolean(item.details.deletionRequest)
     const tagProblem = item.details.tagProblem ? String(item.details.tagProblem) : null
     const meta = [
         item.authorUsername || 'Unknown author',
@@ -57,7 +58,9 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
             return
         }
         if (decision === 'withdraw') {
-            const prompt = isEdit
+            const prompt = isDeletion
+                ? 'Withdraw this deletion request? The material stays published.'
+                : isEdit
                 ? 'Withdraw these changes? The proposed edits will be discarded. The published version will stay available.'
                 : 'Withdraw this submission from review? It will stay unpublished. You can edit and submit it again.'
             if (!window.confirm(prompt)) return
@@ -65,8 +68,8 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
         setNoteError(null)
         setBusy(true)
         try {
-            // The note reaches the author only with "needs fixing" and "reject".
-            await onModerate(item, decision, decision === 'needs-fixing' || decision === 'reject' ? trimmed : '')
+            // The note reaches the author with every decision except withdrawing (and accepting a deletion).
+            await onModerate(item, decision, decision === 'needs-fixing' || decision === 'reject' || (decision === 'approve' && !isDeletion) ? trimmed : '')
         } finally {
             setBusy(false)
         }
@@ -77,7 +80,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
             <BackLink label={TAB_LABELS.admin} onClick={onBack}/>
             <header className="materials-heading mb-8">
                 <div>
-                    <p className="eyebrow">{queueAreaLabels[item.area]}{isEdit ? ' · Edit of approved content' : ''}</p>
+                    <p className="eyebrow">{queueAreaLabels[item.area]}{isEdit ? ' · Edit of approved content' : ''}{isDeletion ? ' · Deletion request' : ''}</p>
                     <h2 className="review-page__title">{item.title}</h2>
                     <p>{meta}</p>
                 </div>
@@ -120,7 +123,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                                       if (noteError) setNoteError(null)
                                   }}/>
                         <small id="review-note-hint" className={noteError ? 'review-decision__hint--error' : undefined}>
-                            {noteError ?? 'Required for Needs fixing, optional for Reject. Not sent when accepting.'}
+                            {noteError ?? 'Required for Needs fixing, optional for Accept and Reject.'}
                         </small>
                     </div>
                 ) : null}
@@ -128,19 +131,21 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                     {canDecide ? (
                         <>
                             <button type="button" className="button button--gold" disabled={busy || Boolean(tagProblem)}
-                                    onClick={() => void decide('approve')}>Accept</button>
-                            <button type="button" className="review-decision__button" disabled={busy}
-                                    onClick={() => void decide('needs-fixing')}>Needs fixing</button>
+                                    onClick={() => void decide('approve')}>{isDeletion ? 'Delete material' : 'Accept'}</button>
+                            {isDeletion ? null : (
+                                <button type="button" className="review-decision__button" disabled={busy}
+                                        onClick={() => void decide('needs-fixing')}>Needs fixing</button>
+                            )}
                             <button type="button" className="review-decision__button review-decision__button--danger" disabled={busy}
                                     onClick={() => void decide('reject')}>Reject</button>
                         </>
                     ) : null}
                     <button type="button" className="review-decision__button" aria-pressed={editing}
-                            onClick={() => setEditing(!editing)}>Edit</button>
+                            onClick={() => setEditing(!editing)} hidden={isDeletion}>Edit</button>
                     {submittedByMe ? (
                         <button type="button" className="review-decision__button" disabled={busy}
                                 onClick={() => void decide('withdraw')}>
-                            {isEdit ? 'Withdraw changes' : 'Withdraw submission'}
+                            {isDeletion ? 'Withdraw request' : isEdit ? 'Withdraw changes' : 'Withdraw submission'}
                         </button>
                     ) : null}
                 </div>

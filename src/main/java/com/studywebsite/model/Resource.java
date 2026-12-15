@@ -107,6 +107,26 @@ public class Resource {
     @Column(name = "edit_rejection_note", columnDefinition = "TEXT")
     private String editRejectionNote;
 
+    /** The administrator's note when this was accepted; shown only to the author until their next edit. */
+    @Column(name = "approval_note", columnDefinition = "TEXT")
+    private String approvalNote;
+
+    /** When an administrator rejected the author's request to delete this material, with their note. */
+    @Column(name = "deletion_rejected_at")
+    private LocalDateTime deletionRejectedAt;
+
+    @Column(name = "deletion_rejection_note", columnDefinition = "TEXT")
+    private String deletionRejectionNote;
+
+    /** Only the latest note is kept: a new edit, request or decision replaces the others. */
+    public void clearAuthorNotes() {
+        approvalNote = null;
+        editRejectedAt = null;
+        editRejectionNote = null;
+        deletionRejectedAt = null;
+        deletionRejectionNote = null;
+    }
+
     /** The last change readers saw; pending or rejected edits don't move it. Null means updatedAt. */
     @Column(name = "published_updated_at")
     private LocalDateTime publishedUpdatedAt;
@@ -157,6 +177,14 @@ public class Resource {
     @Enumerated(EnumType.STRING)
     @Column(name = "pending_type", length = 16)
     private ResourceType pendingType;
+
+    /** Set while the author's request to delete this approved material waits for an administrator. */
+    @Column(name = "deletion_requested_at")
+    private LocalDateTime deletionRequestedAt;
+
+    public boolean isDeletionRequested() {
+        return deletionRequestedAt != null;
+    }
 
     /** True while an edit under review replaces the file. */
     public boolean hasPendingFile() {

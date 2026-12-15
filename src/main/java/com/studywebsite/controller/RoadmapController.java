@@ -230,6 +230,7 @@ public class RoadmapController {
         if (isAuthor(roadmap, principal)) {
             dto.setEditRejectedAt(roadmap.getEditRejectedAt());
             dto.setEditRejectionNote(roadmap.getEditRejectionNote());
+            dto.setApprovalNote(roadmap.getApprovalNote());
         }
         return dto;
     }
