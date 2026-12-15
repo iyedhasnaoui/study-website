@@ -6,6 +6,7 @@ import { ZitounaPage } from '../features/zitouna/ZitounaPage'
 import { apiClient } from '../lib/apiClient'
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 1, role: 'ADMIN', roles: ['ADMIN'] } }, role: 'ADMIN', isAdmin: true, canContribute: true }) }))
+vi.mock('../features/roadmap/components/RoadmapPreview', () => ({ RoadmapPreview: () => <div data-testid="roadmap-preview" /> }))
 vi.mock('../auth/keycloak', () => ({ keycloak: {}, currentToken: vi.fn().mockResolvedValue(null) }))
 
 it('shows material descriptions and submits the version of the forum revision reviewed', async () => {
@@ -122,7 +123,8 @@ it('keeps own submissions visible and editable but reserves decisions for anothe
     details: {version: 4, reviewKind: 'Edited roadmap awaiting approval', revisionSubmittedById: 1}}
   const other = {area: 'LEARNING_MATERIAL', id: 45, title: 'Other notes', authorId: 2, details: {}}
   vi.spyOn(apiClient, 'get').mockImplementation(url => Promise.resolve({
-    data: url === '/api/admin/moderation' ? [own, revision, other] : [],
+    data: url === '/api/admin/moderation' ? [own, revision, other]
+      : url === '/api/roadmaps/44/graph' ? { roadmapId: 44, title: 'My edit', nodes: [], edges: [], advisories: [] } : [],
   }))
   const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: undefined })
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
@@ -145,4 +147,21 @@ it('keeps own submissions visible and editable but reserves decisions for anothe
   expect(post).toHaveBeenCalledWith('/api/admin/moderation/ROADMAP/44/withdraw', {note: '', version: 4})
   await screen.findByRole('link', {name: 'My post'})
   confirm.mockRestore()
+})
+
+it('links a queued roadmap to its page and shows its graph on the full review', async () => {
+  const item = { area: 'ROADMAP', id: 9, title: 'Pending map', authorUsername: 'a', details: { description: 'Plan.' } }
+  vi.spyOn(apiClient, 'get').mockImplementation(url => Promise.resolve({
+    data: url === '/api/admin/moderation' ? [item]
+      : url === '/api/roadmaps/9/graph' ? { roadmapId: 9, title: 'Pending map', nodes: [], edges: [], advisories: [] } : [],
+  }))
+  window.sessionStorage.clear()
+  window.history.replaceState(null, '', '/#zitouna/admin/ROADMAP/9')
+  render(<QueryClientProvider client={new QueryClient()}><ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()} /></QueryClientProvider>)
+  const open = await screen.findByRole('link', { name: /Open roadmap/ })
+  expect(open).toHaveAttribute('href', '#zitouna/roadmaps/9')
+  expect(await screen.findByTestId('roadmap-preview')).toBeVisible()
+  open.addEventListener('click', e => e.preventDefault())
+  await userEvent.click(open)
+  expect(window.sessionStorage.getItem('iac.zitouna.from-discover:#zitouna/roadmaps/9')).toBe('admin')
 })

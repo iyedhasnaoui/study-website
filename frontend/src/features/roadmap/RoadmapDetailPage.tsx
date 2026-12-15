@@ -33,16 +33,29 @@ function ModerationNotice({
                             status,
                             note,
                             revision = false,
+                            reviewer = false,
                           }: {
   status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN' | null
   note?: string | null
   /** The status belongs to the author's edit of an approved roadmap, which readers do not see yet. */
   revision?: boolean
+  /** An administrator looking at someone else's submission. */
+  reviewer?: boolean
 }) {
   if (!status || status === 'APPROVED') return null
 
   if (status === 'WITHDRAWN') {
     return <p className="mb-6">Withdrawn from review. Edit and save the roadmap to submit it again.</p>
+  }
+
+  if (status === 'PENDING' && reviewer) {
+    return (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          <strong className="font-semibold">Pending review:</strong> {revision
+            ? 'You are looking at an edit of an approved roadmap. Readers still see the approved version.'
+            : 'This roadmap is not published yet. Decide on it from the Admin queue.'}
+        </div>
+    )
   }
 
   if (status === 'PENDING') {
@@ -244,7 +257,8 @@ export function RoadmapDetailPage({
   return (
     <main className="roadmap-page section-shell py-4">
       <BackLink label={backLabel} onClick={leaveToFeed} />
-      <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} revision={graph.pendingRevision} />
+      <ModerationNotice status={graph.moderationStatus} note={graph.moderationNote} revision={graph.pendingRevision}
+                        reviewer={isAdmin && session?.user.id !== graph.authorId} />
       <RejectedEditNote rejectedAt={graph.editRejectedAt} note={graph.editRejectionNote} className="mb-4" />
 
       {showEditor ? (

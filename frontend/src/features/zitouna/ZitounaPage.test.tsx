@@ -327,6 +327,8 @@ it.each([
     await waitFor(() => expect(apiMocks.getLearningMaterials).toHaveBeenCalled())
 
     fireEvent.click(screen.getByRole('button', {name: 'Upload material'}))
+    expect(window.location.hash).toBe('#zitouna/materials/new')
+    await screen.findByRole('heading', {name: 'Upload material'})
     fireEvent.change(container.querySelector('.material-form input[required]')!, {target: {value: 'T'}})
     fireEvent.change(screen.getByLabelText(/Your grade/), {target: {value: grade}})
     fireEvent.change(container.querySelector('input[type=file]')!, {target: {files: [new File(['x'], 'a.pdf', {type: 'application/pdf'})]}})
@@ -337,6 +339,32 @@ it.each([
         expect(await screen.findByText(/between 1\.0 and 4\.0/)).toBeInTheDocument()
         expect(apiMocks.submitLearningMaterial).not.toHaveBeenCalled()
     }
+})
+
+it('opens the upload form as its own page and returns to the tab after submitting', async () => {
+    authState.session = {user: {}}
+    authState.canContribute = true
+    window.history.replaceState(null, '', '/#zitouna/materials/new')
+    apiMocks.submitLearningMaterial.mockResolvedValue(material())
+    const {container} = render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    expect(await screen.findByRole('button', {name: '← Learning materials'})).toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Upload material'})).not.toBeInTheDocument()
+    fireEvent.change(container.querySelector('.material-form input[required]')!, {target: {value: 'T'}})
+    fireEvent.change(container.querySelector('input[type=file]')!, {target: {files: [new File(['x'], 'a.pdf', {type: 'application/pdf'})]}})
+    fireEvent.submit(container.querySelector('form.material-form')!)
+
+    await waitFor(() => expect(apiMocks.submitLearningMaterial).toHaveBeenCalled())
+    expect(window.location.hash).toBe('#zitouna/materials')
+    expect(await screen.findByText('Your learning material is in the admin approval queue.')).toBeInTheDocument()
+})
+
+it('shows the contributor note instead of the upload form to a signed-out visitor', async () => {
+    window.history.replaceState(null, '', '/#zitouna/materials/new')
+    const {container} = render(<ZitounaPage onCreatePost={vi.fn()} onRequireLogin={vi.fn()}/>)
+
+    expect(await screen.findByRole('heading', {name: 'Upload material'})).toBeInTheDocument()
+    expect(container.querySelector('form.material-form')).toBeNull()
 })
 
 const goToHash = (hash: string) => act(() => {

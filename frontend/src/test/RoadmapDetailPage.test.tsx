@@ -120,3 +120,14 @@ it('allows an admin to delete the roadmap after it loads', async () => {
   await waitFor(() => expect(deleteRoadmap).toHaveBeenCalledWith(42))
   expect(backToFeed).toHaveBeenCalledOnce()
 })
+it('tells an administrator that someone else\'s pending roadmap is pending review', async () => {
+  vi.mocked(useAuth).mockReturnValue(
+    { session: { user: { id: 1 } }, isAdmin: true } as ReturnType<typeof useAuth>,
+  )
+  vi.mocked(getRoadmapGraph).mockResolvedValue({ ...graph, moderationStatus: 'PENDING' })
+
+  render(<RoadmapDetailPage roadmapId={42} onBackToFeed={backToFeed} />)
+
+  expect(await screen.findByText(/Pending review:/)).toBeVisible()
+  expect(screen.queryByText(/Awaiting admin approval/)).not.toBeInTheDocument()
+})

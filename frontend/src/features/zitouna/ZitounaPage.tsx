@@ -1,6 +1,6 @@
 import {lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
 import {MembersContributeNote} from '../../components/MembersContributeNote'
-import {buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem, type TagSelection} from '../../components/TagAutocomplete'
+import {buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
 import {Pagination} from '../../components/Pagination'
 import {MaterialCard} from './components/MaterialCard'
@@ -35,8 +35,7 @@ import {
     getTagEditImpact,
     updateTag,
     notifyTagsUpdated,
-    submitLearningMaterial,
-    TAGS_UPDATED_EVENT,
+        TAGS_UPDATED_EVENT,
 } from './api'
 import type {
     FaqEntry,
@@ -53,15 +52,19 @@ import type {
 import {ZitounaTabs, TAB_LABELS, type ZitounaTab} from './ZitounaTabs'
 import {TagManager} from './components/TagManager'
 import {BackLink} from '../../components/BackLink'
-import {forgetDiscoverOrigins, getZitounaOrigin, rememberDiscoverOrigin} from '../../lib/zitounaOrigin'
+import {forgetDiscoverOrigins, getZitounaOrigin, rememberAdminOrigin, rememberDiscoverOrigin} from '../../lib/zitounaOrigin'
 import {getForumHash} from '../forum/forumRoutes'
 import './zitouna.css'
 
 const validTabs: ZitounaTab[] = ['discover', 'materials', 'faq', 'admin', 'roadmaps', 'forum']
 
 const MaterialViewer = lazy(() => import('./components/MaterialViewer'))
+const MaterialCreatePage = lazy(() => import('./components/MaterialCreatePage'))
+const QueueRoadmapPreview = lazy(() => import('./components/QueueRoadmapPreview'))
 
 const TAG_MANAGER_HASH = '#zitouna/admin/tags'
+
+const MATERIAL_CREATE_HASH = '#zitouna/materials/new'
 
 const getMaterialIdFromHash = (hash: string): number | null => {
     const match = /^#zitouna\/materials\/(\d+)$/.exec(hash)
@@ -78,6 +81,7 @@ function getZitounaTabFromHash(hash: string): ZitounaTab | undefined {
     if (hash === '#zitouna') return 'discover'
     if (!hash.startsWith('#zitouna/')) return undefined
     if (hash === TAG_MANAGER_HASH) return 'admin'
+    if (hash === MATERIAL_CREATE_HASH) return 'materials'
     const sub = getMaterialIdFromHash(hash) !== null ? 'materials' : hash.slice('#zitouna/'.length)
     return validTabs.includes(sub as ZitounaTab) ? (sub as ZitounaTab) : undefined
 }
@@ -122,7 +126,7 @@ const allQueueAreas = Object.keys(queueAreaLabels) as ModerationQueueItem['area'
 
 const DETAILS_PREVIEW = 300
 
-function QueueItemDetails({area, details, fullPage}: {area: string; fullPage: boolean; details: Record<string, unknown>}): ReactNode {
+function QueueItemDetails({area, itemId, details, fullPage}: {area: string; itemId: number; fullPage: boolean; details: Record<string, unknown>}): ReactNode {
     const [expandedBlocks, setExpandedBlocks] = useState<Set<string>>(new Set())
     const str = (v: unknown): string => (v == null || v === '' ? '' : String(v))
     const tags = (v: unknown): string[] => {
@@ -282,6 +286,10 @@ function QueueItemDetails({area, details, fullPage}: {area: string; fullPage: bo
                 {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
                 {reviewKind ? renderPublished('roadmap-published-description', 'Published description', 'publishedDescription') : null}
                 {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'roadmap-description')}
+                <a className="roadmap-link" href={getRoadmapHash({name: 'detail', roadmapId: itemId})}
+                   onClick={() => rememberAdminOrigin(getRoadmapHash({name: 'detail', roadmapId: itemId}))}>
+                    Open roadmap →
+                </a>
                 {tagList.length > 0 ? (
                     <div className="min-w-0">
                         <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
@@ -292,6 +300,7 @@ function QueueItemDetails({area, details, fullPage}: {area: string; fullPage: bo
                         </div>
                     </div>
                 ) : null}
+                {fullPage ? <Suspense fallback={null}><QueueRoadmapPreview roadmapId={itemId} /></Suspense> : null}
             </div>
         )
     }
@@ -327,6 +336,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
     const [review, setReview] = useState(() => reviewFromHash(window.location.hash))
     const backToQueue = () => onBack ? onBack('admin') : navigateToTab('admin')
     const [viewerId, setViewerId] = useState<number | null>(() => getMaterialIdFromHash(window.location.hash))
+    const [creatingMaterial, setCreatingMaterial] = useState(() => window.location.hash === MATERIAL_CREATE_HASH)
     const [managingTags, setManagingTags] = useState(() => window.location.hash === TAG_MANAGER_HASH)
     const [tags, setTags] = useState<ZitounaTag[]>([])
     const sharedFilters = useContentFilters()
@@ -389,6 +399,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
             if (tabFromHash) setTab(tabFromHash)
             setReview(reviewFromHash(window.location.hash))
             setViewerId(getMaterialIdFromHash(window.location.hash))
+            setCreatingMaterial(window.location.hash === MATERIAL_CREATE_HASH)
             setManagingTags(window.location.hash === TAG_MANAGER_HASH)
             // Switching between Zitouna tabs already fetches; only a return from elsewhere needs a reload.
             const previousHash = event.oldURL ? new URL(event.oldURL).hash : ''
@@ -603,7 +614,7 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
 
     return (
         <main className={`zitouna-page${isViewingMaterial ? ' zitouna-page--viewer' : ''}`}>
-            {viewerId === null ? (
+            {viewerId === null && !creatingMaterial ? (
                 <div className={`zitouna-hero-collapse${tab === 'discover' ? '' : ' is-collapsed'}`} inert={tab !== 'discover'}>
                     <div>
                         <section className="zitouna-hero section-shell">
@@ -619,10 +630,10 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                 </div>
             ) : null}
 
-            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial || isManagingTags}
-                         sticky={!isViewingMaterial && !isManagingTags && !review}/>
+            <ZitounaTabs active={tab} isAdmin={isAdmin} onSelect={navigateToTab} muted={isViewingMaterial || isManagingTags || creatingMaterial}
+                         sticky={!isViewingMaterial && !isManagingTags && !creatingMaterial && !review}/>
 
-            {tab !== 'admin' && viewerId === null ? (
+            {tab !== 'admin' && viewerId === null && !creatingMaterial ? (
                 <ContentSearchBar filters={sharedFilters} tags={tags} className="section-shell" compact={tab !== 'discover'}
                                   eyebrow="Explore Zitouna" heading="Find the right resource"
                                   label="Search and filter Zitouna content"/>
@@ -687,26 +698,39 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                                     onBack={() => onBack ? onBack(materialOrigin) : navigateToTab(materialOrigin)} />
                 </Suspense>
             ) : null}
-            {tab === 'materials' && viewerId === null ? (
+            {tab === 'materials' && creatingMaterial ? (
+                <Suspense fallback={null}>
+                    <MaterialCreatePage
+                        selectedTags={tagSelection}
+                        filterTags={selectedFilterTags}
+                        signedIn={Boolean(session)}
+                        canContribute={canContribute}
+                        backLabel={TAB_LABELS.materials}
+                        onBack={() => onBack ? onBack('materials') : navigateToTab('materials')}
+                        onSubmitted={(material) => {
+                            setMaterials((current) => [material, ...current])
+                            setNotice('Your learning material is in the admin approval queue.')
+                            if (onBack) onBack('materials')
+                            else navigateToTab('materials')
+                        }}
+                    />
+                </Suspense>
+            ) : null}
+            {tab === 'materials' && viewerId === null && !creatingMaterial ? (
                 <MaterialsPanel
                     materials={materials}
-                    selectedTags={tagSelection}
-                    filterTags={selectedFilterTags}
                     signedIn={Boolean(session)}
                     canContribute={canContribute}
                     isAdmin={isAdmin}
                     loading={loading}
-                    onSubmitted={(material) => {
-                        setMaterials((current) => [material, ...current])
-                        setNotice('Your learning material is in the admin approval queue.')
-                    }}
+                    onUpload={() => { window.location.hash = MATERIAL_CREATE_HASH }}
                     onDelete={(id) => {
                         setMaterials((current) => current.filter((m) => m.id !== id))
                         setNotice('Learning material deleted.')
                     }}
                 />
             ) : null}
-            {tab === 'materials' && viewerId === null ? (
+            {tab === 'materials' && viewerId === null && !creatingMaterial ? (
                 <Pagination currentPage={materialsPage} totalPages={materialsTotalPages} onPageChange={(p) => setMaterialsPage(p)} />
             ) : null}
 
@@ -889,104 +913,24 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
     )
 }
 
-// Grade: optional, 1.0–4.0 inclusive, at most one decimal place (mirrors the server-side pattern).
-const GRADE_PATTERN = /^(?:[1-3](?:\.\d)?|4(?:\.0)?)$/
-
-function getGradeError(value: string): string | null {
-    const grade = value.trim()
-    if (grade === '') return null
-    return GRADE_PATTERN.test(grade) ? null : 'Grade must be a number between 1.0 and 4.0 with at most one decimal place.'
-}
-
 function MaterialsPanel({
                             materials,
-                            selectedTags,
-                            filterTags,
                             signedIn,
                             canContribute,
                             isAdmin,
                             loading,
-                            onSubmitted,
+                            onUpload,
                             onDelete,
                         }: {
     materials: LearningMaterial[]
-    selectedTags: TagSelection
-    filterTags: TagItem[]
     signedIn: boolean
     canContribute: boolean
     isAdmin: boolean
     loading: boolean
-    onSubmitted: (material: LearningMaterial) => void
+    onUpload: () => void
     onDelete: (id: number) => void
 }) {
-    const [open, setOpen] = useState(false)
-    const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [file, setFile] = useState<File | null>(null)
-    const [formTags, setFormTags] = useState<TagItem[]>([])
-    const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
-    const [tagProblems, setTagProblems] = useState<string[]>([])
-    // A field the member leaves empty keeps the active filter's tags (see the merge in submit)
-    const fields: TagField[] = ['INSTITUTION', 'PROGRAM', 'TOPIC', 'SUBTOPIC']
-    const ruleTags = fields.flatMap((field) => {
-        const picked = formTags.filter((tag) => tag.field === field)
-        return picked.length > 0 ? picked : filterTags.filter((tag) => tag.field === field)
-    })
-    const [form, setForm] = useState({
-        title: '',
-        description: '',
-        gradeNote: '',
-        solutionApproach: '',
-        methodUsed: '',
-        roadmapFollowed: '',
-    })
-
-    const submit = async (event: FormEvent) => {
-        event.preventDefault()
-        const gradeError = getGradeError(form.gradeNote)
-        if (gradeError) {
-            setError(gradeError)
-            return
-        }
-        if (!file) {
-            setError('Choose a PDF, audio, or video file.')
-            return
-        }
-        setSubmitting(true)
-        setError(null)
-        const type = file.type === 'application/pdf' ? 'PDF' : file.type.startsWith('audio/') ? 'AUDIO' : 'VIDEO'
-
-        // Only the fields the member filled in replace the filter's (the institutions keep their chosen order)
-        const builtTagSelection = Object.fromEntries(
-            Object.entries(buildTagSelection(formTags, tagProposals)).filter(([, value]) => value !== undefined))
-
-        // Merge with pre-filtered tagSelection from the Zitouna filter panel (user autocomplete takes precedence)
-        const tagPayload = {
-            ...selectedTags,
-            ...builtTagSelection,
-        }
-
-        try {
-            const material = await submitLearningMaterial({ ...form, gradeNote: form.gradeNote.trim(), type, tags: tagPayload }, file)
-            onSubmitted(material)
-            setOpen(false)
-            setFile(null)
-            setFormTags([])
-            setTagProposals([])
-            setForm({
-                title: '',
-                description: '',
-                gradeNote: '',
-                solutionApproach: '',
-                methodUsed: '',
-                roadmapFollowed: '',
-            })
-        } catch (reason) {
-            setError(getApiErrorMessage(reason, 'Unable to submit the material.'))
-        } finally {
-            setSubmitting(false)
-        }
-    }
 
     const handleDelete = async (materialId: number) => {
         if (!window.confirm('Are you sure you want to delete this learning material?')) return
@@ -1008,7 +952,7 @@ function MaterialsPanel({
                         <p>Browse by tags, or share a PDF, audio explanation, or video walkthrough.</p>
                     </div>
                     {canContribute ? (
-                        <button className="button button--gold" type="button" onClick={() => setOpen(!open)}>
+                        <button className="button button--gold" type="button" onClick={onUpload}>
                             Upload material
                         </button>
                     ) : null}
@@ -1022,35 +966,7 @@ function MaterialsPanel({
                     </MembersContributeNote>
                 ) : null}
 
-                {open ? (
-                    <form className="material-form" onSubmit={submit}>
-                        <label>Title<input required maxLength={200} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
-                        <label className="material-form__wide">Description<textarea rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-                        <label>Your grade in the subject<input inputMode="decimal" value={form.gradeNote} onChange={(event) => setForm({ ...form, gradeNote: event.target.value })} placeholder="Optional — 1.0 to 4.0, e.g. 1.7" /></label>
-                        <label>How you got to the solution<input value={form.solutionApproach} onChange={(event) => setForm({ ...form, solutionApproach: event.target.value })} /></label>
-                        <label>Method used<input value={form.methodUsed} onChange={(event) => setForm({ ...form, methodUsed: event.target.value })} /></label>
-                        <RoadmapAutocomplete value={form.roadmapFollowed} onChange={(roadmapFollowed) => setForm({ ...form, roadmapFollowed })} />
-
-                        <div className="material-form__wide">
-                            <TagAutocomplete
-                                selectedTags={formTags}
-                                onChange={setFormTags}
-                                proposals={tagProposals}
-                                onProposalsChange={setTagProposals}
-                                allowProposals
-                                checkRules
-                                ruleTags={ruleTags}
-                                onRuleProblemsChange={setTagProblems}
-                                placeholder="Add relevant tags..."
-                            />
-                        </div>
-
-                        <label className="material-form__wide file-field">File<input required type="file" accept="application/pdf,audio/*,video/*" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label>
-                        {error ? <p className="form-error material-form__wide">{error}</p> : null}
-                        <button className="button button--gold material-form__wide disabled:cursor-not-allowed disabled:opacity-50" disabled={submitting || tagProblems.length > 0 || (ruleTags.length === 0 && tagProposals.length === 0)} type="submit">{submitting ? 'Submitting…' : 'Send for approval'}</button>
-                    </form>
-                ) : null}
-
+                {error ? <p className="form-error mb-4" role="alert">{error}</p> : null}
                 <div className="material-grid">
                     {materials.map((material) => (
                         <MaterialCard key={material.id} material={material} isAdmin={isAdmin} onDelete={handleDelete} />
@@ -1250,7 +1166,7 @@ function AdminPanel({
                     </div>
                 ) : (
                     <div className="mt-3 review-details">
-                        <QueueItemDetails fullPage={Boolean(review)} area={item.area} details={item.details} />
+                        <QueueItemDetails fullPage={Boolean(review)} area={item.area} itemId={item.id} details={item.details} />
                     </div>
                 )}
                 {item.details.tagProblem ? (
