@@ -53,7 +53,7 @@ export default function AttachmentViewerPage({ postId, attachmentId, onBack }: {
 
   const back = <BackLink label="Post" onClick={onBack} />
   if (error) return <main className="section-shell mt-4">{back}<p className="empty-state">{error}</p></main>
-  if (!post || !attachment) return <main className="section-shell mt-4">{back}<p className="empty-state">Loading attachment…</p></main>
+  if (!post || !attachment) return <main className="section-shell mt-4">{back}</main>
 
   const header = (
     <div className="doc-viewer__facts">

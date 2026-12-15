@@ -103,12 +103,6 @@ export function PostFeed({ reloadKey = 0, query, tagIds, tagFilter, page, size, 
       {/*  </div>*/}
       {/*</div>*/}
 
-      {isLoading ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
-          Loading posts…
-        </div>
-      ) : null}
-
       {!isLoading && loadError ? (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
           {loadError}

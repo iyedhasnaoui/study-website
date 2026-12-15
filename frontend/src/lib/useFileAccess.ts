@@ -32,14 +32,14 @@ export function useFileAccess(path: string | null, enabled = true) {
         setAccess(null)
         setError(null)
 
-        const load = () => {
-            apiClient.get<FileAccess>(path)
+        const load = (background = false) => {
+            apiClient.get<FileAccess>(path, ...(background ? [{skipLoadingLine: true}] : []))
                 .then((response) => {
                     if (cancelled) return
                     setAccess(response.data)
                     const wait = Date.parse(response.data.expiresAt) - Date.now() - REFRESH_BEFORE_EXPIRY_MS
                     // No automatic retry on failure; only a successful load schedules the next renewal.
-                    timer = window.setTimeout(load, Math.max(wait, 5_000))
+                    timer = window.setTimeout(() => load(true), Math.max(wait, 5_000))
                 })
                 .catch((reason) => {
                     if (cancelled) return

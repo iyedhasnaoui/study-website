@@ -3,6 +3,14 @@ import axios from 'axios'
 import type { AppRole } from '../auth/types'
 import { currentToken, keycloak } from '../auth/keycloak'
 import { API_BASE_URL } from '../config'
+import { beginRequest, endRequest } from './loadingStore'
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Background request (for example a file link renewal): do not show the top loading line. */
+    skipLoadingLine?: boolean
+  }
+}
 
 const DEV_ROLE_OVERRIDE_KEY = 'dev_role_override'
 const APP_ROLES = ['VIEWER', 'CONTRIBUTOR', 'ADMIN'] as const
@@ -109,3 +117,20 @@ apiClient.interceptors.request.use(async (config) => {
   }
   return config
 })
+
+// Registered last, so it runs first: a request that fails in the interceptor above still reaches the error handler below.
+apiClient.interceptors.request.use((config) => {
+  if (!config.skipLoadingLine) beginRequest()
+  return config
+})
+apiClient.interceptors.response.use(
+  (response) => {
+    if (!response.config.skipLoadingLine) endRequest()
+    return response
+  },
+  (error: unknown) => {
+    // Errors thrown by the interceptor above are not axios errors but were counted, so only skipped requests are excluded.
+    if (!(axios.isAxiosError(error) && error.config?.skipLoadingLine)) endRequest()
+    return Promise.reject(error)
+  },
+)

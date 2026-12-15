@@ -720,11 +720,13 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                                 <p>One question, one clear answer, maintained by the IAC team.</p>
                             </div>
                         </header>
-                        {loading ? <p className="empty-state">Loading answers…</p> : null}
                         <div className="faq-list">{faq.map((entry) => <details key={entry.id}>
                             <summary>{entry.question}</summary>
-                            <p>{entry.answer}</p>
-                            <div className="tag-row">{entry.tags?.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div></details>)}</div>
+                            <div className="faq-answer">
+                                <p>{entry.answer}</p>
+                                {entry.tags?.length ?
+                                    <div className="tag-row">{entry.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div> : null}
+                            </div></details>)}</div>
                         {!loading && faq.length === 0 ?
                             <p className="empty-state">The FAQ is being curated. Useful forum questions will appear
                                 here.</p> : null}
@@ -1049,7 +1051,6 @@ function MaterialsPanel({
                     </form>
                 ) : null}
 
-                {loading ? <p className="empty-state">Loading materials…</p> : null}
                 <div className="material-grid">
                     {materials.map((material) => (
                         <MaterialCard key={material.id} material={material} isAdmin={isAdmin} onDelete={handleDelete} />
@@ -1285,7 +1286,7 @@ function AdminPanel({
             <section className="section-shell review-page">
                 <button className="roadmap-link" onClick={onBack}>← Back to approval queue</button>
                 {item ? renderItem(item) : (
-                    <p className="empty-state">{loading ? 'Loading submission…' : 'This submission is no longer awaiting review.'}</p>
+                    loading ? null : <p className="empty-state">This submission is no longer awaiting review.</p>
                 )}
             </section>
         )
@@ -1313,7 +1314,6 @@ function AdminPanel({
                     ))}
                 </fieldset>
             </ContentSearchBar>
-            {loading ? <p className="empty-state">Loading queue…</p> : null}
             <div className="admin-grid">
                 <div><h3>Content awaiting review <span>{queueTotal}</span></h3>{queue.map(renderItem)}{!loading && queue.length === 0 ? <p className="empty-state">{filters.query || filters.tagIds.length > 0 || areas.length < allQueueAreas.length
                     ? 'No content matches these filters.'

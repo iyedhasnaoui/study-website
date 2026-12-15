@@ -78,12 +78,6 @@ export function ReplyList({ postId }: ReplyListProps) {
 
       <CreateReplyForm postId={postId} onCreated={handleCreated} />
 
-      {isLoading ? (
-        <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-white/70 px-4 py-6 text-sm text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
-          Loading replies…
-        </div>
-      ) : null}
-
       {!isLoading && error ? (
         <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
           {error}

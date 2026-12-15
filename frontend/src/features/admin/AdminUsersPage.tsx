@@ -102,11 +102,7 @@ export function AdminUsersPage() {
         </div>
       ) : null}
 
-      {isLoading ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
-          Loading members…
-        </div>
-      ) : (
+      {isLoading ? null : (
         <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white/95 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/80">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="border-b border-gray-200 text-xs uppercase tracking-wide text-slate-500 dark:border-zinc-800 dark:text-zinc-400">

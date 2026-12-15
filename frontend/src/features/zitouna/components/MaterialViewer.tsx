@@ -38,7 +38,7 @@ export default function MaterialViewer({id, backLabel, onBack}: {id: number, bac
 
     const back = <BackLink label={backLabel} onClick={onBack} />
     if (error) return <section className="section-shell mt-4">{back}<p className="empty-state">{error}</p></section>
-    if (!material) return <section className="section-shell mt-4">{back}<p className="empty-state">Loading material…</p></section>
+    if (!material) return <section className="section-shell mt-4">{back}</section>
 
     const canEdit = canContribute && session?.user.id === material.authorId && material.moderationStatus !== 'REJECTED'
     // Back on the left; the owner's edit state and action on the right of the same row.

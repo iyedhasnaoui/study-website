@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 
 import { ROLE_DESCRIPTIONS, type AuthUser } from '../auth/types'
 import { RoleBadge } from './RoleBadge'
+import { TopLoadingLine } from './TopLoadingLine'
 import type { ForumRoute } from '../features/forum/forumRoutes'
 import type { AppSection } from '../App'
 
@@ -157,6 +158,7 @@ export function Navbar({
           </div>
         </div>
       </nav>
+      <TopLoadingLine />
     </header>
   )
 }

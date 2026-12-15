@@ -60,12 +60,6 @@ export function ForumPostPage({ postId, onBack }: ForumPostPageProps) {
     <main className="section-shell py-4">
       <BackLink label={TAB_LABELS[getZitounaOrigin(getForumHash('post', postId), 'forum')]} onClick={onBack} />
 
-      {isLoading ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-6 text-sm text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
-          Loading post…
-        </div>
-      ) : null}
-
       {error ? (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
           {error}

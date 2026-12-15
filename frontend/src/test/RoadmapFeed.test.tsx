@@ -44,7 +44,7 @@ it('waits for authentication before loading and displays saved tags', async () =
   const { rerender } = render(<RoadmapFeed />)
 
   expect(getRoadmaps).not.toHaveBeenCalled()
-  expect(screen.getByText('Loading roadmaps…')).toBeVisible()
+  expect(screen.queryByText('No roadmaps yet.')).not.toBeInTheDocument()
 
   vi.mocked(useAuth).mockReturnValue(auth(true, 7, 'CONTRIBUTOR'))
   rerender(<RoadmapFeed />)
