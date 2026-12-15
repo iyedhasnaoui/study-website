@@ -92,7 +92,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                                            setEditing(false)
                                        }}/>
                     ) : (
-                        <QueueItemDetails fullPage area={item.area} itemId={item.id} details={item.details}/>
+                        <QueueItemDetails fullPage area={item.area} itemId={item.id} title={item.title} details={item.details}/>
                     )}
                 </div>
                 {tagProblem ? (

@@ -1,0 +1,103 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { diffTags, diffText, type DiffPart } from '../features/zitouna/reviewDiff'
+import ReviewDiff from '../features/zitouna/components/ReviewDiff'
+
+const joined = (parts: DiffPart[], kind: DiffPart['kind'] | 'old' | 'new') => parts
+  .filter(part => kind === 'old' ? part.kind !== 'added' : kind === 'new' ? part.kind !== 'removed' : part.kind === kind)
+  .map(part => part.text).join('')
+
+describe('diffText', () => {
+  it('handles empty and identical text', () => {
+    expect(diffText('', '')).toEqual([])
+    expect(diffText('same text', 'same text')).toEqual([{ kind: 'same', text: 'same text' }])
+    expect(diffText('', 'new')).toEqual([{ kind: 'added', text: 'new' }])
+    expect(diffText('old', '')).toEqual([{ kind: 'removed', text: 'old' }])
+  })
+
+  it('marks changed words and keeps the rest, removed before added', () => {
+    const parts = diffText('The quick brown fox', 'The slow brown fox')!
+    expect(parts).toEqual([
+      { kind: 'same', text: 'The ' },
+      { kind: 'removed', text: 'quick' },
+      { kind: 'added', text: 'slow' },
+      { kind: 'same', text: ' brown fox' },
+    ])
+  })
+
+  it('joins neighbouring changed words into one stretch', () => {
+    const parts = diffText('one cat sat here', 'one dog ran here')!
+    expect(parts.filter(part => part.kind === 'removed')).toEqual([{ kind: 'removed', text: 'cat sat' }])
+    expect(parts.filter(part => part.kind === 'added')).toEqual([{ kind: 'added', text: 'dog ran' }])
+  })
+
+  it('rebuilds both texts, line breaks included', () => {
+    const before = 'First line\n\nSecond line with words'
+    const after = 'First line changed\n\nSecond line with more words\nThird'
+    const parts = diffText(before, after)!
+    expect(joined(parts, 'old')).toBe(before)
+    expect(joined(parts, 'new')).toBe(after)
+  })
+
+  it('compares a long post with a small edit quickly', () => {
+    const paragraph = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '
+    const before = paragraph.repeat(1700) // about 100,000 characters
+    const at = paragraph.length * 850 // between two sentences
+    const after = before.slice(0, at) + 'NEW SENTENCE. ' + before.slice(at)
+    const started = performance.now()
+    const parts = diffText(before, after)
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(parts).not.toBeNull()
+    expect(joined(parts!, 'added').trim()).toContain('NEW SENTENCE')
+    expect(joined(parts!, 'removed')).toBe('')
+    expect(joined(parts!, 'new')).toBe(after)
+  })
+})
+
+it('gives up in time on two completely different long texts', () => {
+  const words = (seed: number) => Array.from({ length: 16_000 }, (_, i) => `w${(i * seed) % 9973}`).join(' ')
+  const started = performance.now()
+  const parts = diffText(words(7), words(13)) // about 100,000 characters each
+  expect(performance.now() - started).toBeLessThan(1500)
+  // Either a line-level result or null (the view then shows both versions in full).
+  if (parts) expect(joined(parts, 'new')).toBe(words(13))
+})
+
+describe('diffTags', () => {
+  it('splits tags into added, removed and kept', () => {
+    expect(diffTags(['a', 'b'], ['b', 'c'])).toEqual({ added: ['c'], removed: ['a'], kept: ['b'] })
+  })
+})
+
+describe('ReviewDiff', () => {
+  it('shows changed fields with markers and folds unchanged ones', async () => {
+    render(<ReviewDiff fields={[
+      { kind: 'text', label: 'Title', before: 'Same title', after: 'Same title' },
+      { kind: 'text', label: 'Description', before: 'Old words here', after: 'New words here' },
+      { kind: 'tags', label: 'Tags', before: ['Algebra', 'TUM'], after: ['TUM', 'Analysis'] },
+      { kind: 'value', label: 'Grade', before: '', after: '1.3' },
+    ]} />)
+    const description = screen.getByRole('region', { name: 'Description, changed' })
+    expect(within(description).getByText('Old', { selector: 'del' })).toBeVisible()
+    expect(within(description).getByText('New', { selector: 'ins' })).toBeVisible()
+    const tags = screen.getByRole('region', { name: 'Tags, changed' })
+    expect(within(tags).getByText('Added tag')).toBeInTheDocument()
+    expect(within(tags).getByText('#Algebra')).toBeVisible()
+    expect(within(tags).getByText(/#Analysis/)).toBeVisible()
+    const grade = screen.getByRole('region', { name: 'Grade, changed' })
+    expect(within(grade).getByText('(empty)')).toBeVisible()
+    expect(within(grade).getByText('1.3')).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Title, changed' })).toBeNull()
+    await userEvent.click(screen.getByText('1 field unchanged'))
+    expect(screen.getByText('Same title')).toBeVisible()
+  })
+
+  it('folds a long unchanged stretch until it is opened', async () => {
+    const middle = 'word '.repeat(600)
+    render(<ReviewDiff fields={[{ kind: 'text', label: 'Content', before: `Start ${middle}end`, after: `Begin ${middle}end` }]} />)
+    const expand = screen.getByRole('button', { name: /Show [\d,]+ unchanged characters/ })
+    await userEvent.click(expand)
+    expect(screen.queryByRole('button', { name: /unchanged characters/ })).toBeNull()
+  })
+})

@@ -37,8 +37,10 @@ it('lists compact rows and submits the version of the forum revision reviewed fr
 
   await userEvent.click(forum)
   expect(await screen.findByRole('heading', { name: 'Proposed title', level: 2 })).toBeVisible()
-  expect(screen.getByText(/Proposed text/)).toBeVisible()
-  expect(screen.getByText(/Public text/)).toBeVisible()
+  // The edit is shown as a diff against the published content.
+  expect(await screen.findByText('Proposed', { selector: 'ins' })).toBeVisible()
+  expect(screen.getByText('Public', { selector: 'del' })).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Content, changed' })).toHaveTextContent(/text$/)
   await userEvent.click(screen.getByRole('button', { name: 'Accept' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/admin/moderation/FORUM/2/approve', { note: '', version: 5 }))
 })

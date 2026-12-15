@@ -3,12 +3,16 @@ import {ReviewFileList} from '../ReviewFileList'
 import {readReviewFiles} from '../reviewFiles'
 import {getRoadmapHash} from '../../roadmap/roadmapRoutes'
 import {rememberAdminOrigin} from '../../../lib/zitounaOrigin'
+import type {ReviewField} from './ReviewDiff'
 
 const QueueRoadmapPreview = lazy(() => import('./QueueRoadmapPreview'))
+// Loaded only when an edit of approved content is reviewed (brings in the diff library).
+const ReviewDiff = lazy(() => import('./ReviewDiff'))
 
 const DETAILS_PREVIEW = 300
 
-export function QueueItemDetails({area, itemId, details, fullPage}: {area: string; itemId: number; fullPage: boolean; details: Record<string, unknown>}): ReactNode {
+/** `title` is the title under review (for an edit: the proposed one), compared with `details.publishedTitle`. */
+export function QueueItemDetails({area, itemId, title = '', details, fullPage}: {area: string; itemId: number; title?: string; fullPage: boolean; details: Record<string, unknown>}): ReactNode {
     const [expandedBlocks, setExpandedBlocks] = useState<Set<string>>(new Set())
     const str = (v: unknown): string => (v == null || v === '' ? '' : String(v))
     const tags = (v: unknown): string[] => {
@@ -70,20 +74,17 @@ export function QueueItemDetails({area, itemId, details, fullPage}: {area: strin
         </div>
     ) : null
 
-    // An edit of approved content: what readers see now, next to the pending version below it.
-    const renderPublished = (id: string, textLabel: string, textKey: string): ReactNode => {
-        const publishedTitle = str(details.publishedTitle)
-        const publishedText = str(details[textKey])
-        const publishedTags = tags(details.publishedTags)
-        if (!publishedTitle && !publishedText && publishedTags.length === 0) return null
-        return (
-            <div className="space-y-2 border-l-2 border-(--line) pl-3 dark:border-[rgba(221,181,91,.16)]">
-                {publishedTitle ? renderMetaField('Published title', publishedTitle) : null}
-                {renderTextBlock(publishedText, textLabel, id)}
-                {renderTagList(publishedTags, 'Published tags')}
-            </div>
-        )
-    }
+    // An edit of approved content: each field compared with what readers see now. A published value the
+    // backend leaves out (forum tags when the edit kept them) means the field did not change.
+    const textField = (kind: 'text' | 'value', label: string, publishedKey: string, value: string): ReviewField => ({
+        kind, label, after: value, before: publishedKey in details ? str(details[publishedKey]) : value,
+    })
+    const tagField = (value: string[]): ReviewField => ({
+        kind: 'tags', label: 'Tags', after: value, before: 'publishedTags' in details ? tags(details.publishedTags) : value,
+    })
+    const renderDiff = (fields: ReviewField[]): ReactNode => (
+        <Suspense fallback={null}><ReviewDiff fields={fields}/></Suspense>
+    )
 
     if (area === 'FORUM') {
         const reviewKind = str(details.reviewKind)
@@ -95,18 +96,16 @@ export function QueueItemDetails({area, itemId, details, fullPage}: {area: strin
             <div className="space-y-3">
                 {version != null ? <div className="text-xs text-slate-500 dark:text-zinc-400">Version {String(version)}</div> : null}
                 {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
-                {tagList.length > 0 ? (
-                    <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
-                        <div className="flex flex-wrap gap-1">
-                            {tagList.map((tag) => (
-                                <span key={tag} className="tag-pill">#{tag}</span>
-                            ))}
-                        </div>
-                    </div>
-                ) : null}
-                {reviewKind ? renderPublished('forum-published-content', 'Published content', 'publishedContent') : null}
-                {renderTextBlock(content, reviewKind ? 'Pending content' : 'Content', 'forum-content')}
+                {reviewKind ? renderDiff([
+                    textField('text', 'Title', 'publishedTitle', title),
+                    textField('text', 'Content', 'publishedContent', content),
+                    tagField(tagList),
+                ]) : (
+                    <>
+                        {renderTagList(tagList, 'Tags')}
+                        {renderTextBlock(content, 'Content', 'forum-content')}
+                    </>
+                )}
                 <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
             </div>
         )
@@ -136,24 +135,26 @@ export function QueueItemDetails({area, itemId, details, fullPage}: {area: strin
                     ) : null}
                 </div>
                 {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
-                {reviewKind ? renderPublished('lm-published-description', 'Published description', 'publishedDescription') : null}
-                {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'lm-description')}
-                {tagList.length > 0 ? (
-                    <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
-                        <div className="flex flex-wrap gap-1">
-                            {tagList.map((tag) => (
-                                <span key={tag} className="tag-pill">#{tag}</span>
-                            ))}
+                {reviewKind ? renderDiff([
+                    textField('text', 'Title', 'publishedTitle', title),
+                    textField('text', 'Description', 'publishedDescription', description),
+                    tagField(tagList),
+                    textField('value', 'Grade', 'publishedGrade', grade),
+                    textField('text', 'Solution approach', 'publishedSolutionApproach', solutionApproach),
+                    textField('text', 'Method used', 'publishedMethod', method),
+                    textField('text', 'Roadmap followed', 'publishedRoadmap', roadmap),
+                ]) : (
+                    <>
+                        {renderTextBlock(description, 'Description', 'lm-description')}
+                        {renderTagList(tagList, 'Tags')}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {renderMetaField('Grade', grade)}
+                            {renderMetaField('Solution approach', solutionApproach)}
+                            {renderMetaField('Method used', method)}
+                            {renderMetaField('Roadmap followed', roadmap)}
                         </div>
-                    </div>
-                ) : null}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {renderMetaField('Grade', grade)}
-                    {renderMetaField('Solution approach', solutionApproach)}
-                    {renderMetaField('Method used', method)}
-                    {renderMetaField('Roadmap followed', roadmap)}
-                </div>
+                    </>
+                )}
                 <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
             </div>
         )
@@ -166,22 +167,16 @@ export function QueueItemDetails({area, itemId, details, fullPage}: {area: strin
         return (
             <div className="space-y-3">
                 {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
-                {reviewKind ? renderPublished('roadmap-published-description', 'Published description', 'publishedDescription') : null}
-                {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'roadmap-description')}
+                {reviewKind ? renderDiff([
+                    textField('text', 'Title', 'publishedTitle', title),
+                    textField('text', 'Description', 'publishedDescription', description),
+                    tagField(tagList),
+                ]) : renderTextBlock(description, 'Description', 'roadmap-description')}
                 <a className="roadmap-link" href={getRoadmapHash({name: 'detail', roadmapId: itemId})}
                    onClick={() => rememberAdminOrigin(getRoadmapHash({name: 'detail', roadmapId: itemId}))}>
                     Open roadmap →
                 </a>
-                {tagList.length > 0 ? (
-                    <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
-                        <div className="flex flex-wrap gap-1">
-                            {tagList.map((tag) => (
-                                <span key={tag} className="tag-pill">#{tag}</span>
-                            ))}
-                        </div>
-                    </div>
-                ) : null}
+                {reviewKind ? null : renderTagList(tagList, 'Tags')}
                 {fullPage ? <Suspense fallback={null}><QueueRoadmapPreview roadmapId={itemId} /></Suspense> : null}
             </div>
         )

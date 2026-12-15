@@ -101,9 +101,10 @@ class PendingRevisionIntegrationTest {
         ZitounaTag institution = institution();
         Resource material = materials.saveAndFlush(Resource.builder().author(owner).title("Published notes")
                 .description("Old description").type(ResourceType.PDF).moderationStatus(ModerationStatus.APPROVED)
+                .gradeNote("1.7").methodUsed("Old method")
                 .tags(new HashSet<>(Set.of(institution))).build());
         String edit = """
-                {"title":"Edited notes","description":"New description","type":"PDF",
+                {"title":"Edited notes","description":"New description","type":"PDF","gradeNote":"1.3",
                  "tags":{"institutionIds":[%d]}}
                 """.formatted(institution.getId());
 
@@ -127,6 +128,13 @@ class PendingRevisionIntegrationTest {
         JsonNode item = queueItem("LEARNING_MATERIAL", material.getId());
         assertThat(item.get("title").asText()).isEqualTo("Edited notes");
         assertThat(item.get("details").get("publishedTitle").asText()).isEqualTo("Published notes");
+        // Published and pending values side by side, for the review page to compare.
+        assertThat(item.get("details").get("publishedGrade").asText()).isEqualTo("1.7");
+        assertThat(item.get("details").get("grade").asText()).isEqualTo("1.3");
+        assertThat(item.get("details").get("publishedMethod").asText()).isEqualTo("Old method");
+        assertThat(item.get("details").get("method").asText()).isEmpty();
+        assertThat(item.get("details").get("publishedSolutionApproach").asText()).isEmpty();
+        assertThat(item.get("details").get("publishedRoadmap").asText()).isEmpty();
         approve("LEARNING_MATERIAL", material.getId(), 0);
 
         mvc.perform(get("/api/learning-materials/{id}", material.getId()))

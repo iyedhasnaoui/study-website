@@ -881,6 +881,11 @@ public class ZitounaService {
             details.put("publishedTitle", safe(material.getTitle()));
             details.put("publishedDescription", safe(material.getDescription()));
             details.put("publishedTags", material.getTags().stream().map(ZitounaTag::getName).sorted().toList());
+            // The rest of the published fields, so the review page can show what the edit changes.
+            details.put("publishedGrade", safe(material.getGradeNote()));
+            details.put("publishedSolutionApproach", safe(material.getSolutionApproach()));
+            details.put("publishedMethod", safe(material.getMethodUsed()));
+            details.put("publishedRoadmap", safe(material.getRoadmapFollowed()));
         }
         details.put("description", safe(shown.description()));
         details.put("type", material.getType().name());
