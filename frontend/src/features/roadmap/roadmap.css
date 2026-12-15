@@ -112,7 +112,12 @@
 .olive-trunk__knot { fill: none; stroke: var(--navy-950); stroke-opacity: .25; stroke-width: 1.2; stroke-linecap: round; }
 .olive-trunk__bark { fill: none; stroke: var(--navy-950); stroke-opacity: .3; stroke-width: 1.2; stroke-linecap: round; }
 .olive-trunk__shade { fill: var(--olive-200); opacity: .35; }
-.roadmap-preview .react-flow__node-oliveTrunk, .roadmap-preview .react-flow__node-oliveCrown { cursor: default; pointer-events: none; }
+.roadmap-board--olive .react-flow__node-oliveTrunk, .roadmap-board--olive .react-flow__node-oliveCrown { cursor: default; pointer-events: none; }
+/* Editor: a branch is picked by a wide invisible line along it; the picked one turns gold. */
+.olive-branch__hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.olive-branch.is-selected .olive-branch__wood { fill: var(--gold-500); }
+.react-flow__edge:focus-visible .olive-branch__wood { fill: var(--gold-500); }
+.dark .olive-branch.is-selected .olive-branch__wood, .dark .react-flow__edge:focus-visible .olive-branch__wood { fill: var(--gold-400); }
 /* Crown: leaves, fine twigs and olives behind the cards, quieter than them. */
 .olive-crown { position: relative; width: 1px; height: 1px; pointer-events: none; }
 .olive-crown svg { position: absolute; overflow: visible; opacity: .85; }

@@ -8,7 +8,10 @@ import type { OliveFlowNode } from './oliveGraph'
 import '../roadmap.css'
 
 /** A step on the olive tree: the classic card, rounder, with its subtitle and the tree's markers. */
-function OliveNodeComponent({ data, selected }: NodeProps<OliveFlowNode>) {
+/** Dots shown in the editor only: drag from one card to another to grow a branch. */
+const HANDLE_CLASS = 'h-2.5! w-2.5! opacity-60 transition hover:opacity-100'
+
+function OliveNodeComponent({ data, selected, isConnectable }: NodeProps<OliveFlowNode>) {
   const { title, description, content, nodeType, gate, linkedRoadmapId, olive } = data
   const isNote = nodeType === 'NOTE'
   const isSub = nodeType === 'SECONDARY'
@@ -26,8 +29,9 @@ function OliveNodeComponent({ data, selected }: NodeProps<OliveFlowNode>) {
         selected ? 'is-selected' : '',
       ].join(' ')}
     >
-      {/* Edges compute their own ends; the handles only let React Flow draw them. */}
-      <Handle type="target" position={Position.Bottom} isConnectable={false} />
+      {/* Edges compute their own ends. In the editor the dots start a new connection: the card a drag
+          starts on is the step the new branch grows from, whichever dot is grabbed. */}
+      <Handle type="target" position={Position.Bottom} isConnectable={isConnectable} className={isConnectable ? HANDLE_CLASS : undefined} />
 
       {olive.merge ? <span className="olive-knot olive-knot--merge" aria-hidden="true" /> : null}
       {olive.gateKnot ? (
@@ -77,7 +81,7 @@ function OliveNodeComponent({ data, selected }: NodeProps<OliveFlowNode>) {
         </span>
       ) : null}
 
-      <Handle type="source" position={Position.Top} isConnectable={false} />
+      <Handle type="source" position={Position.Top} isConnectable={isConnectable} className={isConnectable ? HANDLE_CLASS : undefined} />
     </div>
   )
 }

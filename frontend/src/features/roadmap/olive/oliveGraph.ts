@@ -1,7 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 
 import type { RoadmapGraphResponseDto } from '../types'
-import { nodeId, toFlowEdges, toFlowNodes, type FlowNode } from '../components/flowGraph'
+import { toFlowEdges, toFlowNodes, type FlowNode } from '../components/flowGraph'
 import type { OliveCrownNode } from './OliveCrown'
 import { oliveDecor } from './oliveDecor'
 import { OLIVE_CARD_WIDTH, oliveEdgeKey, oliveLayout, type OliveEdgeKind, type OliveRole, type OliveSide } from './oliveLayout'
@@ -54,14 +54,20 @@ export type OliveFlowEdge = Edge<OliveEdgeData, 'oliveBranch'>
 const FIRST_VIEW_RANKS = 2
 
 export function toOliveFlow(graph: RoadmapGraphResponseDto) {
-  const flowNodes = toFlowNodes(graph)
-  const flowEdges = toFlowEdges(graph)
+  return toOliveFlowFrom(toFlowNodes(graph), toFlowEdges(graph), graph.roadmapId)
+}
+
+/**
+ * The olive tree for any classic nodes and edges, saved or not: the editor draws its unsaved graph
+ * with it. The classic x only orders siblings; everything else is laid out automatically.
+ */
+export function toOliveFlowFrom(flowNodes: FlowNode[], flowEdges: Pick<Edge, 'id' | 'source' | 'target'>[], seed: number | string) {
   const layout = oliveLayout(
-    graph.nodes.map((node) => ({
-      id: nodeId(node.id),
-      nodeType: node.nodeType,
-      positionX: node.positionX,
-      text: { title: node.title, description: node.description, gate: node.gate, hasLink: node.linkedRoadmapId != null },
+    flowNodes.map((node) => ({
+      id: node.id,
+      nodeType: node.data.nodeType,
+      positionX: node.position.x,
+      text: { title: node.data.title, description: node.data.description, gate: node.data.gate, hasLink: node.data.linkedRoadmapId != null },
     })),
     flowEdges,
   )
@@ -75,8 +81,9 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
     if (role === 'trunk') rankSize.set(layout.rank.get(id) as number, (rankSize.get(layout.rank.get(id) as number) ?? 0) + 1)
   }
 
+  // Only id and data carry over: classic sizes, drag and selection state belong to the classic board.
   const nodes: (OliveFlowNode | OliveTrunkNode | OliveCrownNode)[] = flowNodes.map((node) => ({
-    ...node,
+    id: node.id,
     type: 'oliveNode',
     position: layout.positions.get(node.id) ?? node.position,
     data: {
@@ -138,7 +145,7 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
 
   // Foliage behind everything, seeded by the roadmap so it looks the same every time. Not part of
   // `firstView`, and a 1px node, so fit-to-view and the first scroll position don't change.
-  const decor = oliveDecor(layout, edges.map(({ source, target, data }) => ({ source, target, data: data as OliveEdgeData })), `${graph.roadmapId}:${[...layout.positions.keys()].sort().join(',')}`)
+  const decor = oliveDecor(layout, edges.map(({ source, target, data }) => ({ source, target, data: data as OliveEdgeData })), `${seed}:${[...layout.positions.keys()].sort().join(',')}`)
   if (decor.shoots.length > 0) {
     nodes.unshift({
       id: OLIVE_CROWN_ID,

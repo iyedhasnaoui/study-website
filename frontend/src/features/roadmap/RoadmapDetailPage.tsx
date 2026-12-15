@@ -215,6 +215,7 @@ export function RoadmapDetailPage({
             focusNodeId={focusNodeId}
             onDirtyChange={setIsDirty}
             onSave={setGraph}
+            mode={viewMode}
             topBar={
               <div className="flex flex-wrap items-center gap-4">
                 <div className="materials-heading">
@@ -222,6 +223,8 @@ export function RoadmapDetailPage({
                 </div>
                 {details}
                 <div className="ml-auto flex flex-wrap items-center gap-4">
+                  {/* Both boards edit the same unsaved graph, so switching never loses a change. */}
+                  <RoadmapViewToggle mode={viewMode} onChange={setViewMode} />
                   <button type="button" onClick={leaveToPreview} className="roadmap-link">
                     View
                   </button>

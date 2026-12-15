@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { RoadmapGraphEditor } from '../features/roadmap/components/RoadmapGraphEditor'
+import { saveRoadmapGraph } from '../features/roadmap/api/roadmapApi'
+import type { FlowNode } from '../features/roadmap/components/flowGraph'
+import { placeOnClassicBoard, RoadmapGraphEditor } from '../features/roadmap/components/RoadmapGraphEditor'
 import type { RoadmapGraphResponseDto, RoadmapNodeType } from '../features/roadmap/types'
 
 // React Flow needs these browser APIs, which jsdom does not provide.
@@ -11,6 +13,11 @@ beforeAll(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
 })
 afterAll(() => vi.unstubAllGlobals())
+
+vi.mock('../features/roadmap/api/roadmapApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../features/roadmap/api/roadmapApi')>()),
+  saveRoadmapGraph: vi.fn(),
+}))
 
 const node = (id: number, title: string, nodeType: RoadmapNodeType) => ({
   id, roadmapId: 1, title, description: null, content: null, nodeType,
@@ -49,4 +56,67 @@ it('shows the top bar, save state and problems, and edits a node in the overlay'
 
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+const chain: RoadmapGraphResponseDto = {
+  ...graph,
+  nodes: [node(1, 'Start', 'ROOT'), node(2, 'Vectors', 'PRIMARY'), node(3, 'Matrices', 'PRIMARY')],
+  edges: [
+    { id: 1, sourceNodeId: 1, targetNodeId: 2 },
+    { id: 2, sourceNodeId: 2, targetNodeId: 3 },
+  ] as RoadmapGraphResponseDto['edges'],
+}
+
+it('edits on the olive tree and keeps the change when switching to the classic board', async () => {
+  const { rerender, container } = render(<RoadmapGraphEditor roadmapId={1} graph={chain} canEdit mode="olive" />)
+
+  // The tree: a trunk, no dot grid, no dragging.
+  expect(container.querySelector('.roadmap-board--olive')).not.toBeNull()
+  expect(container.querySelector('.react-flow__node-oliveTrunk')).not.toBeNull()
+  expect(container.querySelector('.react-flow__background')).toBeNull()
+
+  fireEvent.click(await screen.findByText('Vectors'))
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Vector spaces' } })
+  expect(screen.getByRole('button', { name: 'Save graph' })).toBeInTheDocument()
+
+  rerender(<RoadmapGraphEditor roadmapId={1} graph={chain} canEdit mode="classic" />)
+  expect(container.querySelector('.react-flow__node-roadmapNode')).not.toBeNull()
+  expect(container.querySelector('.react-flow__node-oliveTrunk')).toBeNull()
+  expect(screen.getAllByText('Vector spaces').length).toBeGreaterThan(0)
+  // Still unsaved: switching boards does not throw the change away.
+  expect(screen.getByRole('button', { name: 'Save graph' })).toBeInTheDocument()
+
+  rerender(<RoadmapGraphEditor roadmapId={1} graph={chain} canEdit mode="olive" />)
+  expect(screen.getAllByText('Vector spaces').length).toBeGreaterThan(0)
+})
+
+it('grows a new step from the selected one on the olive tree and saves it with a classic position', async () => {
+  vi.mocked(saveRoadmapGraph).mockResolvedValue(chain)
+  render(<RoadmapGraphEditor roadmapId={1} graph={chain} canEdit mode="olive" />)
+
+  fireEvent.click(await screen.findByText('Matrices'))
+  fireEvent.click(screen.getByRole('button', { name: '+ Core step' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save graph' }))
+
+  const payload = vi.mocked(saveRoadmapGraph).mock.calls[0][1]
+  const added = payload.nodes.find((saved) => saved.id === null)
+  expect(added).toMatchObject({ nodeType: 'PRIMARY', title: 'New step', positionX: 600 })
+  // Under its parent on the classic board, not on top of it.
+  expect(added?.positionY).toBeGreaterThan(0)
+  expect(payload.edges).toContainEqual({ sourceRef: 'n3', targetRef: added?.ref })
+})
+
+describe('placeOnClassicBoard', () => {
+  const at = (id: string, x: number, y: number) => ({ id, position: { x, y }, data: {} }) as FlowNode
+
+  it('puts a step under its parent, moving right past anything in the way', () => {
+    const parent = at('a', 0, 0)
+    expect(placeOnClassicBoard([parent], parent)).toEqual({ x: 0, y: 136 })
+    expect(placeOnClassicBoard([parent, at('b', 0, 140)], parent)).toEqual({ x: 200, y: 136 })
+  })
+
+  it('puts a step without a parent under the whole board', () => {
+    expect(placeOnClassicBoard([at('a', 50, 0), at('b', 300, 200)], null)).toEqual({ x: 50, y: 336 })
+    expect(placeOnClassicBoard([], null)).toEqual({ x: 0, y: 0 })
+  })
 })

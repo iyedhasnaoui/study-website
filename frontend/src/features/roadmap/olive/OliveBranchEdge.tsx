@@ -25,7 +25,7 @@ function useObstacles(): Obstacle[] {
  * A stretch of trunk up to the next step, a twig out to a side item, a short twig down a side
  * column, or a faint link for any other connection. Decorative: the cards carry the meaning.
  */
-function OliveBranchEdgeComponent({ id, source, target, data }: EdgeProps<OliveFlowEdge>) {
+function OliveBranchEdgeComponent({ id, source, target, data, selected, selectable }: EdgeProps<OliveFlowEdge>) {
   const sourceNode = useInternalNode(source)
   const targetNode = useInternalNode(target)
   const obstacles = useObstacles()
@@ -51,11 +51,17 @@ function OliveBranchEdgeComponent({ id, source, target, data }: EdgeProps<OliveF
     'olive-branch',
     kind === 'twig' && data.optional ? 'olive-branch--optional' : '',
     kind === 'link' ? 'olive-branch--link' : '',
+    selected ? 'is-selected' : '',
   ].filter(Boolean).join(' ')
+  const [p0, p1, p2, p3] = curve
 
   return (
     <g className={classes} style={{ '--depth': depth } as CSSProperties} aria-hidden="true">
       <path className="olive-branch__wood" d={outline} />
+      {/* In the editor: a wide invisible line along the branch, so even a thin twig is easy to click. */}
+      {selectable ? (
+        <path className="olive-branch__hit" d={`M${p0.x} ${p0.y}C${p1.x} ${p1.y} ${p2.x} ${p2.y} ${p3.x} ${p3.y}`} />
+      ) : null}
       {leaves ? <path className="olive-leaf" d={leaves} /> : null}
       {fruit && fruit.olives.length > 0 ? (
         <>

@@ -13,6 +13,8 @@ import {
   useReactFlow,
   type Connection,
   type Edge,
+  type EdgeChange,
+  type Node,
   type NodeChange,
   type OnBeforeDelete,
 } from '@xyflow/react'
@@ -39,8 +41,58 @@ import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { RoadmapNodeInspector } from './RoadmapNodeInspector'
 import { RoadmapOverlayPanel } from './RoadmapOverlayPanel'
 import { useFocusSelectedNode } from './useFocusSelectedNode'
+import { isOliveDecorId, toOliveFlowFrom } from '../olive/oliveGraph'
+import { OliveBranchEdge } from '../olive/OliveBranchEdge'
+import { OliveCrown } from '../olive/OliveCrown'
+import { OliveNode } from '../olive/OliveNode'
+import { OliveTrunk } from '../olive/OliveTrunk'
+import type { RoadmapViewMode } from '../olive/RoadmapViewToggle'
 
 import '@xyflow/react/dist/style.css'
+import '../roadmap.css'
+
+const oliveNodeTypes = { oliveNode: OliveNode, oliveTrunk: OliveTrunk, oliveCrown: OliveCrown }
+const oliveEdgeTypes = { oliveBranch: OliveBranchEdge }
+
+type Size = { width: number; height: number }
+
+/** Room a classic card takes when the editor has to place one itself. */
+const CLASSIC_CARD = { width: 160, height: 56 }
+const CLASSIC_GAP = { x: 40, y: 80 }
+
+/**
+ * A free spot on the classic board for a step created in the olive tree, where there is no place
+ * to drop it: under the step it grows from, else under everything. Moves right until nothing overlaps.
+ */
+export function placeOnClassicBoard(nodes: FlowNode[], parent: FlowNode | null): { x: number; y: number } {
+  const size = (node: FlowNode) => ({
+    width: node.measured?.width ?? CLASSIC_CARD.width,
+    height: node.measured?.height ?? CLASSIC_CARD.height,
+  })
+  let x: number
+  let y: number
+  if (parent) {
+    x = parent.position.x
+    y = parent.position.y + size(parent).height + CLASSIC_GAP.y
+  } else if (nodes.length > 0) {
+    x = Math.min(...nodes.map((node) => node.position.x))
+    y = Math.max(...nodes.map((node) => node.position.y + size(node).height)) + CLASSIC_GAP.y
+  } else {
+    return { x: 0, y: 0 }
+  }
+  const overlaps = (at: number) =>
+    nodes.some((node) => {
+      const box = size(node)
+      return (
+        at < node.position.x + box.width + CLASSIC_GAP.x / 2 &&
+        node.position.x < at + CLASSIC_CARD.width + CLASSIC_GAP.x / 2 &&
+        y < node.position.y + box.height + CLASSIC_GAP.y / 2 &&
+        node.position.y < y + CLASSIC_CARD.height + CLASSIC_GAP.y / 2
+      )
+    })
+  while (overlaps(x)) x += CLASSIC_CARD.width + CLASSIC_GAP.x
+  return { x, y }
+}
 
 interface RoadmapGraphEditorProps {
   roadmapId: number
@@ -52,6 +104,11 @@ interface RoadmapGraphEditorProps {
   onSave?: (graph: RoadmapGraphResponseDto) => void
   /** Page header content; the save button is placed after it. */
   topBar?: ReactNode
+  /**
+   * The board to edit on. Both edit the same unsaved graph, so switching keeps every change: the
+   * classic board at the author's positions, or the olive tree laid out automatically.
+   */
+  mode?: RoadmapViewMode
 }
 
 export function RoadmapGraphEditor(props: RoadmapGraphEditorProps) {
@@ -70,7 +127,9 @@ function GraphCanvas({
   onDirtyChange,
   onSave,
   topBar,
+  mode = 'classic',
 }: RoadmapGraphEditorProps) {
+  const isOlive = mode === 'olive'
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -82,6 +141,12 @@ function GraphCanvas({
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [isExtracting, setIsExtracting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+
+  // The olive cards' own measured sizes; the classic nodes keep theirs.
+  const [oliveSizes, setOliveSizes] = useState<ReadonlyMap<string, Size>>(() => new Map())
+  // Steps created in the olive tree that the author has not placed on the classic board yet: they
+  // move under the step they get connected to.
+  const unplaced = useRef(new Set<string>())
 
   const nextTempId = useRef(0)
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -155,8 +220,10 @@ function GraphCanvas({
     (changes: NodeChange<FlowNode>[]) => {
       onNodesChange(changes)
       // A drag emits many intermediate positions; only the final drop is a real change to persist.
-      if (changes.some((change) => change.type === 'position' && change.dragging === false)) {
+      const dropped = changes.filter((change) => change.type === 'position' && change.dragging === false)
+      if (dropped.length > 0) {
         setIsDirty(true)
+        for (const change of dropped) if (change.type === 'position') unplaced.current.delete(change.id)
       }
     },
     [onNodesChange],
@@ -177,6 +244,14 @@ function GraphCanvas({
       const id = edgeId(source, target)
       if (edges.some((edge) => edge.id === id)) return
 
+      if (unplaced.current.has(target)) {
+        unplaced.current.delete(target)
+        const parent = nodes.find((node) => node.id === source) ?? null
+        const others = nodes.filter((node) => node.id !== target)
+        const position = placeOnClassicBoard(others, parent)
+        setNodes((current) => current.map((node) => (node.id === target ? { ...node, position } : node)))
+      }
+
       setEdges((current) =>
         addEdge(
           { ...EDGE_DEFAULTS, id, source, target },
@@ -185,17 +260,22 @@ function GraphCanvas({
       )
       setIsDirty(true)
     },
-    [canEdit, edges, setEdges],
+    [canEdit, edges, nodes, setEdges, setNodes],
   )
 
   const handleAddNode = useCallback(
     (type: RoadmapNodeType) => {
       const id = `tmp-${nextTempId.current++}`
+      // The olive tree places steps itself: a new one grows from the selected step, or waits above
+      // the tree until it is connected. The classic board gets a free spot for it.
+      const parent = isOlive ? (nodes.find((node) => node.id === selectedId) ?? null) : null
       const bounds = canvasRef.current?.getBoundingClientRect()
-      const position = screenToFlowPosition({
-        x: (bounds?.left ?? 0) + (bounds?.width ?? 800) / 2,
-        y: (bounds?.top ?? 0) + (bounds?.height ?? 600) / 2,
-      })
+      const position = isOlive
+        ? placeOnClassicBoard(nodes, parent)
+        : screenToFlowPosition({
+            x: (bounds?.left ?? 0) + (bounds?.width ?? 800) / 2,
+            y: (bounds?.top ?? 0) + (bounds?.height ?? 600) / 2,
+          })
 
       const node: FlowNode = {
         id,
@@ -212,13 +292,23 @@ function GraphCanvas({
         },
       }
 
-      setNodes((current) => [...current, node])
+      // The new step becomes the only selected one, so a single card shows the selection ring.
+      setNodes((current) => [
+        ...current.map((other) => (other.selected ? { ...other, selected: false } : other)),
+        { ...node, selected: true },
+      ])
+      if (parent) {
+        setEdges((current) => addEdge({ ...EDGE_DEFAULTS, id: edgeId(parent.id, id), source: parent.id, target: id }, current))
+      } else if (isOlive) {
+        unplaced.current.add(id)
+      }
       setSelectedId(id)
-      // A new step is already in the middle of the board, so open it without moving.
-      setPanelId(id)
+      // A new classic step is already in the middle of the board, so open it without moving. On the
+      // olive tree the board first moves to where the layout put it.
+      if (!isOlive) setPanelId(id)
       setIsDirty(true)
     },
-    [screenToFlowPosition, setNodes, setPanelId],
+    [isOlive, nodes, screenToFlowPosition, selectedId, setEdges, setNodes, setPanelId],
   )
 
   const patchSelectedNode = useCallback(
@@ -245,10 +335,11 @@ function GraphCanvas({
   )
 
   // The main node is the entry point of the roadmap, so the Delete key must not remove it.
-  const handleBeforeDelete: OnBeforeDelete<FlowNode> = useCallback(
+  const handleBeforeDelete: OnBeforeDelete<Node> = useCallback(
     async ({ nodes: deleted, edges: deletedEdges }) => {
       if (!canEdit) return false
-      const removable = deleted.filter((node) => node.data.nodeType !== 'ROOT')
+      // Olive decor is never selectable, so every node here is a step (on either board).
+      const removable = deleted.filter((node) => (node.data as RoadmapFlowNodeData).nodeType !== 'ROOT')
       if (removable.length === 0 && deletedEdges.length === 0) return false
       setIsDirty(true)
       return { nodes: removable, edges: deletedEdges }
@@ -301,6 +392,84 @@ function GraphCanvas({
     [edges, nodes, selectedNode],
   )
 
+  // The olive tree is drawn from the same nodes and edges, so every change on either board shows on
+  // both. Only its card sizes are its own.
+  const olive = useMemo(
+    () => (isOlive ? toOliveFlowFrom(nodes, edges, roadmapId) : null),
+    [edges, isOlive, nodes, roadmapId],
+  )
+  const oliveNodes = useMemo(() => {
+    if (!olive) return []
+    const selected = new Set(nodes.filter((node) => node.selected).map((node) => node.id))
+    return olive.nodes.map((node): Node => {
+      const measured = oliveSizes.get(node.id)
+      return isOliveDecorId(node.id)
+        ? { ...node, measured: measured ?? node.measured }
+        : { ...node, measured, selected: selected.has(node.id) }
+    })
+  }, [nodes, olive, oliveSizes])
+  const oliveEdges = useMemo(() => {
+    if (!olive) return []
+    const selected = new Set(edges.filter((edge) => edge.selected).map((edge) => edge.id))
+    return olive.edges.map((edge) => ({
+      ...edge,
+      selectable: canEdit,
+      focusable: canEdit,
+      selected: selected.has(edge.id),
+    }))
+  }, [canEdit, edges, olive])
+
+  const handleOliveNodesChange = useCallback(
+    (changes: NodeChange<Node>[]) => {
+      // Sizes stay with the olive cards; selection and removal go to the shared nodes.
+      const sizes = changes.filter((change) => change.type === 'dimensions' && change.dimensions)
+      if (sizes.length > 0) {
+        setOliveSizes((current) => {
+          let next: Map<string, Size> | null = null
+          for (const change of sizes) {
+            if (change.type !== 'dimensions' || !change.dimensions) continue
+            const known = current.get(change.id)
+            if (known && known.width === change.dimensions.width && known.height === change.dimensions.height) continue
+            next ??= new Map(current)
+            next.set(change.id, change.dimensions)
+          }
+          return next ?? current
+        })
+      }
+      const shared = changes.filter(
+        (change) => (change.type === 'select' || change.type === 'remove') && !isOliveDecorId(change.id),
+      )
+      if (shared.length > 0) handleNodesChange(shared as NodeChange<FlowNode>[])
+    },
+    [handleNodesChange],
+  )
+
+  const handleOliveEdgesChange = useCallback(
+    (changes: EdgeChange[]) => onEdgesChange(changes.filter((change) => change.type === 'select' || change.type === 'remove')),
+    [onEdgesChange],
+  )
+
+  // Switching boards: each one measures its cards afresh (card sizes and dots differ), then the
+  // whole graph is fitted into view.
+  const shownMode = useRef(mode)
+  useEffect(() => {
+    if (shownMode.current === mode) return
+    shownMode.current = mode
+    if (mode === 'olive') {
+      setOliveSizes(new Map())
+    } else {
+      setNodes((current) => current.map(({ measured: _measured, ...node }) => node))
+    }
+    let timer: number | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => void fitView({ duration: 300, maxZoom: 1 }), 100)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
+  }, [fitView, mode, setNodes])
+
   const handleExtract = useCallback(async () => {
     if (!selectedNode?.data.dbId) return
 
@@ -347,16 +516,16 @@ function GraphCanvas({
 
       <div
         ref={canvasRef}
-        className={`roadmap-board relative min-h-120 w-full flex-1 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950 ${panelNode ? 'roadmap-board--panel-open' : ''}`}
+        className={`roadmap-board${isOlive ? ' roadmap-board--olive' : ''} relative min-h-120 w-full flex-1 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950 ${panelNode ? 'roadmap-board--panel-open' : ''}`}
       >
         <div className="absolute inset-0">
-          <ReactFlow<FlowNode>
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            onNodesChange={handleNodesChange}
-            onEdgesChange={onEdgesChange}
+          <ReactFlow
+            nodes={isOlive ? oliveNodes : nodes}
+            edges={isOlive ? oliveEdges : edges}
+            nodeTypes={isOlive ? oliveNodeTypes : nodeTypes}
+            edgeTypes={isOlive ? oliveEdgeTypes : edgeTypes}
+            onNodesChange={isOlive ? handleOliveNodesChange : (handleNodesChange as (changes: NodeChange<Node>[]) => void)}
+            onEdgesChange={isOlive ? handleOliveEdgesChange : onEdgesChange}
             onConnect={handleConnect}
             onConnectStart={(_, { nodeId }) => {
               connectStartNode.current = nodeId
@@ -365,10 +534,15 @@ function GraphCanvas({
               connectStartNode.current = null
             }}
             onBeforeDelete={handleBeforeDelete}
-            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onNodeClick={(_, node) => {
+              if (!isOliveDecorId(node.id)) setSelectedId(node.id)
+            }}
             onPaneClick={() => setSelectedId(null)}
             connectionMode={ConnectionMode.Loose}
-            nodesDraggable={canEdit}
+            // Dropping near a card is enough: olive dots sit on the knots and are easy to miss.
+            connectionRadius={isOlive ? 40 : 20}
+            // The tree lays itself out; only the classic board has positions to drag.
+            nodesDraggable={canEdit && !isOlive}
             nodesConnectable={canEdit}
             elementsSelectable
             deleteKeyCode={['Delete', 'Backspace']}
@@ -376,7 +550,7 @@ function GraphCanvas({
             maxZoom={2.5}
             proOptions={{ hideAttribution: false }}
           >
-            <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+            {isOlive ? null : <Background variant={BackgroundVariant.Dots} gap={18} size={1} />}
             <Controls showInteractive={false} />
 
             {/* Toolbar, then any messages. Only the boxes themselves take the pointer. */}
@@ -453,9 +627,11 @@ function GraphCanvas({
               position="bottom-center"
               className="rounded-full border border-gray-200 bg-white/90 px-3 py-1 text-[11px] text-slate-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-400"
             >
-              {canEdit
-                ? 'Drag from a node edge to connect · drag nodes to move · Delete removes selection'
-                : 'Scroll to zoom · drag to pan · click a node to read its notes'}
+              {!canEdit
+                ? 'Scroll to zoom · drag to pan · click a node to read its notes'
+                : isOlive
+                  ? 'Drag from a dot to another step to connect · + grows from the selected step · Delete removes selection'
+                  : 'Drag from a node edge to connect · drag nodes to move · Delete removes selection'}
             </Panel>
           </ReactFlow>
         </div>

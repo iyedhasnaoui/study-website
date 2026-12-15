@@ -84,6 +84,8 @@ it('opens the editor on the edit route for the author', async () => {
   render(<RoadmapDetailPage roadmapId={42} isEditing onBackToFeed={backToFeed} />)
 
   expect(await screen.findByTestId('roadmap-graph-editor')).toBeVisible()
+  // The editor offers both boards, like the preview.
+  expect(screen.getByRole('radiogroup', { name: 'Roadmap view' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'View' }))
   expect(window.location.hash).toBe('#zitouna/roadmaps/42')
 })
