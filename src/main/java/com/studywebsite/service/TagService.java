@@ -337,6 +337,11 @@ public class TagService {
     }
 
     private void validateRules(Set<ZitounaTag> tags) {
+        validateRules(tags, ZitounaTag::getType);
+    }
+
+    /** {@code typeOf} gives each tag's type, so a planned type change can be checked before it is saved. */
+    private void validateRules(Set<ZitounaTag> tags, java.util.function.Function<ZitounaTag, TagTypeDefinition> typeOf) {
         Set<ZitounaTag> inherited = new LinkedHashSet<>();
         for (ZitounaTag selected : tags) {
             ZitounaTag current = selected;
@@ -345,13 +350,13 @@ public class TagService {
                 current = current.getParent();
             }
         }
-        long institutions = inherited.stream().filter(tag -> tag.getType().getField() == TagField.INSTITUTION).count();
-        long programs = inherited.stream().filter(tag -> tag.getType().getField() == TagField.PROGRAM).count();
+        long institutions = inherited.stream().filter(tag -> typeOf.apply(tag).getField() == TagField.INSTITUTION).count();
+        long programs = inherited.stream().filter(tag -> typeOf.apply(tag).getField() == TagField.PROGRAM).count();
 
         for (ZitounaTag tag : inherited) {
             // Approved and proposed tags both carry their type's minimums; rejected tags no longer do
             if (tag.getStatus() == TagStatus.REJECTED) continue;
-            TagTypeDefinition type = tag.getType();
+            TagTypeDefinition type = typeOf.apply(tag);
             if (institutions < orZero(type.getMinimumInstitutions())) {
                 throw new IllegalArgumentException(tag.getName() + " (" + type.getName() + ") requires at least "
                         + type.getMinimumInstitutions() + " institution tag(s)");
@@ -370,6 +375,64 @@ public class TagService {
         } catch (IllegalArgumentException ignored) {
             return false;
         }
+    }
+
+    /** Whether {@code tags} would still follow the rules once {@code edit} is saved. */
+    public boolean followsRulesAfter(Set<ZitounaTag> tags, TagEdit edit) {
+        try {
+            validateRules(tags == null ? Set.of() : tags,
+                    tag -> tag.getId() != null && tag.getId().equals(edit.tag().getId()) ? edit.type() : tag.getType());
+            return true;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    /** A checked, not yet saved change of a tag's name and type (the field follows the type). */
+    public record TagEdit(ZitounaTag tag, String name, TagTypeDefinition type) {
+        public boolean leavesField(TagField field) {
+            return tag.getType().getField() == field && type.getField() != field;
+        }
+    }
+
+    /** Checks an admin's tag edit without saving it; throws with a readable message when it is not allowed. */
+    @Transactional(readOnly = true)
+    public TagEdit checkTagEdit(Long id, String name, Long typeId) {
+        ZitounaTag tag = requireTag(id);
+        if (tag.getStatus() == TagStatus.REJECTED) throw new IllegalArgumentException("A rejected tag cannot be edited");
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("A tag name is required");
+        String cleanName = name.trim();
+        if (cleanName.length() > 120) throw new IllegalArgumentException("Tag names must be at most 120 characters");
+        if (typeId == null) throw new IllegalArgumentException("A tag type is required");
+        TagTypeDefinition type = typeRepository.findById(typeId)
+                .orElseThrow(() -> new EntityNotFoundException("Tag type not found"));
+        if (!Boolean.TRUE.equals(type.getActive())) throw new IllegalArgumentException("Choose an active tag type");
+        TagField from = tag.getType().getField();
+        TagField to = type.getField();
+        if (from != to && (from == TagField.SUBTOPIC || to == TagField.SUBTOPIC)) {
+            throw new IllegalArgumentException("Tags cannot be moved into or out of the subtopic field");
+        }
+        if (from != to && tagRepository.existsByParent_IdIn(List.of(tag.getId()))) {
+            throw new IllegalArgumentException("Tags that have subtopics cannot move to another field");
+        }
+        findExisting(cleanName, tag.getParent()).filter(existing -> !existing.getId().equals(tag.getId())).ifPresent(existing -> {
+            throw new IllegalArgumentException("A tag named “" + existing.getName() + "” already exists; merge the two instead");
+        });
+        return new TagEdit(tag, cleanName, type);
+    }
+
+    /** Saves a change checked by {@link #checkTagEdit}. Callers handle the content that uses the tag. */
+    @Transactional
+    public ZitounaTag applyTagEdit(TagEdit edit) {
+        ZitounaTag tag = edit.tag();
+        String normalized = normalize(edit.name());
+        tag.setName(edit.name());
+        tag.setNormalizedName(normalized);
+        tag.setType(edit.type());
+        // The new name is no longer an alias of itself
+        tag.setAliases(joinAliases(splitAliases(tag.getAliases()).stream()
+                .filter(alias -> !normalize(alias).equals(normalized)).toList()));
+        return tagRepository.save(tag);
     }
 
     /** Same rules a user's selection must satisfy; used when stored content is accepted. */

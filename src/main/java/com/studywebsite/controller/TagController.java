@@ -79,6 +79,26 @@ public class TagController {
     }
 
     @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/api/admin/tags/{id}")
+    public ZitounaDtos.TagUpdateResponse updateTag(
+            @PathVariable Long id,
+            @Valid @RequestBody ZitounaDtos.TagUpdateRequest request
+    ) {
+        return zitounaService.updateTag(id, request);
+    }
+
+    /** Checks an edit without saving it and counts the published contributions it would send to "needs fixing". */
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/admin/tags/{id}/edit-impact")
+    public ZitounaDtos.TagEditImpactResponse tagEditImpact(
+            @PathVariable Long id,
+            @RequestParam String name,
+            @RequestParam Long typeId
+    ) {
+        return zitounaService.tagEditImpact(id, name, typeId);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/api/admin/tags/proposals")
     public List<ZitounaDtos.TagResponse> proposals(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal

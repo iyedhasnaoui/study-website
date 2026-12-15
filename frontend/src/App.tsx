@@ -30,7 +30,8 @@ const getSectionFromHash = (hash: string): AppSection => {
 }
 
 const isZitounaHash = (hash: string) => getSectionFromHash(hash) === 'zitouna'
-const isDetailHash = (hash: string) => /^#zitouna\/(?:forum|roadmaps|materials|admin\/(?:FORUM|ROADMAP|LEARNING_MATERIAL))\/\d+/.test(hash)
+// Admin review pages and the tag manager are detail views of the Admin queue: they open at the top and their back links return through history.
+const isDetailHash = (hash: string) => /^#zitouna\/(?:(?:forum|roadmaps|materials)\/\d+|admin\/(?:tags$|(?:FORUM|ROADMAP|LEARNING_MATERIAL)\/\d+))/.test(hash)
 
 // Links shared before roadmaps and the forum moved under #zitouna/ keep working.
 const redirectLegacyHash = () => {
