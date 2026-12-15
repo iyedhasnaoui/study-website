@@ -16,7 +16,7 @@ export interface RoadmapFlowNodeData extends Record<string, unknown> {
   linkedRoadmapId: number | null
 }
 
-const TYPE_STYLES: Record<RoadmapNodeType, string> = {
+export const TYPE_STYLES: Record<RoadmapNodeType, string> = {
   ROOT: 'roadmap-node--root',
   PRIMARY: 'roadmap-node--primary',
   SECONDARY: 'roadmap-node--secondary',

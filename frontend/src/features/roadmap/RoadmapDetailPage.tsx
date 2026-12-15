@@ -14,6 +14,7 @@ import { deleteRoadmap, extractErrorMessage, getRoadmapGraph } from './api/roadm
 import { EditRoadmapDetailsForm } from './components/EditRoadmapDetailsForm'
 import { RoadmapGraphEditor } from './components/RoadmapGraphEditor'
 import { RoadmapPreview } from './components/RoadmapPreview'
+import { RoadmapViewToggle, useRoadmapViewMode } from './olive/RoadmapViewToggle'
 import { getRoadmapHash, UNSAVED_MESSAGE } from './roadmapRoutes'
 import type { RoadmapGraphResponseDto } from './types'
 
@@ -42,6 +43,7 @@ export function RoadmapDetailPage({
   const [error, setError] = useState<string | null>(null)
   const [isDirty, setIsDirty] = useState(false)
   const [isEditingDetails, setIsEditingDetails] = useState(false)
+  const [viewMode, setViewMode] = useRoadmapViewMode()
 
   useEffect(() => {
     let isMounted = true
@@ -247,20 +249,19 @@ export function RoadmapDetailPage({
                 </div>
               </div>
 
-              {canEdit || deleteLink ? (
-                <div className="flex shrink-0 flex-wrap items-center gap-4">
-                  {canEdit ? (
-                    <button
-                      type="button"
-                      onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
-                      className="button button--gold"
-                    >
-                      Edit
-                    </button>
-                  ) : null}
-                  {deleteLink}
-                </div>
-              ) : null}
+              <div className="flex shrink-0 flex-wrap items-center gap-4">
+                <RoadmapViewToggle mode={viewMode} onChange={setViewMode} />
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => { window.location.hash = getRoadmapHash({ name: 'edit', roadmapId }) }}
+                    className="button button--gold"
+                  >
+                    Edit
+                  </button>
+                ) : null}
+                {deleteLink}
+              </div>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-4">{details}</div>
@@ -268,7 +269,7 @@ export function RoadmapDetailPage({
 
           {detailsForm}
 
-          <RoadmapPreview key={focusNodeId ?? 'all'} graph={graph} focusNodeId={focusNodeId} />
+          <RoadmapPreview key={`${focusNodeId ?? 'all'}:${viewMode}`} graph={graph} focusNodeId={focusNodeId} mode={viewMode} />
         </>
       )}
     </main>

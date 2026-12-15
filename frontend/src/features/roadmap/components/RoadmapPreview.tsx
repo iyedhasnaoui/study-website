@@ -5,12 +5,18 @@ import {
   Controls,
   ReactFlow,
   useNodesState,
+  type Node,
   type ReactFlowInstance,
 } from '@xyflow/react'
 
 import type { RoadmapGraphResponseDto } from '../types'
-import { edgeTypes, nodeId, nodeTypes, toFlowEdges, toFlowNodes, type FlowNode } from './flowGraph'
-import { NODE_TYPE_LABELS } from './RoadmapFlowNode'
+import { edgeTypes, nodeId, nodeTypes, toFlowEdges, toFlowNodes } from './flowGraph'
+import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
+import { OLIVE_TRUNK_ID, toOliveFlow } from '../olive/oliveGraph'
+import { OliveBranchEdge } from '../olive/OliveBranchEdge'
+import { OliveNode } from '../olive/OliveNode'
+import { OliveTrunk } from '../olive/OliveTrunk'
+import type { RoadmapViewMode } from '../olive/RoadmapViewToggle'
 import { RoadmapNodePanel } from './RoadmapNodePanel'
 import { RoadmapOverlayPanel } from './RoadmapOverlayPanel'
 import { useFocusSelectedNode } from './useFocusSelectedNode'
@@ -24,7 +30,12 @@ interface RoadmapPreviewProps {
   focusNodeId?: number | null
   /** Admin review of an edit: steps it adds or changes get a marker (CSS class on the node only). */
   highlight?: { added: number[]; changed: number[] }
+  /** Classic board at the author's positions, or the olive tree laid out automatically. Remount (key) to switch. */
+  mode?: RoadmapViewMode
 }
+
+const oliveNodeTypes = { oliveNode: OliveNode, oliveTrunk: OliveTrunk }
+const oliveEdgeTypes = { oliveBranch: OliveBranchEdge }
 
 function highlightClass(dbId: number | null, highlight?: RoadmapPreviewProps['highlight']) {
   if (!highlight || dbId === null) return undefined
@@ -32,23 +43,28 @@ function highlightClass(dbId: number | null, highlight?: RoadmapPreviewProps['hi
   return highlight.changed.includes(dbId) ? 'is-diff-changed' : undefined
 }
 
-export function RoadmapPreview({ graph, focusNodeId, highlight }: RoadmapPreviewProps) {
+export function RoadmapPreview({ graph, focusNodeId, highlight, mode = 'classic' }: RoadmapPreviewProps) {
   const focusId = focusNodeId ? nodeId(focusNodeId) : null
+  const olive = useMemo(() => (mode === 'olive' ? toOliveFlow(graph) : null), [graph, mode])
   // React Flow owns the selection; the state only keeps its node measurements and selected flags.
-  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(
-    toFlowNodes(graph).map((node) => ({
-      ...node,
-      selected: node.id === focusId,
-      className: highlightClass(node.data.dbId, highlight),
-    })),
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
+    (olive?.nodes ?? toFlowNodes(graph)).map((node): Node =>
+      node.id === OLIVE_TRUNK_ID
+        ? node
+        : {
+            ...node,
+            selected: node.id === focusId,
+            className: highlightClass((node.data as RoadmapFlowNodeData).dbId, highlight),
+          },
+    ),
   )
   const edges = useMemo(
-    () => toFlowEdges(graph).map((edge) => ({ ...edge, selectable: false })),
-    [graph],
+    () => olive?.edges ?? toFlowEdges(graph).map((edge) => ({ ...edge, selectable: false })),
+    [graph, olive],
   )
-  const selectedNode = nodes.find((node) => node.selected)
+  const selectedNode = nodes.find((node) => node.selected) as Node<RoadmapFlowNodeData> | undefined
   const boardRef = useRef<HTMLDivElement>(null)
-  const [flow, setFlow] = useState<ReactFlowInstance<FlowNode> | null>(null)
+  const [flow, setFlow] = useState<ReactFlowInstance | null>(null)
   const [panelId] = useFocusSelectedNode(flow, boardRef, selectedNode?.id ?? null, focusId)
   const closePanel = useCallback(
     () => setNodes((current) => current.map((node) => ({ ...node, selected: false }))),
@@ -58,15 +74,15 @@ export function RoadmapPreview({ graph, focusNodeId, highlight }: RoadmapPreview
   return (
     <div
       ref={boardRef}
-      className="roadmap-card roadmap-board roadmap-preview relative min-h-120 w-full flex-1 overflow-hidden"
+      className={`roadmap-card roadmap-board roadmap-preview${olive ? ' roadmap-board--olive' : ''} relative min-h-120 w-full flex-1 overflow-hidden`}
     >
       {/* Out of flow, so React Flow gets a definite height from a flexible parent. */}
       <div className="absolute inset-0">
-        <ReactFlow<FlowNode>
+        <ReactFlow
           nodes={nodes}
           edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
+          nodeTypes={olive ? oliveNodeTypes : nodeTypes}
+          edgeTypes={olive ? oliveEdgeTypes : edgeTypes}
           onNodesChange={onNodesChange}
           onInit={setFlow}
           nodesDraggable={false}
@@ -83,13 +99,17 @@ export function RoadmapPreview({ graph, focusNodeId, highlight }: RoadmapPreview
           fitViewOptions={
             nodes.some((node) => node.id === focusId)
               ? { nodes: [{ id: focusId as string }], maxZoom: 1.2 }
-              : { maxZoom: 1 }
+              : olive
+                ? // Readable from the start, even on a phone: the reader pans out to the side branches.
+                  { nodes: olive.firstView, maxZoom: 1, minZoom: 0.75 }
+                : { maxZoom: 1 }
           }
           minZoom={0.2}
           maxZoom={2.5}
         >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-          <Controls showInteractive={false} showFitView={false} />
+          {olive ? null : <Background variant={BackgroundVariant.Dots} gap={18} size={1} />}
+          {/* Olive opens on the trunk, so it offers a way to see the whole tree. */}
+          <Controls showInteractive={false} showFitView={Boolean(olive)} />
         </ReactFlow>
       </div>
 

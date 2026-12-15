@@ -101,3 +101,23 @@ it('marks the steps an edit adds or changes, and only those', () => {
   expect(screen.getByRole('button', { name: 'n2' })).toHaveClass('is-diff-changed')
   expect(screen.getByRole('button', { name: 'n1' }).className).toBe('')
 })
+
+it('draws the olive tree: a trunk that cannot be picked, steps that open their panel', async () => {
+  setCenter.mockResolvedValue(undefined)
+  const tree = {
+    nodes: [
+      { id: 1, title: 'Root', nodeType: 'ROOT', positionX: 0, positionY: 0, gate: true },
+      { id: 2, title: 'A', nodeType: 'PRIMARY', positionX: -100, positionY: 100 },
+      { id: 3, title: 'B', nodeType: 'OPTIONAL', positionX: 100, positionY: 100 },
+    ],
+    edges: [{ id: 1, sourceNodeId: 1, targetNodeId: 2 }, { id: 2, sourceNodeId: 1, targetNodeId: 3 }],
+  } as unknown as RoadmapGraphResponseDto
+  render(<RoadmapPreview graph={tree} mode="olive" />)
+
+  expect(screen.getByRole('button', { name: 'olive-trunk' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'n2' }))
+  // Laid out automatically: the step sits one rank above the main topic, not at its stored y.
+  expect(setCenter.mock.calls[0][1]).toBeLessThan(0)
+  await act(async () => {})
+  expect(screen.getByRole('dialog', { name: 'Core step details' })).toBeInTheDocument()
+})

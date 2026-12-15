@@ -1,8 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { ReactFlowInstance } from '@xyflow/react'
 
-import type { FlowNode } from './flowGraph'
-
 const FOCUS_ZOOM = 1.1
 const FOCUS_DURATION = 400
 
@@ -11,7 +9,7 @@ const FOCUS_DURATION = 400
  * the selection once the board has moved there. Set it directly to open a panel without moving.
  */
 export function useFocusSelectedNode(
-  flow: Pick<ReactFlowInstance<FlowNode>, 'getNode' | 'setCenter'> | null,
+  flow: Pick<ReactFlowInstance, 'getNode' | 'setCenter'> | null,
   boardRef: RefObject<HTMLElement | null>,
   selectedId: string | null,
   initialId: string | null,

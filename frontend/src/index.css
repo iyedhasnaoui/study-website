@@ -20,6 +20,21 @@
   --ink: #0a244f;
   --muted: #667085;
   --line: rgba(8, 38, 81, 0.13);
+  /* Olive: only for the olive-tree roadmap drawing (trunk, branches, leaves, markers). */
+  --olive-700: #545b33;
+  --olive-500: #7b8a42;
+  --olive-200: #c9d29a;
+  /* Derived from the tokens above: grey-brown bark and silvery leaves. */
+  --olive-bark: color-mix(in srgb, var(--muted) 60%, var(--gold-600));
+  --olive-silver: color-mix(in srgb, var(--olive-200) 55%, var(--muted));
+}
+
+.dark {
+  --olive-700: #8f9b5e;
+  --olive-500: #a5b26a;
+  --olive-200: #56612f;
+  --olive-bark: color-mix(in srgb, #aebbd0 55%, var(--gold-500));
+  --olive-silver: color-mix(in srgb, var(--olive-500) 50%, #aebbd0);
 }
 
 * {
