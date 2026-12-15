@@ -25,7 +25,10 @@
   height: 3px;
   overflow: hidden;
   background: rgba(195, 149, 56, 0.2);
+  opacity: 1;
+  transition: opacity 200ms ease;
 }
+.top-loading-line--leaving { opacity: 0; }
 .top-loading-line__bar {
   display: block;
   width: 40%;
