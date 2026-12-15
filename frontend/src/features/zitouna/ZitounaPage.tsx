@@ -1,7 +1,6 @@
-import {lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {MembersContributeNote} from '../../components/MembersContributeNote'
-import {buildTagSelection, orderInstitutions, TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
-import {RoadmapAutocomplete} from '../../components/RoadmapAutocomplete'
+import {buildTagSelection, TagAutocomplete, type TagItem, type TagProposalItem} from '../../components/TagAutocomplete'
 import {Pagination} from '../../components/Pagination'
 import {MaterialCard} from './components/MaterialCard'
 import {ContentSearchBar} from './components/ContentSearchBar'
@@ -11,8 +10,6 @@ import {useFaqMutations} from './hooks/useFaqMutations'
 import {useAuth} from '../../auth/AuthContext'
 import {getApiErrorMessage} from '../../lib/apiClient'
 import {PostFeed} from '../forum/components/PostFeed'
-import {ReviewFileList} from './ReviewFileList'
-import {readReviewFiles} from './reviewFiles'
 import {RoadmapFeedPage} from '../roadmap/RoadmapFeedPage'
 import {getRoadmapHash} from '../roadmap/roadmapRoutes'
 
@@ -51,8 +48,10 @@ import type {
 } from './types'
 import {ZitounaTabs, TAB_LABELS, type ZitounaTab} from './ZitounaTabs'
 import {TagManager} from './components/TagManager'
+import {QueueRow, queueAreaLabels} from './components/QueueRow'
+import {ReviewDetailPage, type ModerationDecision} from './components/ReviewDetailPage'
 import {BackLink} from '../../components/BackLink'
-import {forgetDiscoverOrigins, getZitounaOrigin, rememberAdminOrigin, rememberDiscoverOrigin} from '../../lib/zitounaOrigin'
+import {forgetDiscoverOrigins, getZitounaOrigin, rememberDiscoverOrigin} from '../../lib/zitounaOrigin'
 import {getForumHash} from '../forum/forumRoutes'
 import './zitouna.css'
 
@@ -60,7 +59,6 @@ const validTabs: ZitounaTab[] = ['discover', 'materials', 'faq', 'admin', 'roadm
 
 const MaterialViewer = lazy(() => import('./components/MaterialViewer'))
 const MaterialCreatePage = lazy(() => import('./components/MaterialCreatePage'))
-const QueueRoadmapPreview = lazy(() => import('./components/QueueRoadmapPreview'))
 
 const TAG_MANAGER_HASH = '#zitouna/admin/tags'
 
@@ -116,218 +114,8 @@ const fieldLabels: Record<string, string> = {
 
 const allAreas = Object.keys(areaLabels) as FeedArea[]
 
-const queueAreaLabels: Record<ModerationQueueItem['area'], string> = {
-    FORUM: 'Forum post',
-    ROADMAP: 'Roadmap',
-    LEARNING_MATERIAL: 'Learning material',
-}
-
 const allQueueAreas = Object.keys(queueAreaLabels) as ModerationQueueItem['area'][]
 
-const DETAILS_PREVIEW = 300
-
-function QueueItemDetails({area, itemId, details, fullPage}: {area: string; itemId: number; fullPage: boolean; details: Record<string, unknown>}): ReactNode {
-    const [expandedBlocks, setExpandedBlocks] = useState<Set<string>>(new Set())
-    const str = (v: unknown): string => (v == null || v === '' ? '' : String(v))
-    const tags = (v: unknown): string[] => {
-        if (Array.isArray(v)) return v.filter((t) => typeof t === 'string').map(String)
-        return []
-    }
-
-    const toggleBlock = (id: string) => {
-        setExpandedBlocks((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            return next
-        })
-    }
-
-    const renderTextBlock = (text: string, label: string, blockId?: string): ReactNode => {
-        if (!text) return null
-        const id = blockId ?? label
-        const isLong = !fullPage && text.length > DETAILS_PREVIEW
-        const isExpanded = expandedBlocks.has(id)
-        return (
-            <div className="min-w-0 overflow-hidden">
-                <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">{label}</div>
-                <p className="break-words flex-none text-sm leading-6 overflow-hidden" style={{maxWidth: '100%', wordBreak: 'break-word', overflowWrap: 'break-word'}}>
-                    {isLong && !isExpanded ? `${text.slice(0, DETAILS_PREVIEW).trimEnd()}…` : text}
-                </p>
-                {isLong ? (
-                    <button
-                        type="button"
-                        onClick={() => toggleBlock(id)}
-                        className="mt-1 text-sm font-semibold text-(--gold-600) underline dark:text-(--gold-400)"
-                    >
-                        {isExpanded ? 'Show less' : 'Show more'}
-                    </button>
-                ) : null}
-            </div>
-        )
-    }
-
-    const renderMetaField = (label: string, value: string): ReactNode => {
-        if (!value) return null
-        return (
-            <div className="min-w-0">
-                <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400)">{label}</div>
-                <div className="text-sm leading-6 break-words flex-none" style={{maxWidth: '100%', wordBreak: 'break-word', overflowWrap: 'break-word'}}>{value}</div>
-            </div>
-        )
-    }
-
-    const renderTagList = (tagList: string[], label: string): ReactNode => tagList.length > 0 ? (
-        <div className="min-w-0">
-            <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">{label}</div>
-            <div className="flex flex-wrap gap-1">
-                {tagList.map((tag) => (
-                    <span key={tag} className="tag-pill">#{tag}</span>
-                ))}
-            </div>
-        </div>
-    ) : null
-
-    // An edit of approved content: what readers see now, next to the pending version below it.
-    const renderPublished = (id: string, textLabel: string, textKey: string): ReactNode => {
-        const publishedTitle = str(details.publishedTitle)
-        const publishedText = str(details[textKey])
-        const publishedTags = tags(details.publishedTags)
-        if (!publishedTitle && !publishedText && publishedTags.length === 0) return null
-        return (
-            <div className="space-y-2 border-l-2 border-(--line) pl-3 dark:border-[rgba(221,181,91,.16)]">
-                {publishedTitle ? renderMetaField('Published title', publishedTitle) : null}
-                {renderTextBlock(publishedText, textLabel, id)}
-                {renderTagList(publishedTags, 'Published tags')}
-            </div>
-        )
-    }
-
-    if (area === 'FORUM') {
-        const reviewKind = str(details.reviewKind)
-        const content = str(details.content)
-        const version = details.version
-        const tagList = tags(details.tags)
-
-        return (
-            <div className="space-y-3">
-                {version != null ? <div className="text-xs text-slate-500 dark:text-zinc-400">Version {String(version)}</div> : null}
-                {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
-                {tagList.length > 0 ? (
-                    <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
-                        <div className="flex flex-wrap gap-1">
-                            {tagList.map((tag) => (
-                                <span key={tag} className="tag-pill">#{tag}</span>
-                            ))}
-                        </div>
-                    </div>
-                ) : null}
-                {reviewKind ? renderPublished('forum-published-content', 'Published content', 'publishedContent') : null}
-                {renderTextBlock(content, reviewKind ? 'Pending content' : 'Content', 'forum-content')}
-                <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
-            </div>
-        )
-    }
-
-    if (area === 'LEARNING_MATERIAL') {
-        const reviewKind = str(details.reviewKind)
-        const type = str(details.type)
-        const description = str(details.description)
-        const tagList = tags(details.tags)
-        const grade = str(details.grade)
-        const solutionApproach = str(details.solutionApproach)
-        const method = str(details.method)
-        const roadmap = str(details.roadmap)
-        const filename = str(details.filename)
-
-        return (
-            <div className="space-y-3">
-                <div className="flex flex-wrap gap-2 items-center">
-                    {type ? (
-                        <span className="inline-block px-2 py-0.5 text-xs font-bold uppercase tracking-widest rounded-md bg-(--gold-500)/15 text-(--gold-600) dark:text-(--gold-400)">
-                            {type}
-                        </span>
-                    ) : null}
-                    {filename && !fullPage ? (
-                        <span className="text-xs text-slate-500 dark:text-zinc-400 italic">📎 {filename}</span>
-                    ) : null}
-                </div>
-                {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
-                {reviewKind ? renderPublished('lm-published-description', 'Published description', 'publishedDescription') : null}
-                {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'lm-description')}
-                {tagList.length > 0 ? (
-                    <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
-                        <div className="flex flex-wrap gap-1">
-                            {tagList.map((tag) => (
-                                <span key={tag} className="tag-pill">#{tag}</span>
-                            ))}
-                        </div>
-                    </div>
-                ) : null}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {renderMetaField('Grade', grade)}
-                    {renderMetaField('Solution approach', solutionApproach)}
-                    {renderMetaField('Method used', method)}
-                    {renderMetaField('Roadmap followed', roadmap)}
-                </div>
-                <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
-            </div>
-        )
-    }
-
-    if (area === 'ROADMAP') {
-        const reviewKind = str(details.reviewKind)
-        const description = str(details.description)
-        const tagList = tags(details.tags)
-        return (
-            <div className="space-y-3">
-                {reviewKind ? <div className="text-sm font-semibold text-(--gold-600) dark:text-(--gold-400)">{reviewKind}</div> : null}
-                {reviewKind ? renderPublished('roadmap-published-description', 'Published description', 'publishedDescription') : null}
-                {renderTextBlock(description, reviewKind ? 'Pending description' : 'Description', 'roadmap-description')}
-                <a className="roadmap-link" href={getRoadmapHash({name: 'detail', roadmapId: itemId})}
-                   onClick={() => rememberAdminOrigin(getRoadmapHash({name: 'detail', roadmapId: itemId}))}>
-                    Open roadmap →
-                </a>
-                {tagList.length > 0 ? (
-                    <div className="min-w-0">
-                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400) mb-1">Tags</div>
-                        <div className="flex flex-wrap gap-1">
-                            {tagList.map((tag) => (
-                                <span key={tag} className="tag-pill">#{tag}</span>
-                            ))}
-                        </div>
-                    </div>
-                ) : null}
-                {fullPage ? <Suspense fallback={null}><QueueRoadmapPreview roadmapId={itemId} /></Suspense> : null}
-            </div>
-        )
-    }
-
-    // Fallback: render unknown keys
-    return (
-        <div className="space-y-2">
-            {Object.entries(details).map(([key, value]) => {
-                if (Array.isArray(value)) {
-                    return (
-                        <div key={key} className="min-w-0">
-                            <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400)">{key}</div>
-                            <div className="flex flex-wrap gap-1 mt-1">
-                                {value.map((v, i) => (
-                                    <span key={i} className="inline-block px-2 py-0.5 text-xs font-semibold rounded-md bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                                        {String(v)}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-                    )
-                }
-                return renderMetaField(key, String(value))
-            })}
-        </div>
-    )
-}
 
 export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: ZitounaPageProps) {
     const {session, canContribute} = useAuth()
@@ -864,10 +652,10 @@ export function ZitounaPage({onCreatePost, onRequireLogin, onOpenPost, onBack}: 
                     filters={adminFilters}
                     areas={adminAreas}
                     onAreasChange={setAdminAreas}
-                    onModerate={async (item, decision) => {
+                    onModerate={async (item, decision, note) => {
                         setError(null)
                         try {
-                            await moderate(item, decision)
+                            await moderate(item, decision, note)
                             if (decision === 'withdraw') setNotice('Submission withdrawn from review.')
                             if (review) backToQueue()
                             else await loadAdmin()
@@ -979,77 +767,6 @@ function MaterialsPanel({
     )
 }
 
-function QueueEditForm({item, onSave, onCancel}: {
-    item: ModerationQueueItem
-    onSave: (payload: Record<string, unknown>) => Promise<void>
-    onCancel: () => void
-}) {
-    const d = item.details
-    const str = (v: unknown): string => (v == null ? '' : String(v))
-    const [form, setForm] = useState({
-        title: item.title,
-        text: str(item.area === 'FORUM' ? d.content : d.description),
-        gradeNote: str(d.grade),
-        solutionApproach: str(d.solutionApproach),
-        methodUsed: str(d.method),
-        roadmapFollowed: str(d.roadmap),
-    })
-    const [tags, setTags] = useState<TagItem[]>(() => orderInstitutions(
-        Array.isArray(d.tagItems) ? (d.tagItems as TagItem[]) : [],
-        Array.isArray(d.institutionOrder) ? (d.institutionOrder as number[]) : undefined))
-    const [proposals, setProposals] = useState<TagProposalItem[]>([])
-    const [tagProblems, setTagProblems] = useState<string[]>([])
-    const [error, setError] = useState<string | null>(null)
-    const [saving, setSaving] = useState(false)
-
-    const submit = async (event: FormEvent) => {
-        event.preventDefault()
-        setSaving(true)
-        setError(null)
-        const tagSelection = buildTagSelection(tags, proposals)
-        const payload = item.area === 'FORUM'
-            ? {title: form.title, content: form.text, tagSelection}
-            : item.area === 'ROADMAP'
-                ? {title: form.title, description: form.text, tagSelection}
-                : {
-                    title: form.title, description: form.text, type: d.type, gradeNote: form.gradeNote.trim(),
-                    solutionApproach: form.solutionApproach, methodUsed: form.methodUsed,
-                    roadmapFollowed: form.roadmapFollowed, tags: tagSelection,
-                }
-        try {
-            await onSave(payload)
-        } catch (reason) {
-            setError(getApiErrorMessage(reason, 'Unable to save the changes.'))
-            setSaving(false)
-        }
-    }
-
-    return (
-        <form className="material-form w-full" onSubmit={submit}>
-            <label>Title<input required value={form.title} onChange={(event) => setForm({...form, title: event.target.value})} /></label>
-            <label className="material-form__wide">{item.area === 'FORUM' ? 'Content' : 'Description'}<textarea rows={4} value={form.text} onChange={(event) => setForm({...form, text: event.target.value})} /></label>
-            {item.area === 'LEARNING_MATERIAL' ? (
-                <>
-                    <label>Grade<input inputMode="decimal" value={form.gradeNote} onChange={(event) => setForm({...form, gradeNote: event.target.value})} /></label>
-                    <label>How the solution was reached<input value={form.solutionApproach} onChange={(event) => setForm({...form, solutionApproach: event.target.value})} /></label>
-                    <label>Method used<input value={form.methodUsed} onChange={(event) => setForm({...form, methodUsed: event.target.value})} /></label>
-                    <RoadmapAutocomplete value={form.roadmapFollowed} onChange={(roadmapFollowed) => setForm({...form, roadmapFollowed})} />
-                </>
-            ) : null}
-            <div className="material-form__wide">
-                <TagAutocomplete selectedTags={tags} onChange={setTags} proposals={proposals}
-                                 onProposalsChange={setProposals} allowProposals checkRules
-                                 onRuleProblemsChange={setTagProblems} placeholder="Add relevant tags..." />
-            </div>
-            {error ? <p className="form-error material-form__wide">{error}</p> : null}
-            <div className="material-form__wide flex flex-wrap gap-1.5">
-                <button className="disabled:cursor-not-allowed disabled:opacity-50" disabled={saving || tagProblems.length > 0 || (tags.length === 0 && proposals.length === 0)} type="submit">{saving ? 'Saving…' : 'Save changes'}</button>
-                <button type="button" onClick={onCancel}>Cancel</button>
-            </div>
-        </form>
-    )
-}
-
 function AdminPanel({
                         review,
                         onBack,
@@ -1091,7 +808,7 @@ function AdminPanel({
     filters: ContentFilters
     areas: ModerationQueueItem['area'][]
     onAreasChange: (areas: ModerationQueueItem['area'][]) => void
-    onModerate: typeof moderate
+    onModerate: (item: ModerationQueueItem, decision: ModerationDecision, note: string) => Promise<void>
     onEdit: (item: ModerationQueueItem, payload: Record<string, unknown>) => Promise<void>
     onMergeTags: (ids: number[], name: string, typeId: number, field: string) => Promise<void>
     onManageTags: () => void
@@ -1112,7 +829,6 @@ function AdminPanel({
     const [saving, setSaving] = useState(false)
     const {createMutation, updateMutation, deleteMutation} = useFaqMutations();
     const [editingId, setEditingId] = useState<number | null>(null);
-    const [editingQueueKey, setEditingQueueKey] = useState<string | null>(null)
     const [mergeIds, setMergeIds] = useState<number[]>([])
     const [mergeName, setMergeName] = useState('')
     const [mergeTypeId, setMergeTypeId] = useState('')
@@ -1134,77 +850,11 @@ function AdminPanel({
         if (!tagForm.typeId && tagTypes.length > 0) setTagForm((current) => ({...current, typeId: tagTypes[0].id}))
     }, [tagForm.typeId, tagTypes])
 
-    const {session} = useAuth()
-    const withdraw = (item: ModerationQueueItem) => {
-        const prompt = item.details.reviewKind
-            ? 'Withdraw these changes? The proposed edits will be discarded. The published version will stay available.'
-            : 'Withdraw this submission from review? It will stay unpublished. You can edit and submit it again.'
-        if (window.confirm(prompt)) void onModerate(item, 'withdraw')
-    }
-
-    const renderItem = (item: ModerationQueueItem) => {
-        const viewerId = session?.user.id
-        const submitterId = item.details.revisionSubmittedById ?? item.authorId
-        const submittedByMe = viewerId != null && viewerId === submitterId
-        const ownedByMe = viewerId != null && viewerId === item.authorId
-        const key = `${item.area}-${item.id}`
-        return (
-            <article className="review-card" key={review ? `detail-${key}` : key}>
-                <small>{areaLabels[item.area]} · {item.authorUsername || 'Unknown author'}</small>
-                {review ? <h1>{item.title}</h1> : (
-                    <h4><a className="review-title" href={`#zitouna/admin/${item.area}/${item.id}`}>
-                        {item.title}
-                    </a></h4>
-                )}
-                {editingQueueKey === key ? (
-                    <div className="mt-3 review-details">
-                        <QueueEditForm item={item} onCancel={() => setEditingQueueKey(null)}
-                                       onSave={async (payload) => {
-                                           await onEdit(item, payload)
-                                           setEditingQueueKey(null)
-                                       }} />
-                    </div>
-                ) : (
-                    <div className="mt-3 review-details">
-                        <QueueItemDetails fullPage={Boolean(review)} area={item.area} itemId={item.id} details={item.details} />
-                    </div>
-                )}
-                {item.details.tagProblem ? (
-                    <div className="my-3">
-                        <p className="form-error">Needs a new tag selection: {String(item.details.tagProblem)}. Use Edit to choose valid tags before accepting.</p>
-                    </div>
-                ) : null}
-                {submittedByMe || ownedByMe ? (
-                    <p className="review-ownership">
-                        {submittedByMe ? 'You submitted this content.' : 'You are the author of this content.'}
-                        {' '}Another administrator must review it.
-                    </p>
-                ) : null}
-                <div className="review-actions">
-                    <button onClick={() => setEditingQueueKey(editingQueueKey === key ? null : key)}>Edit</button>
-                    {submittedByMe ? (
-                        <button onClick={() => withdraw(item)}>{item.details.reviewKind ? 'Withdraw changes' : 'Withdraw submission'}</button>
-                    ) : !ownedByMe ? (
-                        <>
-                            <button className="review-accept" disabled={Boolean(item.details.tagProblem)} onClick={() => void onModerate(item, 'approve')}>Accept</button>
-                            <button onClick={() => void onModerate(item, 'needs-fixing')}>Needs fixing</button>
-                            <button className="danger" onClick={() => void onModerate(item, 'reject')}>Reject</button>
-                        </>
-                    ) : null}
-                </div>
-            </article>
-        )
-    }
-
     if (review) {
-        const item = queue.find(entry => entry.area === review.area && entry.id === review.id)
         return (
-            <section className="section-shell review-page">
-                <button className="roadmap-link" onClick={onBack}>← Back to approval queue</button>
-                {item ? renderItem(item) : (
-                    loading ? null : <p className="empty-state">This submission is no longer awaiting review.</p>
-                )}
-            </section>
+            <ReviewDetailPage key={`${review.area}-${review.id}`} onBack={onBack} loading={loading}
+                              item={queue.find(entry => entry.area === review.area && entry.id === review.id)}
+                              onModerate={onModerate} onEdit={onEdit}/>
         )
     }
 
@@ -1231,7 +881,9 @@ function AdminPanel({
                 </fieldset>
             </ContentSearchBar>
             <div className="admin-grid">
-                <div><h3>Content awaiting review <span>{queueTotal}</span></h3>{queue.map(renderItem)}{!loading && queue.length === 0 ? <p className="empty-state">{filters.query || filters.tagIds.length > 0 || areas.length < allQueueAreas.length
+                <div><h3>Content awaiting review <span>{queueTotal}</span></h3>{queue.length > 0 ? (
+                    <ul className="queue-list">{queue.map((item) => <li key={`${item.area}-${item.id}`}><QueueRow item={item}/></li>)}</ul>
+                ) : null}{!loading && queue.length === 0 ? <p className="empty-state">{filters.query || filters.tagIds.length > 0 || areas.length < allQueueAreas.length
                     ? 'No content matches these filters.'
                     : 'The content queue is clear.'}</p> : null}
                     <Pagination currentPage={queuePage} totalPages={queueTotalPages} onPageChange={onQueuePageChange} />
