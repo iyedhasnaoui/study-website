@@ -2,13 +2,7 @@ import { memo, useMemo, type CSSProperties } from 'react'
 import { useInternalNode, useStore, type EdgeProps } from '@xyflow/react'
 
 import { OLIVE_GATE_KNOT, OLIVE_MERGE_KNOT, OLIVE_TRUNK_ID, type OliveFlowEdge } from './oliveGraph'
-import { branchCurve, branchWidth, leafCluster, leafPairs, olivePair, taperedOutline, twigCurve, type Obstacle } from './oliveBranchPath'
-
-/** Distance between leaf pairs: wider near the trunk, tighter on the thin outer twigs. */
-const spacingFor = (depth: number) => 38 - 14 * depth
-
-/** Stable pick per edge, so the same branches carry olives on every render. */
-const hashOf = (id: string) => [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
+import { branchCurve, leafCluster, olivePair, sideSprig, taperedOutline, trunkWidth, twigCurve, type Obstacle } from './oliveBranchPath'
 
 /** Every card's box, so leaves and olives can stay off them. Rebuilt only when the nodes change. */
 function useObstacles(): Obstacle[] {
@@ -27,7 +21,13 @@ function useObstacles(): Obstacle[] {
   )
 }
 
-/** A branch from one step up to the next, or a twig out to a note. Decorative: the cards carry the meaning. */
+/** How far apart twigs leave the same side of a card, at most. */
+const TWIG_SPREAD = 12
+
+/**
+ * A stretch of trunk up to the next step, a twig out to a side item, a short twig down a side
+ * column, or a faint link for any other connection. Decorative: the cards carry the meaning.
+ */
 function OliveBranchEdgeComponent({ id, source, target, data }: EdgeProps<OliveFlowEdge>) {
   const sourceNode = useInternalNode(source)
   const targetNode = useInternalNode(target)
@@ -40,35 +40,50 @@ function OliveBranchEdgeComponent({ id, source, target, data }: EdgeProps<OliveF
 
   const s = sourceNode.internals.positionAbsolute
   const t = targetNode.internals.positionAbsolute
-  const isTwig = data.kind === 'twig'
-  const right = data.side !== 'left'
+  const { kind } = data
+  const toRight = kind === 'link' ? t.x + tw / 2 > s.x + sw / 2 : data.side !== 'left'
 
-  const curve = isTwig
-    ? twigCurve(
-        { x: right ? s.x + sw : s.x, y: s.y + Math.min(sh, th) / 2 },
-        { x: right ? t.x : t.x + tw, y: t.y + th / 2 },
-      )
-    : branchCurve(
-        { x: s.x + sw / 2, y: data.fromGate ? s.y - OLIVE_GATE_KNOT : s.y },
-        { x: t.x + tw / 2, y: data.intoMerge ? t.y + th + OLIVE_MERGE_KNOT : t.y + th },
-      )
+  let curve
+  let outline
+  // Bark on the trunk, greener the further out a twig grows.
+  let depth = 0
+  if (kind === 'trunk') {
+    curve = branchCurve(
+      { x: s.x + sw / 2, y: data.fromGate ? s.y - OLIVE_GATE_KNOT : s.y },
+      { x: t.x + tw / 2, y: data.intoMerge ? t.y + th + OLIVE_MERGE_KNOT : t.y + th },
+    )
+    const scale = data.strand ? 0.8 : 1
+    outline = taperedOutline(curve, trunkWidth(data.sourceRank) * scale, trunkWidth(data.targetRank) * scale)
+  } else if (kind === 'subtwig') {
+    // Down the side column, near its inner edge (the trunk side).
+    const x = toRight ? s.x + 16 : s.x + sw - 16
+    curve = branchCurve({ x, y: s.y + sh }, { x: toRight ? t.x + 16 : t.x + tw - 16, y: t.y })
+    outline = taperedOutline(curve, 2, 1.5)
+    depth = 1
+  } else if (kind === 'twig') {
+    const spread = data.twigCount > 1 ? Math.min(TWIG_SPREAD, (sh - 16) / (data.twigCount - 1)) : 0
+    curve = twigCurve(
+      { x: toRight ? s.x + sw : s.x, y: s.y + sh / 2 + (data.twigIndex - (data.twigCount - 1) / 2) * spread },
+      { x: toRight ? t.x : t.x + tw, y: t.y + th / 2 },
+    )
+    outline = taperedOutline(curve, 3.5, 1.5)
+    depth = 0.35
+  } else {
+    curve = twigCurve({ x: toRight ? s.x + sw : s.x, y: s.y + sh / 2 }, { x: toRight ? t.x : t.x + tw, y: t.y + th / 2 })
+    outline = taperedOutline(curve, 1.5, 1.5)
+    depth = 1
+  }
 
-  // Bark near the trunk, olive-green on the thin outer twigs.
-  const depth = isTwig ? 1 : Math.min(1, Math.max(0, (data.targetRank - 1) / 3))
-  // A branch that skips ranks is drawn lighter, so it doesn't dominate the short ones.
-  const long = !isTwig && data.targetRank - data.sourceRank > 1
-  const scale = long ? 0.7 : 1
-  const outline = isTwig
-    ? taperedOutline(curve, 2.5, 1.5)
-    : taperedOutline(curve, Math.max(2.5, branchWidth(data.sourceRank) * scale), Math.max(2.5, branchWidth(data.targetRank) * scale))
+  const leaves =
+    // Every other twig on a side carries a few leaves, mid-way where the cards don't hide them.
+    kind === 'twig' && data.twigIndex % 2 === 0 ? leafCluster(curve, id, obstacles, 0.5) : kind === 'trunk' && data.sprig ? sideSprig(curve, data.sprig, id, obstacles) : ''
+  const fruit = kind === 'twig' && data.optional ? olivePair(curve, 0.8, obstacles) : null
 
-  const spacing = spacingFor(depth) * (long ? 1.6 : 1)
-  const leaves = leafPairs(curve, id, spacing, obstacles) + (isTwig ? '' : leafCluster(curve, id, obstacles))
-
-  const hangsOlives = isTwig || data.optional || (depth > 0.6 && hashOf(id) % 2 === 0)
-  const fruit = hangsOlives ? olivePair(curve, isTwig ? 0.55 : 0.72, obstacles) : null
-
-  const classes = ['olive-branch', data.optional ? 'olive-branch--optional' : '', long ? 'olive-branch--long' : ''].filter(Boolean).join(' ')
+  const classes = [
+    'olive-branch',
+    kind === 'twig' && data.optional ? 'olive-branch--optional' : '',
+    kind === 'link' ? 'olive-branch--link' : '',
+  ].filter(Boolean).join(' ')
 
   return (
     <g className={classes} style={{ '--depth': depth } as CSSProperties} aria-hidden="true">

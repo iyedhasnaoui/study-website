@@ -103,7 +103,7 @@
 /* Olive-tree view: bark near the trunk, olive on the thin twigs; cards keep their type colours. */
 .olive-branch__wood { fill: color-mix(in srgb, var(--olive-500) calc(var(--depth, 0) * 100%), var(--olive-bark)); }
 .olive-branch--optional { opacity: .6; }
-.olive-branch--long { opacity: .7; }
+.olive-branch--link { opacity: .5; }
 .olive-leaf { fill: var(--olive-silver); stroke: var(--olive-500); stroke-width: .6; stroke-linejoin: round; }
 .olive-stem { fill: none; stroke: var(--olive-500); stroke-width: 1; stroke-linecap: round; }
 .olive-drupe { fill: var(--olive-700); stroke: var(--olive-500); stroke-width: .6; }

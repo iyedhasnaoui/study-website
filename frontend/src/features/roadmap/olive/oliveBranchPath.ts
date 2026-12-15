@@ -3,9 +3,9 @@ export interface Point {
   y: number
 }
 
-/** Branches start thick at the trunk and thin out as they climb. */
-export function branchWidth(rank: number): number {
-  return Math.max(2.5, 10 * 0.72 ** Math.max(0, rank))
+/** The trunk starts thick at the main topic and thins slowly, so a long spine never turns into a twig. */
+export function trunkWidth(rank: number): number {
+  return Math.max(5, 12 * 0.94 ** Math.max(0, rank))
 }
 
 const SAMPLES = 20
@@ -90,27 +90,6 @@ function leafPath(x: number, y: number, angle: number, length: number, width: nu
   return `M${at(0, 0)}C${at(length * 0.25, -width)} ${at(length * 0.7, -width)} ${at(length, 0)}C${at(length * 0.7, width)} ${at(length * 0.25, width)} ${at(0, 0)}Z`
 }
 
-/** Parameters t along a curve at roughly equal distances: `spacing` apart, from `from` to `to` (0..1 of its length). */
-function evenlySpaced(curve: Point[], spacing: number, from: number, to: number): number[] {
-  const steps = 40
-  const lengths = [0]
-  let previous = curve[0]
-  for (let i = 1; i <= steps; i++) {
-    const { point } = sample(curve, i / steps)
-    lengths.push(lengths[i - 1] + Math.hypot(point.x - previous.x, point.y - previous.y))
-    previous = point
-  }
-  const total = lengths[steps]
-  const result: number[] = []
-  for (let d = total * from + spacing / 2; d <= total * to; d += spacing) {
-    let i = 1
-    while (i < steps && lengths[i] < d) i++
-    const span = lengths[i] - lengths[i - 1] || 1
-    result.push((i - 1 + (d - lengths[i - 1]) / span) / steps)
-  }
-  return result
-}
-
 /** Leaf outline for one leaf, unless it would reach into a card. */
 function freeLeaf(obstacles: Obstacle[], x: number, y: number, angle: number, length: number, width: number): string {
   const rad = (angle * Math.PI) / 180
@@ -118,25 +97,22 @@ function freeLeaf(obstacles: Obstacle[], x: number, y: number, angle: number, le
   return clear ? leafPath(x, y, angle, length, width) : ''
 }
 
-/** Pairs of narrow leaves along a curve, as one path. Leaves that would touch a card are left out. */
-export function leafPairs(curve: Point[], seed: string, spacing: number, obstacles: Obstacle[]): string {
-  const parts: string[] = []
-  evenlySpaced(curve, spacing, 0.14, 0.86).forEach((t, index) => {
-    const { point, tangent } = sample(curve, t)
-    const heading = (Math.atan2(tangent.y, tangent.x) * 180) / Math.PI
-    const length = 19 + jitter(seed, index) * 4
-    const spread = 38 + jitter(seed, index + 99) * 14
-    parts.push(
-      freeLeaf(obstacles, point.x, point.y, heading + spread, length, 3.2),
-      freeLeaf(obstacles, point.x, point.y, heading - spread, length, 3.2),
-    )
-  })
-  return parts.join('')
+/** Two small leaves off the side of a trunk stretch, pointing up and out. Leaves that would touch a card are left out. */
+export function sideSprig(curve: Point[], side: 'left' | 'right', seed: string, obstacles: Obstacle[]): string {
+  const { point, tangent } = sample(curve, 0.5)
+  const heading = (Math.atan2(tangent.y, tangent.x) * 180) / Math.PI
+  const turn = side === 'right' ? 1 : -1
+  // From the bark's edge, not its middle.
+  const x = point.x - turn * tangent.y * 4
+  const y = point.y + turn * tangent.x * 4
+  return [72, 44]
+    .map((angle, index) => freeLeaf(obstacles, x, y, heading + turn * angle, 17 + jitter(seed, index) * 3, 3))
+    .join('')
 }
 
 /** A small fan of three leaves at the end of a branch, angled away from the card it meets. */
-export function leafCluster(curve: Point[], seed: string, obstacles: Obstacle[]): string {
-  const { point, tangent } = sample(curve, 0.88)
+export function leafCluster(curve: Point[], seed: string, obstacles: Obstacle[], t = 0.88): string {
+  const { point, tangent } = sample(curve, t)
   const heading = (Math.atan2(tangent.y, tangent.x) * 180) / Math.PI
   return [-62, 0, 62]
     .map((turn, index) => freeLeaf(obstacles, point.x, point.y, heading + turn, 16 + jitter(seed, index + 7) * 3, 3))

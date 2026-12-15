@@ -2,7 +2,7 @@ import type { Edge, Node } from '@xyflow/react'
 
 import type { RoadmapGraphResponseDto } from '../types'
 import { nodeId, toFlowEdges, toFlowNodes, type FlowNode } from '../components/flowGraph'
-import { OLIVE_CARD_WIDTH, oliveLayout } from './oliveLayout'
+import { OLIVE_CARD_WIDTH, oliveEdgeKey, oliveLayout, type OliveEdgeKind, type OliveRole, type OliveSide } from './oliveLayout'
 
 export const OLIVE_TRUNK_ID = 'olive-trunk'
 export const OLIVE_TRUNK_WIDTH = 640
@@ -12,27 +12,34 @@ const TRUNK_OVERLAP = 24
 export interface OliveNodeExtras {
   /** Two or more branches grow into this step: they meet at a knot under it. */
   merge: boolean
-  /** A gate with branches: they leave from one knot above it. */
+  /** A gate the trunk grows on from: its strands leave from one knot above it. */
   gateKnot: boolean
-  /** Set on notes drawn beside their step. */
-  side: 'left' | 'right' | null
+  /** On the trunk, hanging beside it, or parked above the tree (unsaved draft): sets the card width. */
+  role: OliveRole
 }
 
 export type OliveFlowNode = Node<FlowNode['data'] & { olive: OliveNodeExtras }, 'oliveNode'>
 export type OliveTrunkNode = Node<Record<string, never>, 'oliveTrunk'>
 
 export interface OliveEdgeData extends Record<string, unknown> {
-  /** A twig to a note beside its step, or a branch growing up to the next step. */
-  kind: 'branch' | 'twig'
-  /** Distance of each end from the main topic: branches thin out as they climb. */
+  /** Trunk to the next step, twig out to a side item, short twig down its column, or any other link. */
+  kind: OliveEdgeKind
+  /** Distance of each end from the main topic: the trunk thins slowly as it climbs. */
   sourceRank: number
   targetRank: number
-  /** Branches leave a gate from one knot above it. */
+  /** One of several strands of a fork: a little thinner than the single trunk. */
+  strand: boolean
+  /** Strands leave a gate from one knot above it. */
   fromGate: boolean
-  /** Branches into a merge end at the knot under it. */
+  /** Strands into a merge end at the knot under it. */
   intoMerge: boolean
-  side: 'left' | 'right' | null
-  /** Optional steps hang on lighter branches. */
+  /** Twigs: which side of the trunk, and their place among the twigs leaving that side. */
+  side: OliveSide | null
+  twigIndex: number
+  twigCount: number
+  /** A bare stretch of the single trunk (not a fork strand) carries one small sprig, on this side. */
+  sprig: OliveSide | null
+  /** Optional side items hang on a lighter twig with olives at its tip. */
   optional: boolean
 }
 
@@ -45,13 +52,23 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
   const flowNodes = toFlowNodes(graph)
   const flowEdges = toFlowEdges(graph)
   const layout = oliveLayout(
-    graph.nodes.map((node) => ({ id: nodeId(node.id), nodeType: node.nodeType, positionX: node.positionX })),
+    graph.nodes.map((node) => ({
+      id: nodeId(node.id),
+      nodeType: node.nodeType,
+      positionX: node.positionX,
+      text: { title: node.title, description: node.description, gate: node.gate, hasLink: node.linkedRoadmapId != null },
+    })),
     flowEdges,
   )
   const dataById = new Map(flowNodes.map((node) => [node.id, node.data]))
-  const hasBranches = new Set(
-    flowEdges.filter((edge) => layout.sideNotes.get(edge.target)?.parent !== edge.source).map((edge) => edge.source),
-  )
+  const kindOf = (edge: { source: string; target: string }) => layout.edgeKind.get(oliveEdgeKey(edge.source, edge.target)) ?? 'link'
+  const trunkEdges = flowEdges.filter((edge) => kindOf(edge) === 'trunk')
+  const growsTrunk = new Set(trunkEdges.map((edge) => edge.source))
+  const hasSideItems = new Set([...layout.sideItems.values()].map((item) => item.anchor))
+  const rankSize = new Map<number, number>()
+  for (const [id, role] of layout.role) {
+    if (role === 'trunk') rankSize.set(layout.rank.get(id) as number, (rankSize.get(layout.rank.get(id) as number) ?? 0) + 1)
+  }
 
   const nodes: (OliveFlowNode | OliveTrunkNode)[] = flowNodes.map((node) => ({
     ...node,
@@ -61,8 +78,8 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
       ...node.data,
       olive: {
         merge: layout.merges.has(node.id),
-        gateKnot: node.data.gate && hasBranches.has(node.id),
-        side: layout.sideNotes.get(node.id)?.side ?? null,
+        gateKnot: node.data.gate && growsTrunk.has(node.id),
+        role: layout.role.get(node.id) ?? 'spare',
       },
     },
   }))
@@ -85,8 +102,12 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
   }
 
   const edges: OliveFlowEdge[] = flowEdges.map((edge) => {
-    const note = layout.sideNotes.get(edge.target)
-    const isTwig = note?.parent === edge.source
+    const kind = kindOf(edge)
+    const item = layout.sideItems.get(edge.target)
+    const sourceRank = layout.rank.get(edge.source) ?? 0
+    const targetRank = layout.rank.get(edge.target) ?? 0
+    const isTrunk = kind === 'trunk'
+    const strand = isTrunk && ((rankSize.get(sourceRank) ?? 1) > 1 || (rankSize.get(targetRank) ?? 1) > 1)
     return {
       id: edge.id,
       source: edge.source,
@@ -95,20 +116,29 @@ export function toOliveFlow(graph: RoadmapGraphResponseDto) {
       selectable: false,
       focusable: false,
       data: {
-        kind: isTwig ? 'twig' : 'branch',
-        sourceRank: layout.rank.get(edge.source) ?? 0,
-        targetRank: layout.rank.get(edge.target) ?? 0,
-        fromGate: !isTwig && Boolean(dataById.get(edge.source)?.gate),
-        intoMerge: !isTwig && layout.merges.has(edge.target),
-        side: isTwig ? note.side : null,
-        optional: dataById.get(edge.target)?.nodeType === 'OPTIONAL',
+        kind,
+        sourceRank,
+        targetRank,
+        strand,
+        fromGate: isTrunk && Boolean(dataById.get(edge.source)?.gate),
+        intoMerge: isTrunk && layout.merges.has(edge.target),
+        side: kind === 'twig' || kind === 'subtwig' ? (item?.side ?? null) : null,
+        twigIndex: kind === 'twig' ? (item?.index ?? 0) : 0,
+        twigCount: kind === 'twig' ? (item?.count ?? 1) : 1,
+        sprig: isTrunk && !strand && !hasSideItems.has(edge.source) ? (sourceRank % 2 === 0 ? 'right' : 'left') : null,
+        optional: kind !== 'trunk' && dataById.get(edge.target)?.nodeType === 'OPTIONAL',
       },
     }
   })
 
-  // The reader starts at the trunk with the first steps above it, then climbs.
+  // The reader starts at the trunk with the first steps above it, then climbs. Side items are left
+  // out so the view stays centred on the trunk; they show around it.
   const firstView = nodes
-    .filter((node) => node.id === OLIVE_TRUNK_ID || (layout.rank.get(node.id) ?? Infinity) <= FIRST_VIEW_RANKS)
+    .filter(
+      (node) =>
+        node.id === OLIVE_TRUNK_ID ||
+        (layout.role.get(node.id) === 'trunk' && (layout.rank.get(node.id) as number) <= FIRST_VIEW_RANKS),
+    )
     .map((node) => ({ id: node.id }))
 
   return { nodes, edges, firstView }

@@ -19,7 +19,9 @@ function OliveNodeComponent({ data, selected }: NodeProps<OliveFlowNode>) {
       className={[
         'roadmap-node olive-node relative flex flex-col items-center justify-center rounded-2xl border-2 px-3 text-center',
         isSub ? 'min-h-10 py-1.5' : 'min-h-12 py-2',
-        isNote ? 'olive-node--note w-36' : 'w-44',
+        // Width matches OLIVE_CARD_WIDTH / OLIVE_SIDE_WIDTH, which the layout reserves room for.
+        olive.role === 'side' ? 'w-30' : 'w-40',
+        isNote ? 'olive-node--note' : '',
         TYPE_STYLES[nodeType] ?? TYPE_STYLES.PRIMARY,
         selected ? 'is-selected' : '',
       ].join(' ')}
@@ -41,7 +43,7 @@ function OliveNodeComponent({ data, selected }: NodeProps<OliveFlowNode>) {
             <path d="M2 14C2 7 7 2 14 2c0 7-5 12-12 12Z M2 14 9 7" />
           </svg>
         ) : null}
-        <span>{title}</span>
+        <span className="line-clamp-3" title={title}>{title}</span>
       </p>
 
       {description && !isNote ? (
