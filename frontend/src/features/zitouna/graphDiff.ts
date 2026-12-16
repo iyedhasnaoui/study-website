@@ -1,8 +1,11 @@
 import type {RoadmapNodeType} from '../roadmap/types'
 
-/** One changed property of a step; values are raw (null = empty). `position` carries no values. */
+/**
+ * One changed property of a step; values are raw (null = empty). `position` carries no values;
+ * `links` values hold one line per link ("Forum post: Title", "Label (https://…)").
+ */
 export type GraphFieldChange = {
-    field: 'title' | 'subtitle' | 'notes' | 'type' | 'gate' | 'position' | 'linkedRoadmap'
+    field: 'title' | 'subtitle' | 'notes' | 'type' | 'gate' | 'position' | 'linkedRoadmap' | 'links'
     before: string | null
     after: string | null
 }
@@ -20,7 +23,7 @@ export type GraphDiff = {
     removedEdges: GraphEdgeChange[]
 }
 
-const FIELDS = new Set(['title', 'subtitle', 'notes', 'type', 'gate', 'position', 'linkedRoadmap'])
+const FIELDS = new Set(['title', 'subtitle', 'notes', 'type', 'gate', 'position', 'linkedRoadmap', 'links'])
 const NODE_TYPES = new Set(['ROOT', 'PRIMARY', 'SECONDARY', 'OPTIONAL', 'NOTE'])
 
 const list = (value: unknown): Record<string, unknown>[] =>

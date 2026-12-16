@@ -90,7 +90,7 @@ it('filters the queue by text, tag and post type, independently of the other tab
   expect(await screen.findByText('Queued roadmap')).toBeVisible()
   const search = screen.getByRole('textbox', { name: 'Search titles and descriptions' })
   expect(search).toHaveValue('')
-  expect(queueParams().at(-1)).toEqual({ areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 0, size: 10 })
+  expect(queueParams().at(-1)).toEqual({ areas: 'FORUM,ROADMAP,LEARNING_MATERIAL,VOUCH', page: 0, size: 10 })
 
   await userEvent.type(search, 'limits{Enter}')
   await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
@@ -98,9 +98,10 @@ it('filters the queue by text, tag and post type, independently of the other tab
   await userEvent.click(await screen.findByRole('option', { name: '#Calculus' }))
   await userEvent.click(screen.getByRole('checkbox', { name: 'Forum post' }))
   await waitFor(() => expect(queueParams().at(-1)).toEqual(
-    { q: 'limits', tagIds: '3', areas: 'ROADMAP,LEARNING_MATERIAL', page: 0, size: 10 }))
+    { q: 'limits', tagIds: '3', areas: 'ROADMAP,LEARNING_MATERIAL,VOUCH', page: 0, size: 10 }))
 
   await userEvent.click(screen.getByRole('checkbox', { name: 'Roadmap' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Vouch' }))
   const requests = queueParams().length
   await userEvent.click(screen.getByRole('checkbox', { name: 'Learning material' }))
   expect(await screen.findByText('No content matches these filters.')).toBeVisible()
@@ -110,7 +111,7 @@ it('filters the queue by text, tag and post type, independently of the other tab
   await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
   expect(await screen.findByText('Queued roadmap')).toBeVisible()
   expect(screen.getByRole('checkbox', { name: 'Forum post' })).toBeChecked()
-  expect(queueParams().at(-1)).toEqual({ areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 0, size: 10 })
+  expect(queueParams().at(-1)).toEqual({ areas: 'FORUM,ROADMAP,LEARNING_MATERIAL,VOUCH', page: 0, size: 10 })
 })
 
 it('paginates the queue and steps back a page when the last item on the last page is moderated', async () => {
@@ -139,7 +140,7 @@ it('paginates the queue and steps back a page when the last item on the last pag
   await userEvent.click(await screen.findByRole('button', { name: 'Accept' }))
   expect(await screen.findByText('Item 1')).toBeVisible()
   expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
-  expect(get).toHaveBeenCalledWith('/api/admin/moderation', { params: { areas: 'FORUM,ROADMAP,LEARNING_MATERIAL', page: 1, size: 10 } })
+  expect(get).toHaveBeenCalledWith('/api/admin/moderation', { params: { areas: 'FORUM,ROADMAP,LEARNING_MATERIAL,VOUCH', page: 1, size: 10 } })
 })
 
 it('opens a full review by area and id and returns to the filtered queue', async () => {

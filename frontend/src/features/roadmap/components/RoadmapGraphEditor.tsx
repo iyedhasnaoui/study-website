@@ -39,6 +39,7 @@ import {
 } from './flowGraph'
 import { NODE_TYPE_LABELS, type RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { RoadmapNodeInspector } from './RoadmapNodeInspector'
+import { toLinkInput } from '../nodeLinks'
 import { RoadmapOverlayPanel } from './RoadmapOverlayPanel'
 import { useFocusSelectedNode } from './useFocusSelectedNode'
 import { isOliveDecorId, toOliveFlowFrom } from '../olive/oliveGraph'
@@ -289,6 +290,8 @@ function GraphCanvas({
           nodeType: type,
           gate: false,
           linkedRoadmapId: null,
+          links: [],
+          vouches: [],
         },
       }
 
@@ -362,6 +365,7 @@ function GraphCanvas({
         positionX: Math.round(node.position.x),
         positionY: Math.round(node.position.y),
         gate: node.data.gate,
+        links: (node.data.links ?? []).map(toLinkInput),
       })),
       edges: edges.map((edge) => ({ sourceRef: edge.source, targetRef: edge.target })),
     }
@@ -643,6 +647,7 @@ function GraphCanvas({
             onClose={closePanel}
           >
             <RoadmapNodeInspector
+              roadmapId={roadmapId}
               node={selectedNode}
               canEdit={canEdit}
               outgoingCount={outgoingCount}

@@ -48,6 +48,7 @@ public class ZitounaService {
     private final ThumbnailService thumbnailService;
     private final com.studywebsite.service.roadmap.RoadmapRevisionService roadmapRevisions;
     private final com.studywebsite.service.media.ForumAttachmentService forumAttachments;
+    private final com.studywebsite.service.roadmap.RoadmapVouchService roadmapVouches;
 
     @Transactional(readOnly = true)
     public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds) {
@@ -460,7 +461,19 @@ public class ZitounaService {
                         material.isDeletionRequested() ? material.getDeletionRequestedAt()
                                 : material.getRevisionStatus() == null ? material.getCreatedAt() : material.getUpdatedAt(),
                         materialReviewDetails(material), material.reviewTags(), material.reviewInstitutionOrder()));
-        return Stream.of(forum, roadmaps, materials).flatMap(stream -> stream)
+        // A vouch is reviewed on its own, independent of any edit of its roadmap; it shows the roadmap's tags.
+        Stream<ZitounaDtos.ModerationQueueItem> vouches = roadmapVouches.pending().stream()
+                .filter(vouch -> matchesQueueFilters(vouch.getNode().getRoadmap().getTags(), requestedTags, cleanQuery,
+                        roadmapVouches.reviewTitle(vouch),
+                        safe(vouch.getNote()) + " " + safe(vouch.getNode().getRoadmap().getTitle())))
+                .map(vouch -> {
+                    Map<String, Object> details = roadmapVouches.reviewDetails(vouch);
+                    details.put("tags", vouch.getNode().getRoadmap().getTags().stream().map(ZitounaTag::getName).sorted().toList());
+                    return new ZitounaDtos.ModerationQueueItem("VOUCH", vouch.getId(), roadmapVouches.reviewTitle(vouch),
+                            userId(vouch.getVoucher()), username(vouch.getVoucher()), ModerationStatus.PENDING,
+                            vouch.getCreatedAt(), details);
+                });
+        return Stream.of(forum, roadmaps, materials, vouches).flatMap(stream -> stream)
                 .filter(item -> areas.isEmpty() || areas.contains(item.area()))
                 .sorted(Comparator.comparing(ZitounaDtos.ModerationQueueItem::submittedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())))
@@ -729,6 +742,10 @@ public class ZitounaService {
         boolean withdrawing = status == ModerationStatus.WITHDRAWN;
         Set<ZitounaTag> entityTags = null;
         switch (area.toUpperCase(Locale.ROOT)) {
+            case "VOUCH" -> {
+                roadmapVouches.decide(actor, id, status, note, expectedVersion);
+                return;
+            }
             case "FORUM" -> {
                 ForumPost post = forumPostRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("Forum post not found"));
                 requireIndependentReview(actor, post.getAuthor(), post.getRevisionSubmittedById(),

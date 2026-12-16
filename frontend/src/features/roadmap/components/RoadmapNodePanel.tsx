@@ -2,10 +2,20 @@ import { YouTubeEmbeds } from '../../../components/YouTubeEmbeds'
 import { MarkdownViewer } from './MarkdownViewer'
 import type { RoadmapFlowNodeData } from './RoadmapFlowNode'
 import { getRoadmapHash } from '../roadmapRoutes'
+import { RoadmapNodeLinks } from './RoadmapNodeLinks'
+import { RoadmapNodeVouches } from './RoadmapNodeVouches'
 
-/** Read-only details of the node picked in the preview. */
-export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
-  const { title, description, content, linkedRoadmapId } = data
+/**
+ * Read-only details of the node picked in the preview. With `vouchRoadmapId` signed-in contributors can
+ * vouch for the step ("I did this step").
+ */
+export function RoadmapNodePanel({ data, vouchRoadmapId, roadmapAuthorId }: {
+  data: RoadmapFlowNodeData
+  vouchRoadmapId?: number
+  /** The author gets no vouch controls here: they edit "Vouched by" in edit mode. */
+  roadmapAuthorId?: number | null
+}) {
+  const { title, description, content, linkedRoadmapId, links, vouches, dbId } = data
 
   return (
     <div className="flex flex-col gap-2">
@@ -24,6 +34,10 @@ export function RoadmapNodePanel({ data }: { data: RoadmapFlowNodeData }) {
       ) : (
         <p className="roadmap-muted text-sm">No notes for this step yet.</p>
       )}
+
+      <RoadmapNodeLinks links={links} />
+
+      <RoadmapNodeVouches roadmapId={vouchRoadmapId} nodeId={dbId} vouches={vouches} roadmapAuthorId={roadmapAuthorId} />
 
       <YouTubeEmbeds text={`${description ?? ''}\n${content ?? ''}`} />
     </div>

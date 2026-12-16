@@ -8,6 +8,8 @@ import type { RoadmapGraphResponseDto } from '../features/roadmap/types'
 const setCenter = vi.fn()
 
 // jsdom cannot lay a board out, so React Flow is reduced to one selecting button per node.
+// Step panels list who vouched for a step, which reads the session.
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: null, canContribute: false }) }))
 vi.mock('@xyflow/react', async (importOriginal) => {
   const { useEffect, useState } = await import('react')
   type Node = { id: string; selected?: boolean; className?: string; position: { x: number; y: number } }

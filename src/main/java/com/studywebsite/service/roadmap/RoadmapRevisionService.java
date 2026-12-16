@@ -4,6 +4,8 @@ import com.studywebsite.dto.RoadmapGraphSaveDto;
 import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.Roadmap;
 import com.studywebsite.model.RoadmapEdge;
+import com.studywebsite.model.RoadmapLinkTarget;
+import com.studywebsite.model.RoadmapNodeLink;
 import com.studywebsite.model.RoadmapNode;
 import com.studywebsite.model.RoadmapNodeType;
 import com.studywebsite.model.User;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Edits of an approved roadmap wait in a pending revision: a full copy of its title, description,
@@ -45,6 +48,7 @@ public class RoadmapRevisionService {
     private final RoadmapRepository roadmapRepository;
     private final RoadmapNodeRepository nodeRepository;
     private final ObjectMapper objectMapper;
+    private final RoadmapLinkService linkService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -54,7 +58,21 @@ public class RoadmapRevisionService {
 
     public record SnapshotNode(Long id, String title, String description, String content,
                                RoadmapNodeType nodeType, Double positionX, Double positionY,
-                               Boolean gate, Long linkedRoadmapId) {
+                               Boolean gate, Long linkedRoadmapId, List<SnapshotLink> links) {
+        public SnapshotNode {
+            // Revisions saved before steps had links carry none.
+            links = links == null ? List.of() : List.copyOf(links);
+        }
+    }
+
+    public record SnapshotLink(RoadmapLinkTarget targetType, Long targetId, String url, String label) {
+        static SnapshotLink of(RoadmapNodeLink link) {
+            return new SnapshotLink(link.getTargetType(), link.getTargetId(), link.getUrl(), link.getLabel());
+        }
+
+        RoadmapNodeLink toLink() {
+            return new RoadmapNodeLink(targetType, targetId, url, label);
+        }
     }
 
     public record SnapshotEdge(Long sourceId, Long targetId) {
@@ -72,7 +90,10 @@ public class RoadmapRevisionService {
     public record NodeChange(Long id, String title, RoadmapNodeType nodeType, List<FieldChange> changes) {
     }
 
-    /** `field` is one of title, subtitle, notes, type, gate, position, linkedRoadmap; values are raw (null = empty). */
+    /**
+     * `field` is one of title, subtitle, notes, type, gate, position, linkedRoadmap, links; values are raw
+     * (null = empty). For links, each value holds one line per link.
+     */
     public record FieldChange(String field, String before, String after) {
     }
 
@@ -149,7 +170,9 @@ public class RoadmapRevisionService {
                     input.getContent(),
                     input.getNodeType() == null ? RoadmapNodeType.PRIMARY : input.getNodeType(),
                     input.getPositionX(), input.getPositionY(), Boolean.TRUE.equals(input.getGate()),
-                    previous == null ? null : previous.linkedRoadmapId()));
+                    previous == null ? null : previous.linkedRoadmapId(),
+                    RoadmapLinkService.normalize(input.getLinks(), input.getTitle()).stream()
+                            .map(SnapshotLink::of).toList()));
             idsByRef.put(input.getRef(), id);
         }
 
@@ -161,6 +184,14 @@ public class RoadmapRevisionService {
             if (seen.add(source + "->" + target)) edges.add(new SnapshotEdge(source, target));
         }
         roadmap.setPendingGraph(write(new Snapshot(nodes, edges)));
+    }
+
+    /** The links each step has now: in the open revision, else in the published graph. Keyed by node id. */
+    public Map<Long, List<RoadmapNodeLink>> currentLinks(Roadmap roadmap) {
+        Map<Long, List<RoadmapNodeLink>> links = new HashMap<>();
+        snapshot(roadmap).nodes().forEach(node ->
+                links.put(node.id(), node.links().stream().map(SnapshotLink::toLink).toList()));
+        return links;
     }
 
     /** Splits a step of the revision into a new roadmap (queued like any new one); the revision keeps a link. */
@@ -192,6 +223,11 @@ public class RoadmapRevisionService {
         if (roadmap.getRevisionStatus() == null) return null;
         Snapshot published = publishedSnapshot(roadmap.getId());
         Snapshot pending = snapshot(roadmap);
+        List<RoadmapNodeLink> allLinks = new ArrayList<>();
+        Stream.concat(published.nodes().stream(), pending.nodes().stream())
+                .forEach(node -> node.links().forEach(link -> allLinks.add(link.toLink())));
+        Map<String, RoadmapLinkService.Resolution> titles =
+                linkService.resolve(allLinks, com.studywebsite.security.CurrentUser.find().orElse(null));
         Map<Long, SnapshotNode> before = new LinkedHashMap<>();
         published.nodes().forEach(node -> before.put(node.id(), node));
         Map<Long, SnapshotNode> after = new LinkedHashMap<>();
@@ -205,7 +241,7 @@ public class RoadmapRevisionService {
                 added.add(new NodeChange(node.id(), node.title(), node.nodeType(), List.of()));
                 continue;
             }
-            List<FieldChange> changes = fieldChanges(old, node);
+            List<FieldChange> changes = fieldChanges(old, node, titles);
             if (!changes.isEmpty()) changed.add(new NodeChange(node.id(), node.title(), node.nodeType(), changes));
         }
         List<NodeChange> removed = published.nodes().stream()
@@ -226,7 +262,8 @@ public class RoadmapRevisionService {
         return new GraphDiff(added, removed, changed, addedEdges, removedEdges);
     }
 
-    private static List<FieldChange> fieldChanges(SnapshotNode before, SnapshotNode after) {
+    private static List<FieldChange> fieldChanges(SnapshotNode before, SnapshotNode after,
+                                                  Map<String, RoadmapLinkService.Resolution> titles) {
         List<FieldChange> changes = new ArrayList<>();
         addChange(changes, "title", before.title(), after.title());
         addChange(changes, "subtitle", blankToNull(before.description()), blankToNull(after.description()));
@@ -240,7 +277,14 @@ public class RoadmapRevisionService {
         }
         addChange(changes, "linkedRoadmap", before.linkedRoadmapId() == null ? null : before.linkedRoadmapId().toString(),
                 after.linkedRoadmapId() == null ? null : after.linkedRoadmapId().toString());
+        if (!before.links().equals(after.links())) {
+            changes.add(new FieldChange("links", describeLinks(before, titles), describeLinks(after, titles)));
+        }
         return changes;
+    }
+
+    private static String describeLinks(SnapshotNode node, Map<String, RoadmapLinkService.Resolution> titles) {
+        return RoadmapLinkService.describe(node.links().stream().map(SnapshotLink::toLink).toList(), titles);
     }
 
     private static void addChange(List<FieldChange> changes, String field, String before, String after) {
@@ -327,6 +371,7 @@ public class RoadmapRevisionService {
             node.setPositionY(source.positionY());
             node.setGate(source.gate());
             node.setLinkedRoadmapId(source.linkedRoadmapId());
+            source.links().forEach(link -> node.getLinks().add(link.toLink()));
             nodes.put(source.id(), node);
         }
         List<RoadmapEdge> edges = new ArrayList<>();
@@ -356,6 +401,7 @@ public class RoadmapRevisionService {
             input.setPositionX(node.positionX());
             input.setPositionY(node.positionY());
             input.setGate(node.gate());
+            input.setLinks(node.links().stream().map(RoadmapRevisionService::linkInput).toList());
             payload.getNodes().add(input);
         }
         for (SnapshotEdge edge : pending.edges()) {
@@ -385,7 +431,7 @@ public class RoadmapRevisionService {
         List<SnapshotNode> nodes = graphService.findNodes(roadmapId).stream()
                 .map(node -> new SnapshotNode(node.getId(), node.getTitle(), node.getDescription(), node.getContent(),
                         node.getNodeType(), node.getPositionX(), node.getPositionY(), node.getGate(),
-                        node.getLinkedRoadmapId()))
+                        node.getLinkedRoadmapId(), node.getLinks().stream().map(SnapshotLink::of).toList()))
                 .toList();
         List<SnapshotEdge> edges = graphService.findEdges(roadmapId).stream()
                 .map(edge -> new SnapshotEdge(edge.getSourceNode().getId(), edge.getTargetNode().getId()))
@@ -412,7 +458,16 @@ public class RoadmapRevisionService {
 
     private SnapshotNode withLink(SnapshotNode node, Long linkedRoadmapId) {
         return new SnapshotNode(node.id(), node.title(), node.description(), node.content(), node.nodeType(),
-                node.positionX(), node.positionY(), node.gate(), linkedRoadmapId);
+                node.positionX(), node.positionY(), node.gate(), linkedRoadmapId, node.links());
+    }
+
+    private static RoadmapGraphSaveDto.LinkInput linkInput(SnapshotLink link) {
+        RoadmapGraphSaveDto.LinkInput input = new RoadmapGraphSaveDto.LinkInput();
+        input.setTargetType(link.targetType());
+        input.setTargetId(link.targetId());
+        input.setUrl(link.url());
+        input.setLabel(link.label());
+        return input;
     }
 
     private String write(Snapshot snapshot) {

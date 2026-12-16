@@ -1,5 +1,7 @@
 package com.studywebsite.dto;
 
+import com.studywebsite.model.RoadmapLinkTarget;
+import com.studywebsite.model.RoadmapNodeLink;
 import com.studywebsite.model.RoadmapNodeType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -57,6 +59,27 @@ public class RoadmapGraphSaveDto {
         private Boolean gate;
 
         private Long linkedRoadmapId;
+
+        /** Replaces the step's links. Null keeps none. */
+        @Valid
+        @Size(max = RoadmapNodeLink.MAX_PER_NODE, message = "A step can have at most 10 links")
+        private List<LinkInput> links = new ArrayList<>();
+    }
+
+    /** Either an inside link ({@code targetType} + {@code targetId}) or an outside link ({@code url}, optional label). */
+    @Data
+    @NoArgsConstructor
+    public static class LinkInput {
+
+        private RoadmapLinkTarget targetType;
+
+        private Long targetId;
+
+        @Size(max = RoadmapNodeLink.MAX_URL, message = "Links can be at most 2000 characters")
+        private String url;
+
+        @Size(max = RoadmapNodeLink.MAX_LABEL, message = "Link labels can be at most 120 characters")
+        private String label;
     }
 
     @Data

@@ -2,6 +2,8 @@ import {lazy, Suspense, useState, type ReactNode} from 'react'
 import {ReviewFileList} from '../ReviewFileList'
 import {readReviewFiles, type ReviewFile} from '../reviewFiles'
 import {getRoadmapHash} from '../../roadmap/roadmapRoutes'
+import {LINK_TARGET_LABELS, linkHref} from '../../roadmap/nodeLinks'
+import type {RoadmapVouchTarget} from '../../roadmap/types'
 import {rememberAdminOrigin} from '../../../lib/zitounaOrigin'
 import type {ReviewField} from './ReviewDiff'
 import {graphHighlight, readGraphDiff} from '../graphDiff'
@@ -173,6 +175,45 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
                     </>
                 )}
                 <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />
+            </div>
+        )
+    }
+
+    if (area === 'VOUCH') {
+        const roadmapId = Number(details.roadmapId)
+        const nodeId = Number(details.nodeId)
+        const stepHash = getRoadmapHash({name: 'node', roadmapId, nodeId})
+        const targetType = str(details.targetType) as RoadmapVouchTarget | ''
+        const targetId = details.targetId == null ? null : Number(details.targetId)
+        const targetTitle = str(details.targetTitle)
+        const targetLink = targetType && targetId != null
+            ? linkHref({targetType, targetId, url: null, label: null, available: true})
+            : null
+        const addedBy = details.addedBySelf ? 'The member themselves' : str(details.addedBy) || 'Unknown'
+        return (
+            <div className="space-y-3">
+                <p className="text-sm leading-6">
+                    <strong>{str(details.voucherUsername)}</strong> confirms having done this roadmap step.
+                    Readers see it as “Confirmed by …” once accepted.
+                </p>
+                {renderMetaField('Step', str(details.nodeTitle))}
+                {renderMetaField('Roadmap', str(details.roadmapTitle) + (details.roadmapPublished ? '' : ' (not published yet)'))}
+                {renderMetaField('Added by', addedBy)}
+                {renderTextBlock(str(details.note), 'Note', 'vouch-note')}
+                {targetType && targetLink ? (
+                    <div className="min-w-0">
+                        <div className="text-xs font-bold uppercase tracking-widest text-(--gold-600) dark:text-(--gold-400)">
+                            Linked {LINK_TARGET_LABELS[targetType].toLowerCase()}
+                        </div>
+                        {targetTitle ? (
+                            <a className="roadmap-link" href={targetLink}
+                               onClick={() => rememberAdminOrigin(targetLink)}>{targetTitle}</a>
+                        ) : <p className="text-sm leading-6">Removed or no longer public</p>}
+                    </div>
+                ) : null}
+                <a className="roadmap-link" href={stepHash} onClick={() => rememberAdminOrigin(stepHash)}>
+                    Open the step in its roadmap →
+                </a>
             </div>
         )
     }

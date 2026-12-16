@@ -103,7 +103,8 @@ export interface FaqEntry {
 }
 
 export interface ModerationQueueItem {
-  area: Exclude<FeedArea, 'FAQ'>
+  /** VOUCH: a member confirming a roadmap step (Step 15), reviewed on its own. */
+  area: Exclude<FeedArea, 'FAQ'> | 'VOUCH'
   id: number
   title: string
   authorId: number | null

@@ -7,10 +7,14 @@ import { MIN_NODES } from '../graphRules'
 import { MAX_SUBTITLE } from '../limits'
 import { CharacterCount } from './CharacterCount'
 import { getRoadmapHash } from '../roadmapRoutes'
+import { RoadmapNodeLinkEditor } from './RoadmapNodeLinkEditor'
+import { RoadmapNodeLinks } from './RoadmapNodeLinks'
+import { RoadmapNodeVouches } from './RoadmapNodeVouches'
 
 const EDITABLE_TYPES: RoadmapNodeType[] = ['PRIMARY', 'SECONDARY', 'OPTIONAL', 'NOTE']
 
 interface RoadmapNodeInspectorProps {
+  roadmapId: number
   node: Node<RoadmapFlowNodeData>
   canEdit: boolean
   outgoingCount: number
@@ -28,6 +32,7 @@ const fieldClass =
   'w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-(--gold-500) focus:ring-2 focus:ring-(--gold-500)/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-(--gold-400) dark:focus:ring-(--gold-500)/20'
 
 export function RoadmapNodeInspector({
+  roadmapId,
   node,
   canEdit,
   outgoingCount,
@@ -119,6 +124,19 @@ export function RoadmapNodeInspector({
             />
           </label>
 
+          <RoadmapNodeLinkEditor
+            roadmapId={roadmapId}
+            links={node.data.links ?? []}
+            onChange={(links) => onChange({ links })}
+          />
+
+          <RoadmapNodeVouches
+            roadmapId={roadmapId}
+            nodeId={node.data.dbId}
+            vouches={node.data.vouches}
+            canAddOthers
+          />
+
           <label
             className={[
               'flex items-start gap-2 rounded-xl border p-3',
@@ -204,6 +222,8 @@ export function RoadmapNodeInspector({
               <p className="text-sm text-slate-400 dark:text-zinc-500">No notes for this step yet.</p>
             )}
           </div>
+          <RoadmapNodeLinks links={node.data.links} />
+          <RoadmapNodeVouches nodeId={node.data.dbId} vouches={node.data.vouches} />
         </div>
       )}
     </div>

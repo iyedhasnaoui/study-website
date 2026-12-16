@@ -272,7 +272,7 @@ export function RoadmapDetailPage({
 
           {detailsForm}
 
-          <RoadmapPreview key={`${focusNodeId ?? 'all'}:${viewMode}`} graph={graph} focusNodeId={focusNodeId} mode={viewMode} />
+          <RoadmapPreview key={`${focusNodeId ?? 'all'}:${viewMode}`} graph={graph} focusNodeId={focusNodeId} mode={viewMode} allowVouching />
         </>
       )}
     </main>

@@ -180,6 +180,7 @@ const GRAPH_FIELD_LABELS: Record<GraphFieldChange['field'], string> = {
     gate: 'Gate',
     position: 'Position',
     linkedRoadmap: 'Own roadmap',
+    links: 'Links',
 }
 
 /** Steps and connections a roadmap edit adds, removes or changes (admin review page, Step 7). */
@@ -280,9 +281,29 @@ function GraphFieldValue({change}: {change: GraphFieldChange}) {
             return <ValueChange before={before === 'true' ? 'Gate' : 'No gate'} after={after === 'true' ? 'Gate' : 'No gate'}/>
         case 'linkedRoadmap':
             return <ValueChange before={before ? 'Linked' : ''} after={after ? 'Linked' : ''}/>
+        case 'links':
+            return <LinkChanges before={before} after={after}/>
         default:
             return <ValueChange before={before ?? ''} after={after ?? ''}/>
     }
+}
+
+/** Links added and removed on a step, one per line; links kept as they were are not repeated. */
+function LinkChanges({before, after}: {before: string | null; after: string | null}) {
+    const lines = (value: string | null) => (value ? value.split('\n').filter((line) => line.trim()) : [])
+    const old = lines(before)
+    const next = lines(after)
+    const removed = old.filter((line) => !next.includes(line))
+    const added = next.filter((line) => !old.includes(line))
+    if (removed.length === 0 && added.length === 0) {
+        return <span className="review-diff__text">Order changed</span>
+    }
+    return (
+        <ul className="review-graph-diff__links">
+            {removed.map((line) => <li key={`-${line}`}><Removed>{line}</Removed></li>)}
+            {added.map((line) => <li key={`+${line}`}><Added>{line}</Added></li>)}
+        </ul>
+    )
 }
 
 function typeLabel(value: string | null): string {

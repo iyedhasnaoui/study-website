@@ -77,7 +77,7 @@ const getMaterialIdFromHash = (hash: string): number | null => {
 const isMaterialEditHash = (hash: string) => /^#zitouna\/materials\/\d+\/edit$/.test(hash)
 
 function reviewFromHash(hash: string) {
-    const match = /^#zitouna\/admin\/(FORUM|LEARNING_MATERIAL|ROADMAP)\/(\d+)$/.exec(hash)
+    const match = /^#zitouna\/admin\/(FORUM|LEARNING_MATERIAL|ROADMAP|VOUCH)\/(\d+)$/.exec(hash)
     return match ? {area: match[1] as ModerationQueueItem['area'], id: Number(match[2])} : null
 }
 

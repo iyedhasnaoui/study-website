@@ -253,6 +253,7 @@ public class RoadmapGraphService {
         copy.setNodeType(source.getNodeType());
         copy.setGate(source.getGate());
         copy.setLinkedRoadmapId(source.getLinkedRoadmapId());
+        source.getLinks().forEach(link -> copy.getLinks().add(link.copy()));
         copy.setPositionX(source.getPositionX() - offsetX);
         copy.setPositionY(source.getPositionY() - offsetY);
         return copy;
@@ -320,6 +321,8 @@ public class RoadmapGraphService {
             node.setPositionX(input.getPositionX());
             node.setPositionY(input.getPositionY());
             node.setGate(Boolean.TRUE.equals(input.getGate()));
+            node.getLinks().clear();
+            node.getLinks().addAll(RoadmapLinkService.normalize(input.getLinks(), input.getTitle()));
 
             nodesByRef.put(input.getRef(), node);
         }
@@ -393,6 +396,7 @@ public class RoadmapGraphService {
                 rootCount++;
                 rootRef = input.getRef();
             }
+            RoadmapLinkService.normalize(input.getLinks(), input.getTitle());
         }
 
         if (rootCount != 1) {

@@ -21,4 +21,9 @@ public class RoadmapNodeResponseDto {
     private Double positionY;
     private Boolean gate;
     private Long linkedRoadmapId;
+    @Builder.Default
+    private java.util.List<RoadmapNodeLinkDto> links = new java.util.ArrayList<>();
+    /** People confirming the step, as the viewer may see them (readers: accepted ones only). */
+    @Builder.Default
+    private java.util.List<RoadmapNodeVouchDto> vouches = new java.util.ArrayList<>();
 }

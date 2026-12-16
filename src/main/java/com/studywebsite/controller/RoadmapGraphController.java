@@ -4,7 +4,12 @@ import com.studywebsite.dto.RoadmapGraphResponseDto;
 import com.studywebsite.dto.RoadmapGraphSaveDto;
 import com.studywebsite.model.Roadmap;
 import com.studywebsite.model.RoadmapEdge;
+import com.studywebsite.model.RoadmapLinkTarget;
 import com.studywebsite.model.RoadmapNode;
+import com.studywebsite.model.ZitounaTag;
+import com.studywebsite.dto.zitouna.ZitounaDtos;
+import com.studywebsite.service.ZitounaService;
+import com.studywebsite.service.roadmap.RoadmapLinkService;
 import com.studywebsite.repository.UserRepository;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
 import com.studywebsite.security.CurrentUser;
@@ -21,6 +26,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/roadmaps/{roadmapId}")
@@ -33,6 +40,8 @@ public class RoadmapGraphController {
     private final RoadmapGraphValidator validator;
     private final RoadmapRevisionService revisions;
     private final RoadmapMapper mapper;
+    private final RoadmapLinkService linkService;
+    private final ZitounaService zitounaService;
 
     @GetMapping("/graph")
     public ResponseEntity<RoadmapGraphResponseDto> getGraph(@PathVariable Long roadmapId) {
@@ -53,6 +62,8 @@ public class RoadmapGraphController {
             @Valid @RequestBody RoadmapGraphSaveDto payload) {
 
         Roadmap roadmap = requireEditableRoadmap(roadmapId);
+        // New inside links must point at published content; links a step already had are kept as they are.
+        linkService.checkNewTargets(roadmap.getId(), payload, revisions.currentLinks(roadmap), CurrentUser.require());
         if (revisions.editsGoToRevision(roadmap)) {
             // The approved graph stays public; the edit waits in the pending revision.
             revisions.open(roadmap);
@@ -88,6 +99,56 @@ public class RoadmapGraphController {
         }
         return ResponseEntity.created(URI.create("/api/roadmaps/" + extracted.getId() + "/graph"))
                 .body(readGraph(roadmapService.getByIdWithTags(extracted.getId()), principal));
+    }
+
+    /**
+     * Published content an editor can link a step to. By default only items sharing at least one tag with the
+     * roadmap (its pending tags while an edit is open); {@code allTags=true} searches everything.
+     */
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
+    @GetMapping("/link-candidates")
+    public ResponseEntity<List<LinkCandidate>> linkCandidates(
+            @PathVariable Long roadmapId,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "type", required = false) RoadmapLinkTarget type,
+            @RequestParam(name = "allTags", defaultValue = "false") boolean allTags) {
+
+        Roadmap roadmap = requireEditableRoadmap(roadmapId);
+        Set<Long> roadmapTags = (roadmap.getRevisionStatus() != null ? roadmap.getPendingTags() : roadmap.getTags())
+                .stream().map(ZitounaTag::getId).collect(Collectors.toSet());
+        Set<String> areas = type == null ? Set.of() : Set.of(feedArea(type));
+
+        List<LinkCandidate> candidates = zitounaService.feed(query, areas, Set.of()).stream()
+                .filter(item -> !("ROADMAP".equals(item.area()) && roadmap.getId().equals(item.id())))
+                .filter(item -> allTags || item.tags().stream().anyMatch(tag -> roadmapTags.contains(tag.id())))
+                .limit(MAX_CANDIDATES)
+                .map(item -> new LinkCandidate(linkTarget(item.area()), item.id(), item.title(),
+                        item.tags().stream().map(ZitounaDtos.TagResponse::name).toList()))
+                .toList();
+        return ResponseEntity.ok(candidates);
+    }
+
+    public record LinkCandidate(RoadmapLinkTarget targetType, Long targetId, String title, List<String> tags) {
+    }
+
+    private static final int MAX_CANDIDATES = 20;
+
+    private static String feedArea(RoadmapLinkTarget type) {
+        return switch (type) {
+            case FORUM -> "FORUM";
+            case MATERIAL -> "LEARNING_MATERIAL";
+            case FAQ -> "FAQ";
+            case ROADMAP -> "ROADMAP";
+        };
+    }
+
+    private static RoadmapLinkTarget linkTarget(String area) {
+        return switch (area) {
+            case "FORUM" -> RoadmapLinkTarget.FORUM;
+            case "LEARNING_MATERIAL" -> RoadmapLinkTarget.MATERIAL;
+            case "FAQ" -> RoadmapLinkTarget.FAQ;
+            default -> RoadmapLinkTarget.ROADMAP;
+        };
     }
 
     private Roadmap requireEditableRoadmap(Long roadmapId) {

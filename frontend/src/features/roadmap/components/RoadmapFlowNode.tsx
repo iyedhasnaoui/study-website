@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 
-import type { RoadmapNodeType } from '../types'
+import type { RoadmapNodeLink, RoadmapNodeType, RoadmapNodeVouch } from '../types'
 import { getRoadmapHash } from '../roadmapRoutes'
 
 import '../roadmap.css'
@@ -14,6 +14,10 @@ export interface RoadmapFlowNodeData extends Record<string, unknown> {
   nodeType: RoadmapNodeType
   gate: boolean
   linkedRoadmapId: number | null
+  /** Links to site content and web pages (shown in the panel, not on the card). */
+  links?: RoadmapNodeLink[]
+  /** People confirming the step; managed through their own endpoints, never part of a graph save. */
+  vouches?: RoadmapNodeVouch[]
 }
 
 export const TYPE_STYLES: Record<RoadmapNodeType, string> = {

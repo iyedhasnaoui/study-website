@@ -5,6 +5,7 @@ export const queueAreaLabels: Record<ModerationQueueItem['area'], string> = {
     FORUM: 'Forum post',
     ROADMAP: 'Roadmap',
     LEARNING_MATERIAL: 'Learning material',
+    VOUCH: 'Vouch',
 }
 
 const statusLabels: Partial<Record<ModerationStatus, string>> = {

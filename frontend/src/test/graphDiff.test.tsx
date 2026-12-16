@@ -66,6 +66,21 @@ describe('RoadmapGraphDiff', () => {
     expect(goneLinks.querySelector('del')).toHaveTextContent('Step A → leads to Step B')
   })
 
+  it('lists the links a step gains and loses, not the ones it keeps', () => {
+    const diff = readGraphDiff({
+      changedNodes: [{
+        id: 5, title: 'Step A', nodeType: 'PRIMARY', changes: [
+          { field: 'links', before: 'Forum post: Exam tips\nSyllabus (https://example.com)', after: 'Forum post: Exam tips\nFAQ: Deadline' },
+        ],
+      }],
+    })!
+    render(<RoadmapGraphDiff diff={diff} />)
+    expect(screen.getByText('Links')).toBeInTheDocument()
+    expect(screen.getByText('Syllabus (https://example.com)').closest('del')).not.toBeNull()
+    expect(screen.getByText('FAQ: Deadline').closest('ins')).not.toBeNull()
+    expect(screen.queryByText('Forum post: Exam tips')).toBeNull()
+  })
+
   it('says when the graph is unchanged', () => {
     render(<RoadmapGraphDiff diff={readGraphDiff({})!} />)
     expect(screen.getByText('The graph is unchanged.')).toBeInTheDocument()

@@ -2,6 +2,67 @@ import type {TagItem, TagProposalItem} from "../../components/TagAutocomplete"
 
 export type RoadmapNodeType = 'ROOT' | 'PRIMARY' | 'SECONDARY' | 'OPTIONAL' | 'NOTE'
 
+/** Site content a step can link to ("inside the tag"). */
+export type RoadmapLinkTarget = 'FORUM' | 'MATERIAL' | 'FAQ' | 'ROADMAP'
+
+/**
+ * A link on a step: inside links have `targetType` + `targetId`, outside links an http(s) `url` and an
+ * optional `label`. The server adds `title` (the target's current title) and `available` (false when
+ * the target was deleted or is no longer public).
+ */
+export interface RoadmapNodeLink {
+    targetType: RoadmapLinkTarget | null
+    targetId: number | null
+    url: string | null
+    label: string | null
+    title?: string | null
+    available?: boolean
+}
+
+/** Published content offered by the link picker. */
+export interface RoadmapLinkCandidate {
+    targetType: RoadmapLinkTarget
+    targetId: number
+    title: string
+    tags: string[]
+}
+
+/** What a vouch can point at: one of the member's own submissions. */
+export type RoadmapVouchTarget = Exclude<RoadmapLinkTarget, 'FAQ'>
+
+/**
+ * A member confirming they did a step ("Confirmed by …"). Readers get accepted ones only; the member,
+ * whoever added it, the roadmap's author and admins also get pending (and the first two rejected) ones.
+ * The target fields are null when nothing is linked, or the submission is gone or no longer public.
+ */
+export interface RoadmapNodeVouch {
+    id: number
+    voucherId: number
+    voucherUsername: string
+    note: string | null
+    targetType: RoadmapVouchTarget | null
+    targetId: number | null
+    targetTitle: string | null
+    status: 'PENDING' | 'APPROVED' | 'REJECTED'
+    decisionNote: string | null
+    canRemove: boolean
+}
+
+export interface RoadmapVouchInput {
+    /** Empty: the signed-in member vouches for themselves. */
+    username?: string
+    note?: string
+    targetType?: RoadmapVouchTarget | null
+    targetId?: number | null
+}
+
+/** A forum post, learning material or roadmap of the member that can be linked to a vouch. */
+export interface RoadmapVouchSubmission {
+    targetType: RoadmapVouchTarget
+    targetId: number
+    title: string
+}
+
 export interface RoadmapNodeResponseDto {
     id: number
     roadmapId: number | null
@@ -13,6 +74,8 @@ export interface RoadmapNodeResponseDto {
     positionY: number
     gate: boolean
     linkedRoadmapId: number | null
+    links?: RoadmapNodeLink[]
+    vouches?: RoadmapNodeVouch[]
 }
 
 export interface RoadmapEdgeResponseDto {
@@ -84,6 +147,7 @@ export interface RoadmapGraphSaveDto {
         positionX: number
         positionY: number
         gate: boolean
+        links?: Pick<RoadmapNodeLink, 'targetType' | 'targetId' | 'url' | 'label'>[]
     }[]
     edges: {
         id?: number | null

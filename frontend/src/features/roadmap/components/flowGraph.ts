@@ -32,6 +32,8 @@ export function toFlowNodes(graph: RoadmapGraphResponseDto): FlowNode[] {
       nodeType: node.nodeType,
       gate: node.gate,
       linkedRoadmapId: node.linkedRoadmapId,
+      links: node.links ?? [],
+      vouches: node.vouches ?? [],
     },
   }))
 }

@@ -4,9 +4,16 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "roadmap_nodes")
@@ -55,6 +62,20 @@ public class RoadmapNode {
     /** Set when this step was split out into a roadmap of its own, so readers can follow the link. */
     @Column(name = "linked_roadmap_id")
     private Long linkedRoadmapId;
+
+    /**
+     * Links to site content and outside pages, in the author's order. Deleted together with the step.
+     * Eager (one subselect for all steps of a graph), since graphs are mapped after their transaction ends.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "roadmap_node_links", joinColumns = @JoinColumn(name = "node_id"))
+    @OrderColumn(name = "position")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    @Fetch(FetchMode.SUBSELECT)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @Builder.Default
+    private List<RoadmapNodeLink> links = new ArrayList<>();
 
     // Nodes predating the graph model have no type or coordinates; give them usable defaults on load.
     @PrePersist

@@ -231,7 +231,7 @@ export async function createTag(payload: TagCreatePayload): Promise<ZitounaTag> 
 export async function getModerationQueue(params?: {
     itemId?: number
     query?: string
-    areas?: FeedArea[]
+    areas?: ModerationQueueItem['area'][]
     tagIds?: number[]
     page?: number
     size?: number

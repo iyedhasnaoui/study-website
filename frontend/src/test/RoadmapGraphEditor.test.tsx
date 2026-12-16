@@ -14,6 +14,8 @@ beforeAll(() => {
 })
 afterAll(() => vi.unstubAllGlobals())
 
+// Step panels list who vouched for a step, which reads the session.
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: null, canContribute: false }) }))
 vi.mock('../features/roadmap/api/roadmapApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../features/roadmap/api/roadmapApi')>()),
   saveRoadmapGraph: vi.fn(),
@@ -104,6 +106,29 @@ it('grows a new step from the selected one on the olive tree and saves it with a
   // Under its parent on the classic board, not on top of it.
   expect(added?.positionY).toBeGreaterThan(0)
   expect(payload.edges).toContainEqual({ sourceRef: 'n3', targetRef: added?.ref })
+  expect(added?.links).toEqual([])
+})
+
+it('saves a link added in the step panel with the graph', async () => {
+  vi.mocked(saveRoadmapGraph).mockClear()
+  vi.mocked(saveRoadmapGraph).mockResolvedValue(chain)
+  const linked = { ...chain, nodes: chain.nodes.map((entry) => entry.id !== 2 ? entry : { ...entry,
+    links: [{ targetType: 'FORUM' as const, targetId: 4, url: null, label: null, title: 'Exam tips', available: true }] }) }
+  render(<RoadmapGraphEditor roadmapId={1} graph={linked} canEdit />)
+
+  fireEvent.click(await screen.findByText('Vectors'))
+  await screen.findByRole('dialog', { name: 'Core step details' })
+  expect(screen.getByText('Forum: Exam tips')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '+ add a link' }))
+  fireEvent.change(screen.getByLabelText('Web address'), { target: { value: 'https://example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add link' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save graph' }))
+
+  const saved = vi.mocked(saveRoadmapGraph).mock.calls[0][1].nodes.find((entry) => entry.id === 2)
+  expect(saved?.links).toEqual([
+    { targetType: 'FORUM', targetId: 4, url: null, label: null },
+    { targetType: null, targetId: null, url: 'https://example.com', label: null },
+  ])
 })
 
 describe('placeOnClassicBoard', () => {

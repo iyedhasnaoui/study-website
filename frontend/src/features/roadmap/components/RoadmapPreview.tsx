@@ -33,6 +33,8 @@ interface RoadmapPreviewProps {
   highlight?: { added: number[]; changed: number[] }
   /** Classic board at the author's positions, or the olive tree laid out automatically. Remount (key) to switch. */
   mode?: RoadmapViewMode
+  /** Readers may vouch for steps from the panel (not in the admin review preview). */
+  allowVouching?: boolean
 }
 
 const oliveNodeTypes = { oliveNode: OliveNode, oliveTrunk: OliveTrunk, oliveCrown: OliveCrown }
@@ -44,7 +46,7 @@ function highlightClass(dbId: number | null, highlight?: RoadmapPreviewProps['hi
   return highlight.changed.includes(dbId) ? 'is-diff-changed' : undefined
 }
 
-export function RoadmapPreview({ graph, focusNodeId, highlight, mode = 'classic' }: RoadmapPreviewProps) {
+export function RoadmapPreview({ graph, focusNodeId, highlight, mode = 'classic', allowVouching = false }: RoadmapPreviewProps) {
   const focusId = focusNodeId ? nodeId(focusNodeId) : null
   const olive = useMemo(() => (mode === 'olive' ? toOliveFlow(graph) : null), [graph, mode])
   // React Flow owns the selection; the state only keeps its node measurements and selected flags.
@@ -120,7 +122,7 @@ export function RoadmapPreview({ graph, focusNodeId, highlight, mode = 'classic'
           label={NODE_TYPE_LABELS[selectedNode.data.nodeType]}
           onClose={closePanel}
         >
-          <RoadmapNodePanel data={selectedNode.data} />
+          <RoadmapNodePanel data={selectedNode.data} vouchRoadmapId={allowVouching ? graph.roadmapId : undefined} roadmapAuthorId={graph.authorId} />
         </RoadmapOverlayPanel>
       ) : null}
     </div>

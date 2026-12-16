@@ -4,9 +4,14 @@ import type {
   RoadmapCreateDto,
   RoadmapGraphResponseDto,
   RoadmapGraphSaveDto,
+  RoadmapLinkCandidate,
+  RoadmapLinkTarget,
   RoadmapNodeCreateDto,
   RoadmapNodeResponseDto,
   RoadmapNodeUpdateDto,
+  RoadmapNodeVouch,
+  RoadmapVouchInput,
+  RoadmapVouchSubmission,
   RoadmapResponseDto,
   RoadmapUpdateDto,
   GetRoadmapsParams
@@ -115,6 +120,39 @@ export async function extractRoadmapNode(
   return response.data
 }
 
+/** Vouch for a step: for yourself, or (roadmap author / admin) for another member. Waits for an admin. */
+export async function addRoadmapVouch(
+  roadmapId: number,
+  nodeId: number,
+  input: RoadmapVouchInput,
+): Promise<RoadmapNodeVouch> {
+  requireAuthenticatedUser()
+  const response = await roadmapApiClient.post<RoadmapNodeVouch>(
+    `/api/roadmaps/${roadmapId}/nodes/${nodeId}/vouches`,
+    input,
+  )
+  return response.data
+}
+
+export async function removeRoadmapVouch(roadmapId: number, vouchId: number): Promise<void> {
+  requireAuthenticatedUser()
+  await roadmapApiClient.delete(`/api/roadmaps/${roadmapId}/vouches/${vouchId}`)
+}
+
+/**
+ * Published forum posts, learning materials and roadmaps of a member (empty username: your own), to link
+ * one to a vouch.
+ */
+export async function getVouchSubmissions(roadmapId: number, username?: string): Promise<RoadmapVouchSubmission[]> {
+  requireAuthenticatedUser()
+  const response = await roadmapApiClient.get<RoadmapVouchSubmission[]>(`/api/roadmaps/${roadmapId}/vouch-submissions`, {
+    params: username ? { username } : undefined,
+    // The vouch form shows its own "Looking up…" line.
+    skipLoadingLine: true,
+  })
+  return response.data
+}
+
 export async function getRoadmapNodes(roadmapId: number): Promise<RoadmapNodeResponseDto[]> {
   const response = await roadmapApiClient.get<RoadmapNodeResponseDto[]>(
     `/api/roadmaps/${roadmapId}/nodes`,
@@ -163,3 +201,23 @@ export async function deleteRoadmapNode(roadmapId: number, nodeId: number): Prom
 }
 
 export { extractErrorMessage }
+
+/** Published content an editor can link a step to; by default only items sharing a tag with the roadmap. */
+export async function getLinkCandidates(
+  roadmapId: number,
+  params: { query?: string; type?: RoadmapLinkTarget | null; allTags?: boolean },
+  signal?: AbortSignal,
+): Promise<RoadmapLinkCandidate[]> {
+  requireAuthenticatedUser()
+  const response = await roadmapApiClient.get<RoadmapLinkCandidate[]>(`/api/roadmaps/${roadmapId}/link-candidates`, {
+    params: {
+      q: params.query?.trim() || undefined,
+      type: params.type ?? undefined,
+      allTags: params.allTags ? true : undefined,
+    },
+    signal,
+    // The picker shows its own "Searching…" line.
+    skipLoadingLine: true,
+  })
+  return response.data
+}

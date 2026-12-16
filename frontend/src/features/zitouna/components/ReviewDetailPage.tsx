@@ -39,8 +39,11 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
     const viewerId = session?.user.id
     const submitterId = item.details.revisionSubmittedById ?? item.authorId
     const submittedByMe = viewerId != null && viewerId === submitterId
+    // For a vouch, authorId is the member vouching; the roadmap's author doesn't decide on it either.
     const ownedByMe = viewerId != null && viewerId === item.authorId
-    const canDecide = !submittedByMe && !ownedByMe
+    const isVouch = item.area === 'VOUCH'
+    const ownsRoadmap = isVouch && viewerId != null && viewerId === item.details.roadmapAuthorId
+    const canDecide = !submittedByMe && !ownedByMe && !ownsRoadmap
     const isEdit = Boolean(item.details.reviewKind)
     const isDeletion = Boolean(item.details.deletionRequest)
     const tagProblem = item.details.tagProblem ? String(item.details.tagProblem) : null
@@ -60,6 +63,8 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
         if (decision === 'withdraw') {
             const prompt = isDeletion
                 ? 'Withdraw this deletion request? The material stays published.'
+                : isVouch
+                ? 'Withdraw this vouch? It will be deleted.'
                 : isEdit
                 ? 'Withdraw these changes? The proposed edits will be discarded. The published version will stay available.'
                 : 'Withdraw this submission from review? It will stay unpublished. You can edit and submit it again.'
@@ -103,9 +108,12 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                         <p className="form-error">Needs a new tag selection: {tagProblem}. Use Edit to choose valid tags before accepting.</p>
                     </div>
                 ) : null}
-                {submittedByMe || ownedByMe ? (
+                {submittedByMe || ownedByMe || ownsRoadmap ? (
                     <p className="review-ownership">
-                        {submittedByMe ? 'You submitted this content.' : 'You are the author of this content.'}
+                        {submittedByMe ? 'You submitted this content.'
+                            : isVouch && ownedByMe ? 'This vouch is about you.'
+                            : ownsRoadmap ? 'This vouch is for your roadmap.'
+                            : 'You are the author of this content.'}
                         {' '}Another administrator must review it.
                     </p>
                 ) : null}
@@ -114,7 +122,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
             <section className="review-decision" aria-label="Decision">
                 {canDecide ? (
                     <div className="review-decision__note">
-                        <label htmlFor="review-note">Note to the author</label>
+                        <label htmlFor="review-note">{isVouch ? 'Note to the member' : 'Note to the author'}</label>
                         <textarea id="review-note" ref={noteRef} rows={3} maxLength={NOTE_MAX} value={note}
                                   aria-invalid={noteError ? true : undefined}
                                   aria-describedby="review-note-hint"
@@ -123,7 +131,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                                       if (noteError) setNoteError(null)
                                   }}/>
                         <small id="review-note-hint" className={noteError ? 'review-decision__hint--error' : undefined}>
-                            {noteError ?? 'Required for Needs fixing, optional for Accept and Reject.'}
+                            {noteError ?? (isVouch ? 'Optional. Shown to the member if you reject the vouch.' : 'Required for Needs fixing, optional for Accept and Reject.')}
                         </small>
                     </div>
                 ) : null}
@@ -132,7 +140,7 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                         <>
                             <button type="button" className="button button--gold" disabled={busy || Boolean(tagProblem)}
                                     onClick={() => void decide('approve')}>{isDeletion ? 'Delete material' : 'Accept'}</button>
-                            {isDeletion ? null : (
+                            {isDeletion || isVouch ? null : (
                                 <button type="button" className="review-decision__button" disabled={busy}
                                         onClick={() => void decide('needs-fixing')}>Needs fixing</button>
                             )}
@@ -141,11 +149,11 @@ export function ReviewDetailPage({item, loading, onBack, onModerate, onEdit}: {
                         </>
                     ) : null}
                     <button type="button" className="review-decision__button" aria-pressed={editing}
-                            onClick={() => setEditing(!editing)} hidden={isDeletion}>Edit</button>
+                            onClick={() => setEditing(!editing)} hidden={isDeletion || isVouch}>Edit</button>
                     {submittedByMe ? (
                         <button type="button" className="review-decision__button" disabled={busy}
                                 onClick={() => void decide('withdraw')}>
-                            {isDeletion ? 'Withdraw request' : isEdit ? 'Withdraw changes' : 'Withdraw submission'}
+                            {isDeletion ? 'Withdraw request' : isVouch ? 'Withdraw vouch' : isEdit ? 'Withdraw changes' : 'Withdraw submission'}
                         </button>
                     ) : null}
                 </div>
