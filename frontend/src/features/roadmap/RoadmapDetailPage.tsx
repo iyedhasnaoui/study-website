@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { BackLink } from '../../components/BackLink'
 import { ModerationStatusNotice } from '../../components/ModerationStatusNotice'
 import { NodeCount } from '../../components/NodeCount'
+import { UpvoteButton } from '../../components/UpvoteButton'
 import { ClampedText } from '../zitouna/components/ClampedText'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
 import { extractYouTubeIds } from '../../lib/youtube'
@@ -183,6 +184,9 @@ export function RoadmapDetailPage({
           </>
         ) : null}
       </p>
+
+      <UpvoteButton type="roadmap" id={roadmapId} upvotes={graph.upvotes} upvoted={graph.upvoted}
+                    authorId={graph.authorId} />
 
       {graph.tags && graph.tags.length > 0 && (
         <div className="flex flex-wrap gap-2">

@@ -108,6 +108,10 @@ export interface RoadmapResponseDto {
     tagItems?: TagItem[]
     /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
     institutionOrder?: number[]
+  /** Upvotes of the published item; null when it isn't published (nothing to upvote). */
+  upvotes?: number | null
+  /** True when the viewer upvoted it. */
+  upvoted?: boolean
 }
 
 export interface RoadmapGraphResponseDto {
@@ -134,6 +138,10 @@ export interface RoadmapGraphResponseDto {
     tagItems?: TagItem[]
     /** Ids of the institution tags in their chosen order (1st = home, 2nd = partner). */
     institutionOrder?: number[]
+  /** Upvotes of the published item; null when it isn't published (nothing to upvote). */
+  upvotes?: number | null
+  /** True when the viewer upvoted it. */
+  upvoted?: boolean
 }
 
 export interface RoadmapGraphSaveDto {

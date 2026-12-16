@@ -8,7 +8,7 @@ import type { ForumPostResponseDto } from '../features/forum/types'
 const auth = vi.hoisted(() => ({ session: null as null | { user: { id: number } }, role: null as null | 'VIEWER' | 'CONTRIBUTOR' | 'ADMIN' }))
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('../features/forum/api/forumApi', () => ({
-  getForumPostById: vi.fn(), updatePost: vi.fn(),
+  getForumPostById: vi.fn(), updatePost: vi.fn(), getPostLinkCandidates: vi.fn(),
   addPostAttachments: vi.fn(), removePostAttachment: vi.fn(), keepPostAttachment: vi.fn(),
 }))
 vi.mock('../components/TagAutocomplete', () => ({
@@ -131,4 +131,16 @@ it('refuses to leave a post without text and files', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   expect(screen.getByRole('alert')).toHaveTextContent('Keep some text or at least one media attachment.')
   expect(removePostAttachment).not.toHaveBeenCalled()
+})
+
+it('sends the links only when they change', async () => {
+  const web = { targetType: null, targetId: null, url: 'https://example.com/syllabus', label: 'Syllabus' }
+  vi.mocked(getForumPostById).mockResolvedValue({ ...post, links: [web] })
+  vi.mocked(updatePost).mockResolvedValue(post)
+  renderPage()
+  const remove = await screen.findByRole('button', { name: 'Remove link: Syllabus' })
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  await userEvent.click(remove)
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  expect(updatePost).toHaveBeenCalledWith(7, { title: post.title, content: post.content, links: [] })
 })

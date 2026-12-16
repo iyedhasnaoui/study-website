@@ -1,7 +1,9 @@
 package com.studywebsite.service;
 
 import com.studywebsite.model.ForumReply;
+import com.studywebsite.model.VoteTarget;
 import com.studywebsite.repository.ForumReplyRepository;
+import com.studywebsite.service.vote.VoteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -11,6 +13,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ForumReplyService {
     private final ForumReplyRepository forumReplyRepository;
+    private final VoteService voteService;
 
     public ForumReply create(ForumReply reply) {
         return forumReplyRepository.save(reply);
@@ -25,6 +28,7 @@ public class ForumReplyService {
     }
 
     public void delete(Long id) {
+        voteService.forget(VoteTarget.FORUM_REPLY, List.of(id));
         forumReplyRepository.deleteById(id);
     }
 

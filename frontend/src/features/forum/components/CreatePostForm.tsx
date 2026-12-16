@@ -10,6 +10,9 @@ import {
     type TagSelectionDto,
 } from '../types'
 import {MediaComposer} from './MediaComposer'
+import {PostLinksEditor} from './PostLinksEditor'
+import {toLinkInput} from '../../roadmap/nodeLinks'
+import type {RoadmapNodeLink} from '../../roadmap/types'
 import {getApiErrorMessage} from '../../../lib/apiClient'
 
 interface CreatePostFormProps {
@@ -83,6 +86,7 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
     const [submitError, setSubmitError] = useState<string | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [files, setFiles] = useState<File[]>([])
+    const [links, setLinks] = useState<RoadmapNodeLink[]>([])
 
     const [selectedTags, setSelectedTags] = useState<TagItem[]>([])
     const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
@@ -133,11 +137,13 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
                 content: formState.content.trim(),
                 tags: tags.length > 0 ? tags : undefined,
                 tagSelection: mergedTagSelection,
+                links: links.map(toLinkInput),
             }, files)
 
             window.sessionStorage.removeItem('iac.zitouna.post-prefill')
             setFormState(createInitialFormState())
             setFiles([])
+            setLinks([])
             setFieldErrors({})
             setTagProposals([])
         } catch (error) {
@@ -219,6 +225,8 @@ export function CreatePostForm({onCreate}: CreatePostFormProps) {
                     ruleTags={ruleTags}
                     onRuleProblemsChange={setTagProblems}
                 />
+
+                <PostLinksEditor links={links} onChange={setLinks} tags={ruleTags}/>
 
                 {submitError ? (
                     <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">

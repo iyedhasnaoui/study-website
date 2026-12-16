@@ -23,6 +23,12 @@ class ForumPostServiceTest {
     @Mock
     private ForumPostRepository forumPostRepository;
 
+    @Mock
+    private com.studywebsite.repository.ForumReplyRepository forumReplyRepository;
+
+    @Mock
+    private com.studywebsite.service.vote.VoteService voteService;
+
     @InjectMocks
     private ForumPostService forumPostService;
 
@@ -82,6 +88,7 @@ class ForumPostServiceTest {
         forumPostService.delete(1L);
 
         verify(forumPostRepository).existsById(1L);
+        verify(voteService).forget(com.studywebsite.model.VoteTarget.FORUM_POST, List.of(1L));
         verify(forumPostRepository).deleteById(1L);
     }
 

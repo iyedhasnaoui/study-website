@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { useAuth } from '../../../auth/AuthContext'
+import { UpvoteButton } from '../../../components/UpvoteButton'
 import { NodeCount } from '../../../components/NodeCount'
 import { formatShortDate } from '../../../lib/formatDate'
 import { deleteRoadmap, getRoadmaps } from '../api/roadmapApi'
@@ -203,6 +204,9 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
                       View roadmap
                     </button>
 
+                    <div className="flex items-center gap-4">
+                    <UpvoteButton type="roadmap" id={roadmap.id} upvotes={roadmap.upvotes} upvoted={roadmap.upvoted}
+                                  authorId={roadmap.authorId} />
                     {/* Delete button available to the author and admins */}
                     {(isOwner || isAdmin) ? (
                         <div className="text-xs font-bold" onClick={(event) => event.stopPropagation()}>
@@ -216,6 +220,7 @@ export function RoadmapFeed({ reloadKey = 0, searchFilter, tagIds, onSelectRoadm
                           </button>
                         </div>
                     ) : null}
+                    </div>
                   </div>
                 </article>
             )

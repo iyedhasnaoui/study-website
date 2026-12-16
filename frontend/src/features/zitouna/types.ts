@@ -90,6 +90,10 @@ export interface LearningMaterial {
   /** Author only: when an administrator rejected their deletion request, with the note. */
   deletionRejectedAt?: string | null
   deletionRejectionNote?: string | null
+  /** Upvotes of the published item; null when it isn't published (nothing to upvote). */
+  upvotes?: number | null
+  /** True when the viewer upvoted it. */
+  upvoted?: boolean
 }
 
 export interface FaqEntry {

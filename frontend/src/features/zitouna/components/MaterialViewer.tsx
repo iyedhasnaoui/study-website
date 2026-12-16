@@ -10,6 +10,7 @@ import type {LearningMaterial} from '../types'
 import {ClampedText} from './ClampedText'
 import {MaterialEditForm} from './MaterialEditForm'
 import {ModerationStatusNotice} from '../../../components/ModerationStatusNotice'
+import {UpvoteButton} from '../../../components/UpvoteButton'
 import {DELETION_REQUESTED_NOTICE} from '../deletionNotice'
 import {canEditMaterial} from '../materialPermissions'
 
@@ -160,6 +161,8 @@ export default function MaterialViewer({id, startEditing = false, backLabel, onN
                 {material.tags.length > 0 ? (
                     <div className="tag-row">{material.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
                 ) : null}
+                <UpvoteButton type="material" id={material.id} upvotes={material.upvotes} upvoted={material.upvoted}
+                              authorId={material.authorId} />
             </div>
         </>
     )

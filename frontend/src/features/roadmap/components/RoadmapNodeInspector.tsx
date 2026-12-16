@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import type { Node } from '@xyflow/react'
 
 import { MarkdownViewer } from './MarkdownViewer'
@@ -7,7 +8,8 @@ import { MIN_NODES } from '../graphRules'
 import { MAX_SUBTITLE } from '../limits'
 import { CharacterCount } from './CharacterCount'
 import { getRoadmapHash } from '../roadmapRoutes'
-import { RoadmapNodeLinkEditor } from './RoadmapNodeLinkEditor'
+import { RoadmapNodeLinkEditor, type SearchLinkCandidates } from './RoadmapNodeLinkEditor'
+import { getLinkCandidates } from '../api/roadmapApi'
 import { RoadmapNodeLinks } from './RoadmapNodeLinks'
 import { RoadmapNodeVouches } from './RoadmapNodeVouches'
 
@@ -46,6 +48,10 @@ export function RoadmapNodeInspector({
   onExtract,
 }: RoadmapNodeInspectorProps) {
   const isRoot = node.data.nodeType === 'ROOT'
+  const searchLinks = useCallback<SearchLinkCandidates>(
+    (params, signal) => getLinkCandidates(roadmapId, params, signal),
+    [roadmapId],
+  )
   const gateRequired = outgoingCount > 1
 
   // Explain up front why a split is impossible, instead of letting the save fail.
@@ -125,7 +131,7 @@ export function RoadmapNodeInspector({
           </label>
 
           <RoadmapNodeLinkEditor
-            roadmapId={roadmapId}
+            search={searchLinks}
             links={node.data.links ?? []}
             onChange={(links) => onChange({ links })}
           />

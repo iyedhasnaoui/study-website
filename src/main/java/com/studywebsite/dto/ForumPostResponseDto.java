@@ -27,6 +27,8 @@ public class ForumPostResponseDto {
     private ModerationStatus moderationStatus;
     private String moderationNote;
     private List<ForumAttachmentResponseDto> attachments;
+    /** Links with their targets' current titles; the author sees those of their edit under review. */
+    private List<RoadmapNodeLinkDto> links;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime editedAt;
@@ -38,5 +40,9 @@ public class ForumPostResponseDto {
     /** True when this is the viewer's own pending edit; readers still see the approved version. */
     private boolean pendingRevision;
     private Integer replyCount;
+    /** Upvotes of the published post; null when it isn't published (nothing to upvote). */
+    private Long upvotes;
+    /** True when the viewer upvoted it. */
+    private boolean upvoted;
 }
 

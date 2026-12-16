@@ -50,4 +50,9 @@ public class RoadmapGraphResponseDto {
     private String editRejectionNote;
     /** Author only: the administrator's note from accepting this. */
     private String approvalNote;
+
+    /** Upvotes of the published roadmap; null when it isn't published (nothing to upvote). */
+    private Long upvotes;
+    /** True when the viewer upvoted it. */
+    private boolean upvoted;
 }

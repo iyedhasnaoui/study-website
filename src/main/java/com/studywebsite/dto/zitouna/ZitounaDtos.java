@@ -165,8 +165,24 @@ public final class ZitounaDtos {
             String approvalNote,
             /* Owner only: when an administrator rejected their deletion request, with the note. */
             LocalDateTime deletionRejectedAt,
-            String deletionRejectionNote
+            String deletionRejectionNote,
+            /* Upvotes of the published material; null when it isn't published (nothing to upvote). */
+            Long upvotes,
+            /* True when the viewer upvoted it. */
+            boolean upvoted
     ) {
+        /** Published means approved, or approved with the owner's edit under review (the published copy stays). */
+        public boolean published() {
+            return pendingRevision || moderationStatus == null || moderationStatus == ModerationStatus.APPROVED;
+        }
+
+        public LearningMaterialResponse withVotes(Long upvotes, boolean upvoted) {
+            return new LearningMaterialResponse(id, title, description, type, originalFilename, contentType, sizeBytes,
+                    gradeNote, solutionApproach, methodUsed, roadmapFollowed, authorId, authorUsername, moderationStatus,
+                    moderationNote, tags, institutionOrder, thumbnailUrl, createdAt, updatedAt, pendingRevision,
+                    editRejectedAt, editRejectionNote, pendingFile, deletionRequested, approvalNote, deletionRejectedAt,
+                    deletionRejectionNote, upvotes, upvoted);
+        }
     }
 
     public record FaqRequest(

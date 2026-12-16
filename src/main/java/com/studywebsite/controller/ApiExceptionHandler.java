@@ -129,6 +129,14 @@ public class ApiExceptionHandler {
         return response(HttpStatus.FORBIDDEN, exception.getMessage(), request, Map.of());
     }
 
+    @ExceptionHandler(com.studywebsite.service.vote.VoteRefusedException.class)
+    public ResponseEntity<ApiErrorResponse> handleVoteRefused(
+            com.studywebsite.service.vote.VoteRefusedException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.FORBIDDEN, exception.getMessage(), request, Map.of());
+    }
+
     @ExceptionHandler(InvalidRoadmapGraphException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidRoadmapGraph(
             InvalidRoadmapGraphException exception,

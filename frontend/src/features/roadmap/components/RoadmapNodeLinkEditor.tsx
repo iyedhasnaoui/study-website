@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 
-import { getLinkCandidates } from '../api/roadmapApi'
 import type { RoadmapLinkCandidate, RoadmapNodeLink } from '../types'
 import {
   LINK_TARGET_LABELS,
@@ -12,10 +11,39 @@ import {
 } from '../nodeLinks'
 import { RoadmapLinkGroup, RoadmapLinkPill } from './RoadmapNodeLinks'
 
+export interface LinkCandidateSearch {
+  query?: string
+  allTags?: boolean
+}
+
+/** Searches the content offered by the picker (a roadmap's or a post's candidates). */
+export type SearchLinkCandidates = (params: LinkCandidateSearch, signal: AbortSignal) => Promise<RoadmapLinkCandidate[]>
+
+/** Wording that differs between a roadmap step and a forum post. */
+export interface LinkEditorWording {
+  /** "step" or "post", for "A step can have at most 10 links." */
+  owner: string
+  /** Hint after "Inside the tag". */
+  insideHint: string
+  /** Label of the tag filter checkbox. */
+  tagFilterLabel: string
+  /** Shown when the tag filter finds nothing. */
+  noTagResults: string
+}
+
+export const ROADMAP_LINK_WORDING: LinkEditorWording = {
+  owner: 'step',
+  insideHint: "published content with the roadmap's tags",
+  tagFilterLabel: "Only content sharing this roadmap's tags",
+  noTagResults: 'Nothing found with these tags. Untick the box to search everything.',
+}
+
 interface RoadmapNodeLinkEditorProps {
-  roadmapId: number
   links: RoadmapNodeLink[]
   onChange: (links: RoadmapNodeLink[]) => void
+  /** Memoised by the caller: a new function searches again. */
+  search: SearchLinkCandidates
+  wording?: LinkEditorWording
 }
 
 type Adding = 'site' | 'web' | null
@@ -26,7 +54,12 @@ const SEARCH_DELAY_MS = 250
  * The "Links" part of the step inspector: links to published site content, picked from content that
  * shares a tag with the roadmap (or anything, with the filter off), and links to web pages.
  */
-export function RoadmapNodeLinkEditor({ roadmapId, links, onChange }: RoadmapNodeLinkEditorProps) {
+export function RoadmapNodeLinkEditor({
+  links,
+  onChange,
+  search,
+  wording = ROADMAP_LINK_WORDING,
+}: RoadmapNodeLinkEditorProps) {
   const [adding, setAdding] = useState<Adding>(null)
   const full = links.length >= MAX_LINKS
   const headingId = useId()
@@ -63,7 +96,7 @@ export function RoadmapNodeLinkEditor({ roadmapId, links, onChange }: RoadmapNod
         Links <span className="roadmap-link-editor__count">{links.length}/{MAX_LINKS}</span>
       </h4>
 
-      <RoadmapLinkGroup kind="inside" hint="published content with the roadmap's tags">
+      <RoadmapLinkGroup kind="inside" hint={wording.insideHint}>
         {inside.map((link) => (
           <li key={linkKey(link)}><RoadmapLinkPill link={link} onRemove={() => remove(link)} /></li>
         ))}
@@ -72,7 +105,9 @@ export function RoadmapNodeLinkEditor({ roadmapId, links, onChange }: RoadmapNod
       {hasRemoved ? (
         <p className="roadmap-link-editor__status">Removed content can no longer be opened. Take it out or link something else.</p>
       ) : null}
-      {!full && adding === 'site' ? <SiteContentPicker roadmapId={roadmapId} links={links} onPick={add} /> : null}
+      {!full && adding === 'site' ? (
+        <SiteContentPicker search={search} wording={wording} links={links} onPick={add} />
+      ) : null}
 
       <RoadmapLinkGroup kind="outside" hint="web pages, added by hand">
         {outside.map((link) => (
@@ -82,17 +117,19 @@ export function RoadmapNodeLinkEditor({ roadmapId, links, onChange }: RoadmapNod
       </RoadmapLinkGroup>
       {!full && adding === 'web' ? <WebLinkForm onAdd={add} /> : null}
 
-      {full ? <p className="roadmap-link-editor__status">A step can have at most {MAX_LINKS} links.</p> : null}
+      {full ? <p className="roadmap-link-editor__status">A {wording.owner} can have at most {MAX_LINKS} links.</p> : null}
     </section>
   )
 }
 
 function SiteContentPicker({
-  roadmapId,
+  search,
+  wording,
   links,
   onPick,
 }: {
-  roadmapId: number
+  search: SearchLinkCandidates
+  wording: LinkEditorWording
   links: RoadmapNodeLink[]
   onPick: (link: RoadmapNodeLink) => void
 }) {
@@ -106,7 +143,7 @@ function SiteContentPicker({
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       setError(null)
-      getLinkCandidates(roadmapId, { query, allTags }, controller.signal)
+      search({ query, allTags }, controller.signal)
         .then(setResults)
         .catch(() => {
           if (controller.signal.aborted) return
@@ -118,7 +155,7 @@ function SiteContentPicker({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [allTags, query, roadmapId])
+  }, [allTags, query, search])
 
   const linked = new Set(links.map(linkKey))
 
@@ -133,6 +170,10 @@ function SiteContentPicker({
           setQuery(event.target.value)
           setResults(null)
         }}
+        // Results update as you type; Enter must not submit a form around the editor (the post form).
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.preventDefault()
+        }}
         placeholder="Search site content"
         className="roadmap-field"
         autoFocus
@@ -142,14 +183,14 @@ function SiteContentPicker({
           setAllTags(!event.target.checked)
           setResults(null)
         }} />
-        Only content sharing this roadmap&apos;s tags
+        {wording.tagFilterLabel}
       </label>
 
       <p className="roadmap-link-editor__status" aria-live="polite">
         {error ?? (results === null
           ? 'Searching…'
           : results.length === 0
-            ? allTags ? 'Nothing found.' : 'Nothing found with these tags. Untick the box to search everything.'
+            ? allTags ? 'Nothing found.' : wording.noTagResults
             : '')}
       </p>
 

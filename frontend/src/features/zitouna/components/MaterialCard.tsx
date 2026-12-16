@@ -2,6 +2,7 @@ import {useState, type ReactNode} from 'react'
 import {formatShortDate} from '../../../lib/formatDate'
 import type {LearningMaterial} from '../types'
 import {CardMenu} from './CardMenu'
+import {UpvoteButton} from '../../../components/UpvoteButton'
 
 const MAX_TAGS = 3
 
@@ -89,11 +90,13 @@ export function MaterialCard({material, isAdmin, canEdit = false, canDelete = fa
                     </div>
                 ) : null}
 
-                {grade || method || roadmap ? (
+                {grade || method || roadmap || material.upvotes != null ? (
                     <div className="material-card__chips">
                         {grade ? <span className="material-chip" title={`Grade: ${grade}`} aria-label={`Grade: ${grade}`}>★ {grade}</span> : null}
                         {method ? <span className="material-chip" title={`Method used: ${method}`} aria-label={`Method used: ${method}`}><Icon name="METHOD" /></span> : null}
                         {roadmap ? <span className="material-chip" title={`Roadmap followed: ${roadmap}`} aria-label={`Roadmap followed: ${roadmap}`}><Icon name="ROADMAP" /></span> : null}
+                        <UpvoteButton type="material" id={material.id} upvotes={material.upvotes} upvoted={material.upvoted}
+                                      authorId={material.authorId} className="ml-auto" />
                     </div>
                 ) : null}
                 </div>

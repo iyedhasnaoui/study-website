@@ -22,5 +22,9 @@ public class ForumReplyResponseDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime editedAt;
+    /** Upvotes of the reply (replies are listed only under published posts). */
+    private Long upvotes;
+    /** True when the viewer upvoted it. */
+    private boolean upvoted;
 }
 

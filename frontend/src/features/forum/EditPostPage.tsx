@@ -8,6 +8,9 @@ import { getApiErrorMessage } from '../../lib/apiClient'
 import { addPostAttachments, getForumPostById, keepPostAttachment, removePostAttachment, updatePost } from './api/forumApi'
 import { CurrentAttachmentList } from './components/CurrentAttachmentList'
 import { MediaComposer } from './components/MediaComposer'
+import { PostLinksEditor } from './components/PostLinksEditor'
+import { linkKey, toLinkInput } from '../roadmap/nodeLinks'
+import type { RoadmapNodeLink } from '../roadmap/types'
 import { canEditPost } from './postPermissions'
 import { FORUM_POST_CONTENT_MAX_LENGTH, FORUM_POST_TITLE_MAX_LENGTH, type ForumAttachmentResponseDto, type ForumPostResponseDto } from './types'
 
@@ -17,6 +20,9 @@ interface EditPostPageProps {
     onBack: () => void
     onSaved: () => void
 }
+
+const linksKey = (links: RoadmapNodeLink[]) => links.map(linkKey).join('\n')
+    + '\n' + links.map((link) => link.label ?? '').join('\n')
 
 // Swapping institutions is a change too, so their order is part of the key
 const tagKey = (tags: TagItem[]) => tags.map((tag) => tag.id).sort((a, b) => a - b).join(',')
@@ -94,6 +100,7 @@ function EditPostForm({ post: loadedPost, onSaved, onCancel }: { post: ForumPost
     const [tags, setTags] = useState<TagItem[]>(initialTags)
     const [tagProposals, setTagProposals] = useState<TagProposalItem[]>([])
     const [tagProblems, setTagProblems] = useState<string[]>([])
+    const [links, setLinks] = useState<RoadmapNodeLink[]>(post.links ?? [])
     // Files whose current state flips on save: removed if kept now, kept if their removal is pending.
     const [toggled, setToggled] = useState<Set<number>>(new Set())
     const [newFiles, setNewFiles] = useState<File[]>([])
@@ -112,7 +119,8 @@ function EditPostForm({ post: loadedPost, onSaved, onCancel }: { post: ForumPost
     })
 
     const tagsChanged = tagProposals.length > 0 || tagKey(tags) !== tagKey(initialTags)
-    const textChanged = title.trim() !== post.title || content.trim() !== post.content || tagsChanged
+    const linksChanged = linksKey(links) !== linksKey(post.links ?? [])
+    const textChanged = title.trim() !== post.title || content.trim() !== post.content || tagsChanged || linksChanged
     const filesChanged = toggled.size > 0 || newFiles.length > 0
     const hasChanges = textChanged || filesChanged
     const tagsInvalid = tagsChanged && (tagProblems.length > 0 || (tags.length === 0 && tagProposals.length === 0))
@@ -165,6 +173,7 @@ function EditPostForm({ post: loadedPost, onSaved, onCancel }: { post: ForumPost
                     content: nextContent,
                     // Sent only when changed, so an edit of the text keeps the tags exactly as they are.
                     ...(tagsChanged ? { tagSelection: buildTagSelection(tags, tagProposals) } : {}),
+                    ...(linksChanged ? { links: links.map(toLinkInput) } : {}),
                 }))
             }
             // Without text the post must never be left without a file, so new files go first then;
@@ -223,6 +232,8 @@ function EditPostForm({ post: loadedPost, onSaved, onCancel }: { post: ForumPost
                     onRuleProblemsChange={setTagProblems}
                     placeholder="Search tags (e.g. Computer Science)..."
                 />
+
+                <PostLinksEditor links={links} onChange={setLinks} tags={tags} postId={post.id} />
 
                 <CurrentAttachmentList attachments={attachments} removing={isRemoving} onToggle={toggle} disabled={isSaving} />
                 <MediaComposer files={newFiles} onFilesChange={setNewFiles} existingCount={keptCount} disabled={isSaving} />

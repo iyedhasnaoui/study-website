@@ -251,7 +251,7 @@
 .material-card__footer { margin-top: auto; padding-top: 4px; display: grid; gap: 8px; }
 .material-card__tags { margin-top: 0; flex-wrap: nowrap; overflow: hidden; }
 .material-card__tags span { position: relative; z-index: 2; flex: 0 0 auto; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.material-card__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.material-card__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .material-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--navy-900); font-size: .68rem; font-weight: 750; }
 .card-menu { position: absolute; top: 8px; right: 8px; z-index: 3; }
 .card-menu__toggle { width: 32px; height: 28px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--navy-900); font-size: .6rem; letter-spacing: .1em; cursor: pointer; }

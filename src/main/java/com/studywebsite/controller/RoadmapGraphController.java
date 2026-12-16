@@ -42,6 +42,7 @@ public class RoadmapGraphController {
     private final RoadmapMapper mapper;
     private final RoadmapLinkService linkService;
     private final ZitounaService zitounaService;
+    private final com.studywebsite.service.vote.VoteService voteService;
 
     @GetMapping("/graph")
     public ResponseEntity<RoadmapGraphResponseDto> getGraph(@PathVariable Long roadmapId) {
@@ -175,6 +176,15 @@ public class RoadmapGraphController {
             dto.setEditRejectedAt(roadmap.getEditRejectedAt());
             dto.setEditRejectionNote(roadmap.getEditRejectionNote());
             dto.setApprovalNote(roadmap.getApprovalNote());
+        }
+        // Only a published roadmap has votes; null tells the client there is nothing to upvote.
+        if (com.studywebsite.service.vote.VoteService.published(roadmap.getModerationStatus())) {
+            com.studywebsite.service.vote.VoteService.Tally tally =
+                    voteService.tally(com.studywebsite.model.VoteTarget.ROADMAP, roadmap.getId(), principal);
+            if (tally != null) {
+                dto.setUpvotes(tally.upvotes());
+                dto.setUpvoted(tally.upvoted());
+            }
         }
         return dto;
     }

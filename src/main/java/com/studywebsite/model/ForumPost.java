@@ -8,6 +8,10 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
@@ -172,6 +176,45 @@ public class ForumPost {
         if (order != null && !order.isEmpty()) return order;
         return java.util.stream.Stream.of(pending ? pendingHomeInstitution : homeInstitution,
                 pending ? pendingPartnerInstitution : partnerInstitution).filter(java.util.Objects::nonNull).toList();
+    }
+
+    /**
+     * Links to site content ("inside the tag") and web pages ("outside the tag"), like on roadmap steps.
+     * Eager (one subselect for all posts loaded together), since posts are mapped after their transaction.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "forum_post_links", joinColumns = @JoinColumn(name = "post_id"))
+    @OrderColumn(name = "position")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    @Fetch(FetchMode.SUBSELECT)
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<RoadmapNodeLink> links = new ArrayList<>();
+
+    /** The links of the edit under review, when it changes them ({@link #pendingLinksSet}). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "forum_post_pending_links", joinColumns = @JoinColumn(name = "post_id"))
+    @OrderColumn(name = "position")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    @Fetch(FetchMode.SUBSELECT)
+    @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<RoadmapNodeLink> pendingLinks = new ArrayList<>();
+
+    /** True when the pending revision carries its own links; otherwise it keeps the published ones. */
+    @Column(name = "pending_links_set")
+    private Boolean pendingLinksSet;
+
+    /** Whether a pending revision exists and changes the links. */
+    public boolean hasRevisionLinks() {
+        return revisionStatus != null && Boolean.TRUE.equals(pendingLinksSet);
+    }
+
+    /** The links under review: the revision's own links, or the published ones. */
+    public List<RoadmapNodeLink> reviewLinks() {
+        return hasRevisionLinks() ? pendingLinks : links;
     }
 
     @Version

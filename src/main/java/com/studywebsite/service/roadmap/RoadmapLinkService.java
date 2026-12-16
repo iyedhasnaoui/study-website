@@ -1,6 +1,7 @@
 package com.studywebsite.service.roadmap;
 
 import com.studywebsite.dto.RoadmapGraphSaveDto;
+import com.studywebsite.dto.RoadmapNodeLinkDto;
 import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.RoadmapLinkTarget;
 import com.studywebsite.model.RoadmapNodeLink;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -58,11 +60,23 @@ public class RoadmapLinkService {
      * limited to http(s). Throws with a message naming the step when a link is malformed.
      */
     public static List<RoadmapNodeLink> normalize(List<RoadmapGraphSaveDto.LinkInput> inputs, String stepTitle) {
-        if (inputs == null || inputs.isEmpty()) return new ArrayList<>();
         String step = "\"" + (stepTitle == null ? "" : stepTitle.trim()) + "\"";
+        return normalize(inputs, "A step can have at most " + RoadmapNodeLink.MAX_PER_NODE + " links: " + step + ".",
+                step, InvalidRoadmapGraphException::new);
+    }
+
+    /** The same checks for a forum post's links; problems are reported with {@code problem}. */
+    public static List<RoadmapNodeLink> normalizeForPost(List<RoadmapGraphSaveDto.LinkInput> inputs,
+                                                         Function<String, ? extends RuntimeException> problem) {
+        return normalize(inputs, "A post can have at most " + RoadmapNodeLink.MAX_PER_NODE + " links.",
+                "this post", problem);
+    }
+
+    private static List<RoadmapNodeLink> normalize(List<RoadmapGraphSaveDto.LinkInput> inputs, String tooMany,
+                                                   String where, Function<String, ? extends RuntimeException> problem) {
+        if (inputs == null || inputs.isEmpty()) return new ArrayList<>();
         if (inputs.size() > RoadmapNodeLink.MAX_PER_NODE) {
-            throw new InvalidRoadmapGraphException(
-                    "A step can have at most " + RoadmapNodeLink.MAX_PER_NODE + " links: " + step + ".");
+            throw problem.apply(tooMany);
         }
 
         List<RoadmapNodeLink> links = new ArrayList<>();
@@ -71,7 +85,7 @@ public class RoadmapLinkService {
             if (input == null) continue;
             if (input.getTargetType() != null) {
                 if (input.getTargetId() == null) {
-                    throw new InvalidRoadmapGraphException("A link on " + step + " does not say what it points at.");
+                    throw problem.apply("A link on " + where + " does not say what it points at.");
                 }
                 if (seen.add(key(input.getTargetType(), input.getTargetId()))) {
                     links.add(new RoadmapNodeLink(input.getTargetType(), input.getTargetId(), null, null));
@@ -81,16 +95,16 @@ public class RoadmapLinkService {
 
             String url = trimToNull(input.getUrl());
             if (url == null) {
-                throw new InvalidRoadmapGraphException("A link on " + step + " has no address.");
+                throw problem.apply("A link on " + where + " has no address.");
             }
             if (url.length() > RoadmapNodeLink.MAX_URL || !isWebAddress(url)) {
-                throw new InvalidRoadmapGraphException(
-                        "Links must be web addresses starting with http:// or https://. Check the link on " + step + ".");
+                throw problem.apply(
+                        "Links must be web addresses starting with http:// or https://. Check the link on " + where + ".");
             }
             String label = trimToNull(input.getLabel());
             if (label != null && label.length() > RoadmapNodeLink.MAX_LABEL) {
-                throw new InvalidRoadmapGraphException(
-                        "Link labels can be at most " + RoadmapNodeLink.MAX_LABEL + " characters: " + step + ".");
+                throw problem.apply(
+                        "Link labels can be at most " + RoadmapNodeLink.MAX_LABEL + " characters: " + where + ".");
             }
             if (seen.add("URL:" + url)) {
                 links.add(new RoadmapNodeLink(null, null, url, label));
@@ -136,16 +150,55 @@ public class RoadmapLinkService {
                 added.add(link);
             }
         }
-        if (added.isEmpty()) return;
+        requirePublished(added, principal, InvalidRoadmapGraphException::new);
+    }
 
+    /**
+     * A forum post's inside links that it did not have before must point at published content, and not at
+     * the post itself ({@code postId} is null for a new post). Links it already had stay, even when removed since.
+     */
+    @Transactional(readOnly = true)
+    public void checkNewPostTargets(Long postId, List<RoadmapNodeLink> links, Collection<RoadmapNodeLink> current,
+                                    AuthenticatedUserPrincipal principal,
+                                    Function<String, ? extends RuntimeException> problem) {
+        Set<String> existing = current == null ? Set.of() : current.stream()
+                .filter(RoadmapNodeLink::isInternal)
+                .map(link -> key(link.getTargetType(), link.getTargetId()))
+                .collect(Collectors.toSet());
+        List<RoadmapNodeLink> added = new ArrayList<>();
+        for (RoadmapNodeLink link : links) {
+            if (!link.isInternal() || existing.contains(key(link.getTargetType(), link.getTargetId()))) continue;
+            if (link.getTargetType() == RoadmapLinkTarget.FORUM && link.getTargetId().equals(postId)) {
+                throw problem.apply("A post cannot link to itself.");
+            }
+            added.add(link);
+        }
+        requirePublished(added, principal, problem);
+    }
+
+    private void requirePublished(List<RoadmapNodeLink> added, AuthenticatedUserPrincipal principal,
+                                  Function<String, ? extends RuntimeException> problem) {
+        if (added.isEmpty()) return;
         Map<String, Resolution> resolved = resolve(added, principal);
         for (RoadmapNodeLink link : added) {
             if (!resolved.getOrDefault(key(link.getTargetType(), link.getTargetId()), REMOVED).available()) {
-                throw new InvalidRoadmapGraphException(
+                throw problem.apply(
                         "Links can only point at published content. This " + typeName(link.getTargetType())
                                 + " is not published or no longer exists (#" + link.getTargetId() + ").");
             }
         }
+    }
+
+    /** Links as readers get them, with the targets' current titles from {@code resolved}. */
+    public static List<RoadmapNodeLinkDto> toDtos(List<RoadmapNodeLink> links, Map<String, Resolution> resolved) {
+        if (links == null || links.isEmpty()) return List.of();
+        return links.stream()
+                .map(link -> {
+                    Resolution resolution = resolutionOf(resolved, link);
+                    return new RoadmapNodeLinkDto(link.getTargetType(), link.getTargetId(), link.getUrl(),
+                            link.getLabel(), resolution.title(), resolution.available());
+                })
+                .toList();
     }
 
     /** Current titles of the inside links' targets, keyed by {@link #key}; only what the viewer may see is available. */

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getLinkCandidates } from '../features/roadmap/api/roadmapApi'
-import { RoadmapNodeLinkEditor } from '../features/roadmap/components/RoadmapNodeLinkEditor'
+import { RoadmapNodeLinkEditor, type SearchLinkCandidates } from '../features/roadmap/components/RoadmapNodeLinkEditor'
 import { RoadmapNodeLinks } from '../features/roadmap/components/RoadmapNodeLinks'
 import { linkHref, linkText, normalizeWebAddress, toLinkInput } from '../features/roadmap/nodeLinks'
 import type { RoadmapNodeLink } from '../features/roadmap/types'
@@ -67,11 +67,14 @@ describe('RoadmapNodeLinks', () => {
   })
 })
 
+// What the roadmap inspector passes: the roadmap's own candidates.
+const searchRoadmap: SearchLinkCandidates = (params, signal) => getLinkCandidates(3, params, signal)
+
 function Harness({ initial = [] as RoadmapNodeLink[] }) {
   const [links, setLinks] = useState(initial)
   return (
     <>
-      <RoadmapNodeLinkEditor roadmapId={3} links={links} onChange={setLinks} />
+      <RoadmapNodeLinkEditor search={searchRoadmap} links={links} onChange={setLinks} />
       <output data-testid="links">{JSON.stringify(links.map(toLinkInput))}</output>
     </>
   )

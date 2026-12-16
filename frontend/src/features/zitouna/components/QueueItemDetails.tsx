@@ -3,7 +3,8 @@ import {ReviewFileList} from '../ReviewFileList'
 import {readReviewFiles, type ReviewFile} from '../reviewFiles'
 import {getRoadmapHash} from '../../roadmap/roadmapRoutes'
 import {LINK_TARGET_LABELS, linkHref} from '../../roadmap/nodeLinks'
-import type {RoadmapVouchTarget} from '../../roadmap/types'
+import type {RoadmapNodeLink, RoadmapVouchTarget} from '../../roadmap/types'
+import {RoadmapNodeLinks} from '../../roadmap/components/RoadmapNodeLinks'
 import {rememberAdminOrigin} from '../../../lib/zitounaOrigin'
 import type {ReviewField} from './ReviewDiff'
 import {graphHighlight, readGraphDiff} from '../graphDiff'
@@ -93,6 +94,11 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
         removed: files.filter((file) => file.change === 'removed').map((file) => file.filename),
         kept: files.filter((file) => !file.change).map((file) => file.filename),
     })
+    // A post's links, one line each; the published ones are sent only when the edit changes them.
+    const linkField = (): ReviewField => ({
+        kind: 'lines', label: 'Links', after: tags(details.links),
+        before: 'publishedLinks' in details ? tags(details.publishedLinks) : tags(details.links),
+    })
     const renderDiff = (fields: ReviewField[], noChangeNote?: string): ReactNode => (
         <Suspense fallback={null}><ReviewDiff fields={fields} noChangeNote={noChangeNote}/></Suspense>
     )
@@ -111,11 +117,16 @@ export function QueueItemDetails({area, itemId, title = '', details, fullPage}: 
                     textField('text', 'Title', 'publishedTitle', title),
                     textField('text', 'Content', 'publishedContent', content),
                     tagField(tagList),
+                    linkField(),
                     fileField(readReviewFiles(details.reviewFiles)),
                 ]) : (
                     <>
                         {renderTagList(tagList, 'Tags')}
                         {renderTextBlock(content, 'Content', 'forum-content')}
+                        <RoadmapNodeLinks
+                            links={Array.isArray(details.linkItems) ? details.linkItems as RoadmapNodeLink[] : []}
+                            heading="h3"
+                        />
                     </>
                 )}
                 <ReviewFileList fullPage={fullPage} files={readReviewFiles(details.reviewFiles)} />

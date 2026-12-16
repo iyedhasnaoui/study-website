@@ -128,3 +128,22 @@ it('shows a replaced material file as "File: old → new" and lists the new file
   expect(screen.getByText('New in this edit')).toBeInTheDocument()
   expect(screen.getByText('Replaced by this edit')).toBeInTheDocument()
 })
+
+it('lists the links an edit of a post adds and removes, and a new post\'s links as pills', async () => {
+  const { unmount } = render(<QueueItemDetails area="FORUM" itemId={3} title="Post" fullPage details={{
+    reviewKind: 'Edited post awaiting approval', content: 'Same', publishedTitle: 'Post', publishedContent: 'Same',
+    links: ['Forum post: Exam tips', 'Syllabus (https://example.com)'],
+    publishedLinks: ['Syllabus (https://example.com)', 'https://old.example.com'],
+  }} />)
+  const links = await screen.findByRole('region', { name: 'Links, changed' })
+  expect(within(links).getByText('Forum post: Exam tips').closest('ins')).not.toBeNull()
+  expect(within(links).getByText('https://old.example.com').closest('del')).not.toBeNull()
+  expect(within(links).queryByText('Syllabus (https://example.com)')).toBeNull()
+  unmount()
+
+  render(<QueueItemDetails area="FORUM" itemId={4} title="New post" fullPage details={{
+    content: 'Body', links: ['Forum post: Exam tips'],
+    linkItems: [{ targetType: 'FORUM', targetId: 9, url: null, label: null, title: 'Exam tips', available: true }],
+  }} />)
+  expect(screen.getByRole('link', { name: 'Forum: Exam tips' })).toHaveAttribute('href', '#zitouna/forum/9')
+})

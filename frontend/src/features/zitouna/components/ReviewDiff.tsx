@@ -12,6 +12,8 @@ export type ReviewField =
     | {kind: 'tags'; label: string; before: string[]; after: string[]}
     /** Files by name; added and removed come from the server, so two files with one name stay apart. */
     | {kind: 'files'; label: string; added: string[]; removed: string[]; kept: string[]}
+    /** One line per item (a post's links: "Forum post: Title"); lines added and removed are listed. */
+    | {kind: 'lines'; label: string; before: string[]; after: string[]}
 
 /** Unchanged stretches longer than this are folded to their edges, so long posts stay reviewable. */
 const FOLD_AT = 1200
@@ -19,6 +21,7 @@ const FOLD_CONTEXT = 280
 
 const isChanged = (field: ReviewField): boolean =>
     field.kind === 'files' ? field.added.length > 0 || field.removed.length > 0
+        : field.kind === 'lines' ? field.before.join('\n') !== field.after.join('\n')
         : field.kind === 'tags' ? !sameTags(field.before, field.after) : field.before !== field.after
 
 /** What an edit of approved content changes, field by field (admin review page). */
@@ -36,6 +39,7 @@ export default function ReviewDiff({fields, noChangeNote = 'This edit does not c
                 <section key={field.label} className="review-diff__field" aria-label={`${field.label}, changed`}>
                     <h3 className="review-diff__label">{field.label}</h3>
                     {field.kind === 'files' ? <FileChanges added={field.added} removed={field.removed} kept={field.kept}/>
+                        : field.kind === 'lines' ? <LinkChanges before={field.before.join('\n')} after={field.after.join('\n')}/>
                         : field.kind === 'tags' ? <TagChanges before={field.before} after={field.after}/>
                         : field.kind === 'value' ? <ValueChange before={field.before} after={field.after}/>
                             : <TextChanges before={field.before} after={field.after}/>}
@@ -48,6 +52,7 @@ export default function ReviewDiff({fields, noChangeNote = 'This edit does not c
                         <div key={field.label} className="review-diff__field">
                             <h3 className="review-diff__label">{field.label}</h3>
                             {field.kind === 'files' ? <FileChanges added={[]} removed={[]} kept={field.kept}/>
+                                : field.kind === 'lines' ? <LineList lines={field.after}/>
                                 : field.kind === 'tags' ? <TagList tags={field.after}/> : <p className="review-diff__text">{field.after || <Empty/>}</p>}
                         </div>
                     ))}
@@ -165,6 +170,11 @@ function TagChanges({before, after}: {before: string[]; after: string[]}) {
             {kept.map((tag) => <li key={tag} className="tag-pill">#{tag}</li>)}
         </ul>
     )
+}
+
+function LineList({lines}: {lines: string[]}) {
+    if (lines.length === 0) return <p className="review-diff__text"><Empty/></p>
+    return <ul className="review-graph-diff__links">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
 }
 
 function TagList({tags}: {tags: string[]}) {

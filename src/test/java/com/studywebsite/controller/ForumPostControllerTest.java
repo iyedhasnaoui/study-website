@@ -45,6 +45,9 @@ class ForumPostControllerTest {
     private ObjectMapper objectMapper;
 
     @MockitoBean
+    private com.studywebsite.service.vote.VoteService voteService;
+
+    @MockitoBean
     private com.studywebsite.security.WriteRateLimiter writeRateLimiter;
 
     @MockitoBean
@@ -52,6 +55,13 @@ class ForumPostControllerTest {
 
     @MockitoBean
     private ForumAttachmentService forumAttachmentService;
+
+    // Link titles and the link picker (Step 16); covered by ForumPostLinkIntegrationTest.
+    @MockitoBean
+    private com.studywebsite.service.roadmap.RoadmapLinkService roadmapLinkService;
+
+    @MockitoBean
+    private com.studywebsite.service.ZitounaService zitounaService;
 
     // The resource server needs a decoder bean; tests authenticate directly instead of
     // presenting a real Keycloak token.

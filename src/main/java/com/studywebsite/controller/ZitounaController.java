@@ -8,6 +8,8 @@ import com.studywebsite.service.AdminGuard;
 import com.studywebsite.service.ZitounaService;
 import com.studywebsite.service.ForumReplyService;
 import com.studywebsite.service.media.ForumAttachmentService;
+import com.studywebsite.service.vote.VoteService;
+import com.studywebsite.model.VoteTarget;
 import com.studywebsite.dto.FileAccessResponse;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
@@ -30,6 +32,7 @@ public class ZitounaController {
     private final AdminGuard adminGuard;
     private final ForumReplyService forumReplyService;
     private final ForumAttachmentService forumAttachmentService;
+    private final VoteService voteService;
 
     @GetMapping("/api/zitouna/feed")
     public Object feed(
@@ -55,8 +58,8 @@ public class ZitounaController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size
     ) {
-        List<ZitounaDtos.LearningMaterialResponse> all = zitounaService.listMaterials(includeMine && principal != null,
-                principal == null ? null : principal.userId(), q, tagIds);
+        List<ZitounaDtos.LearningMaterialResponse> all = withVotes(zitounaService.listMaterials(includeMine && principal != null,
+                principal == null ? null : principal.userId(), q, tagIds), principal);
         if (page != null && size != null) {
             return paginate(all, page, size);
         }
@@ -68,7 +71,25 @@ public class ZitounaController {
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable Long id
     ) {
-        return zitounaService.getMaterial(id, principal);
+        return withVotes(zitounaService.getMaterial(id, principal), principal);
+    }
+
+    /** Adds the upvotes of the published materials, in one lookup. */
+    private List<ZitounaDtos.LearningMaterialResponse> withVotes(List<ZitounaDtos.LearningMaterialResponse> materials,
+                                                                AuthenticatedUserPrincipal principal) {
+        List<Long> ids = materials.stream().filter(ZitounaDtos.LearningMaterialResponse::published)
+                .map(ZitounaDtos.LearningMaterialResponse::id).toList();
+        if (ids.isEmpty()) return materials;
+        java.util.Map<Long, VoteService.Tally> votes = voteService.tallies(VoteTarget.MATERIAL, ids, principal);
+        return materials.stream().map(material -> {
+            VoteService.Tally tally = votes.get(material.id());
+            return tally == null ? material : material.withVotes(tally.upvotes(), tally.upvoted());
+        }).toList();
+    }
+
+    private ZitounaDtos.LearningMaterialResponse withVotes(ZitounaDtos.LearningMaterialResponse material,
+                                                           AuthenticatedUserPrincipal principal) {
+        return withVotes(List.of(material), principal).get(0);
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -119,7 +140,7 @@ public class ZitounaController {
             @PathVariable Long id,
             @Valid @RequestBody ZitounaDtos.LearningMaterialRequest request
     ) {
-        return zitounaService.editMaterial(id, request, principal);
+        return withVotes(zitounaService.editMaterial(id, request, principal), principal);
     }
 
     /** The same edit with a replacement file (optional): it waits for approval beside the published file. */
@@ -131,7 +152,7 @@ public class ZitounaController {
             @Valid @RequestPart("payload") ZitounaDtos.LearningMaterialRequest request,
             @RequestPart(value = "file", required = false) MultipartFile file
     ) {
-        return zitounaService.editMaterial(id, request, file, principal);
+        return withVotes(zitounaService.editMaterial(id, request, file, principal), principal);
     }
 
     @GetMapping("/api/learning-materials/{id}/file-access")

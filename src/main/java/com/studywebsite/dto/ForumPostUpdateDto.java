@@ -27,5 +27,8 @@ public class ForumPostUpdateDto {
     /** Replaces the post's tags; left unchanged when absent. */
     @Valid
     private TagSelectionDto tagSelection;
+
+    /** Replaces the post's links; left unchanged when absent. */
+    private List<RoadmapGraphSaveDto.@Valid LinkInput> links;
 }
 

@@ -7,6 +7,8 @@ import type {
   ForumReplyUpdateDto,
 } from '../types'
 import { apiClient, requireAuthenticatedUser, resolveApiUrl } from '../../../lib/apiClient'
+import type { RoadmapLinkCandidate } from '../../roadmap/types'
+import type { LinkCandidateSearch } from '../../roadmap/components/RoadmapNodeLinkEditor'
 
 export const forumApiClient = apiClient
 
@@ -48,6 +50,29 @@ export async function getForumPosts(params?: GetForumPostsParams): Promise<Forum
 
 export async function getForumPostById(id: number): Promise<ForumPostResponseDto> {
   const response = await forumApiClient.get<ForumPostResponseDto>(`/api/forum/posts/${id}`)
+  return response.data
+}
+
+/**
+ * Published content a post can link to: content sharing one of `tagIds` (the tags picked in the form),
+ * or anything with `allTags`. `postId` keeps an existing post out of its own results.
+ */
+export async function getPostLinkCandidates(
+  params: LinkCandidateSearch & { tagIds: number[]; postId?: number },
+  signal?: AbortSignal,
+): Promise<RoadmapLinkCandidate[]> {
+  requireAuthenticatedUser()
+  const response = await forumApiClient.get<RoadmapLinkCandidate[]>('/api/forum/posts/link-candidates', {
+    params: {
+      q: params.query?.trim() || undefined,
+      allTags: params.allTags ? true : undefined,
+      tagIds: params.tagIds.length > 0 ? params.tagIds.join(',') : undefined,
+      postId: params.postId,
+    },
+    signal,
+    // The picker shows its own "Searching…" line.
+    skipLoadingLine: true,
+  })
   return response.data
 }
 

@@ -16,6 +16,7 @@ import com.studywebsite.security.AuthorVisibility;
 import com.studywebsite.dto.ForumPostCreateDto;
 import com.studywebsite.dto.RoadmapCreateDto;
 import com.studywebsite.dto.zitouna.ZitounaDtos;
+import com.studywebsite.service.roadmap.RoadmapLinkService;
 import com.studywebsite.model.*;
 import com.studywebsite.repository.*;
 import jakarta.persistence.EntityNotFoundException;
@@ -49,6 +50,8 @@ public class ZitounaService {
     private final com.studywebsite.service.roadmap.RoadmapRevisionService roadmapRevisions;
     private final com.studywebsite.service.media.ForumAttachmentService forumAttachments;
     private final com.studywebsite.service.roadmap.RoadmapVouchService roadmapVouches;
+    private final RoadmapLinkService roadmapLinks;
+    private final com.studywebsite.service.vote.VoteService votes;
 
     @Transactional(readOnly = true)
     public List<ZitounaDtos.FeedItemResponse> feed(String query, Set<String> requestedAreas, Set<Long> tagIds) {
@@ -175,6 +178,7 @@ public class ZitounaService {
             materialStorageService.delete(material.getPendingPath());
         }
         thumbnailService.delete(material.getPendingThumbnailFilename());
+        votes.forget(com.studywebsite.model.VoteTarget.MATERIAL, List.of(id));
         resourceRepository.delete(material);
     }
 
@@ -767,6 +771,12 @@ public class ZitounaService {
                             post.setHomeInstitution(post.getPendingHomeInstitution());
                             post.setPartnerInstitution(post.getPendingPartnerInstitution());
                         }
+                        if (post.hasRevisionLinks()) {
+                            post.getLinks().clear();
+                            post.getLinks().addAll(post.getPendingLinks().stream().map(RoadmapNodeLink::copy).toList());
+                        }
+                        post.getPendingLinks().clear();
+                        post.setPendingLinksSet(null);
                         post.getPendingTags().clear();
                         post.getPendingInstitutionOrder().clear();
                         post.setPendingHomeInstitution(null);
@@ -958,7 +968,8 @@ public class ZitounaService {
                 newFile, includeRevision && material.isDeletionRequested(),
                 includeRevision ? material.getApprovalNote() : null,
                 includeRevision ? material.getDeletionRejectedAt() : null,
-                includeRevision ? material.getDeletionRejectionNote() : null);
+                includeRevision ? material.getDeletionRejectionNote() : null,
+                null, false);
     }
 
     private record MaterialFields(String title, String description, String gradeNote, String solutionApproach,
@@ -1172,6 +1183,8 @@ public class ZitounaService {
         post.setPendingHomeInstitution(null);
         post.setPendingPartnerInstitution(null);
         post.setPendingTagsSet(null);
+        post.getPendingLinks().clear();
+        post.setPendingLinksSet(null);
         post.setPendingEditedAt(null);
         post.setRevisionStatus(null);
         post.setRevisionSubmittedById(null);
@@ -1194,6 +1207,15 @@ public class ZitounaService {
         } else {
             details.put("content", safe(post.getContent()));
         }
+        // Links as pills for a new post, and one line each ("Forum post: Title") for the diff of an edit
+        List<RoadmapNodeLink> reviewLinks = post.reviewLinks();
+        List<RoadmapNodeLink> allLinks = new ArrayList<>(reviewLinks);
+        if (post.hasRevisionLinks()) allLinks.addAll(post.getLinks());
+        Map<String, RoadmapLinkService.Resolution> resolved = allLinks.isEmpty() ? Map.of()
+                : roadmapLinks.resolve(allLinks, null);
+        details.put("linkItems", RoadmapLinkService.toDtos(reviewLinks, resolved));
+        details.put("links", linkLines(reviewLinks, resolved));
+        if (post.hasRevisionLinks()) details.put("publishedLinks", linkLines(post.getLinks(), resolved));
         details.put("reviewFiles", post.getAttachments().stream()
                 .map(attachment -> {
                     Map<String, Object> file = reviewFile(attachment.getOriginalFilename(),
@@ -1206,6 +1228,11 @@ public class ZitounaService {
                 })
                 .toList());
         return details;
+    }
+
+    private static List<String> linkLines(List<RoadmapNodeLink> links, Map<String, RoadmapLinkService.Resolution> resolved) {
+        String lines = RoadmapLinkService.describe(links, resolved);
+        return lines == null ? List.of() : List.of(lines.split("\n"));
     }
 
     /** Files an administrator can download for review through the admin-only preview routes. */

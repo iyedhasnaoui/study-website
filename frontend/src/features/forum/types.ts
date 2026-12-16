@@ -1,4 +1,8 @@
 import type { TagItem } from '../../components/TagAutocomplete'
+import type { RoadmapNodeLink } from '../roadmap/types'
+
+/** What a post sends for each link: site content by type + id, or a web address with an optional label. */
+export type ForumPostLinkInput = Pick<RoadmapNodeLink, 'targetType' | 'targetId' | 'url' | 'label'>
 
 export const FORUM_POST_TITLE_MIN_LENGTH = 5
 export const FORUM_POST_TITLE_MAX_LENGTH = 150
@@ -39,6 +43,7 @@ export interface ForumPostCreateDto {
   content: string
   tags?: string[] | null
   tagSelection?: TagSelectionDto | null
+  links?: ForumPostLinkInput[]
 }
 
 export interface ForumPostUpdateDto {
@@ -46,6 +51,8 @@ export interface ForumPostUpdateDto {
   content?: string | null
   tags?: string[] | null
   tagSelection?: TagSelectionDto
+  /** Replaces the post's links; left unchanged when absent. */
+  links?: ForumPostLinkInput[]
 }
 
 export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_FIXING' | 'WITHDRAWN'
@@ -64,6 +71,8 @@ export interface ForumPostResponseDto {
   moderationStatus: ModerationStatus
   moderationNote: string | null
   attachments: ForumAttachmentResponseDto[]
+  /** Links with their targets' current titles (the author gets those of their edit under review). */
+  links?: RoadmapNodeLink[]
   createdAt: string | null
   updatedAt: string | null
   editedAt: string | null
@@ -75,6 +84,10 @@ export interface ForumPostResponseDto {
   /** True when this is the viewer's own pending edit; readers still see the approved version. */
   pendingRevision?: boolean
   replyCount: number
+  /** Upvotes of the published item; null when it isn't published (nothing to upvote). */
+  upvotes?: number | null
+  /** True when the viewer upvoted it. */
+  upvoted?: boolean
 }
 
 export interface ForumPostFormErrors {
@@ -101,5 +114,9 @@ export interface ForumReplyResponseDto {
   createdAt: string | null
   updatedAt: string | null
   editedAt: string | null
+  /** Upvotes of the published item; null when it isn't published (nothing to upvote). */
+  upvotes?: number | null
+  /** True when the viewer upvoted it. */
+  upvoted?: boolean
 }
 

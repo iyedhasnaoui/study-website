@@ -37,6 +37,7 @@ public class RoadmapController {
     private final RoadmapRevisionService revisions;
     private final RoadmapMapper mapper;
     private final UserRepository userRepository;
+    private final com.studywebsite.service.vote.VoteService voteService;
 
     @Autowired(required = false)
     private TagService tagService;
@@ -89,7 +90,12 @@ public class RoadmapController {
                     .collect(Collectors.toList());
         }
 
-        List<RoadmapResponseDto> dtos = roadmaps.stream().map(roadmap -> toDto(roadmap, principal)).toList();
+        java.util.Map<Long, com.studywebsite.service.vote.VoteService.Tally> votes = voteService.tallies(
+                com.studywebsite.model.VoteTarget.ROADMAP,
+                roadmaps.stream().filter(r -> com.studywebsite.service.vote.VoteService.published(r.getModerationStatus()))
+                        .map(Roadmap::getId).toList(),
+                principal);
+        List<RoadmapResponseDto> dtos = roadmaps.stream().map(roadmap -> toDto(roadmap, principal, votes)).toList();
         if (page != null && size != null) {
             return ResponseEntity.ok(paginate(dtos, page, size));
         }
@@ -216,6 +222,15 @@ public class RoadmapController {
 
     /** The author and administrators see a pending revision; everyone else the approved roadmap. */
     private RoadmapResponseDto toDto(Roadmap roadmap, AuthenticatedUserPrincipal principal) {
+        java.util.Map<Long, com.studywebsite.service.vote.VoteService.Tally> votes =
+                com.studywebsite.service.vote.VoteService.published(roadmap.getModerationStatus())
+                        ? voteService.tallies(com.studywebsite.model.VoteTarget.ROADMAP, List.of(roadmap.getId()), principal)
+                        : java.util.Map.of();
+        return toDto(roadmap, principal, votes);
+    }
+
+    private RoadmapResponseDto toDto(Roadmap roadmap, AuthenticatedUserPrincipal principal,
+                                     java.util.Map<Long, com.studywebsite.service.vote.VoteService.Tally> votes) {
         RoadmapResponseDto dto;
         if (revisions.showsRevision(roadmap, principal)) {
             RoadmapRevisionService.Graph graph = revisions.graph(roadmap);
@@ -232,6 +247,10 @@ public class RoadmapController {
             dto.setEditRejectionNote(roadmap.getEditRejectionNote());
             dto.setApprovalNote(roadmap.getApprovalNote());
         }
+        // Only a published roadmap has votes; null tells the client there is nothing to upvote.
+        com.studywebsite.service.vote.VoteService.Tally tally = votes.get(roadmap.getId());
+        dto.setUpvotes(tally == null ? null : tally.upvotes());
+        dto.setUpvoted(tally != null && tally.upvoted());
         return dto;
     }
 

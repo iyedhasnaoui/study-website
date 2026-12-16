@@ -9,11 +9,14 @@ import com.studywebsite.model.ForumPost;
 import com.studywebsite.model.ForumReply;
 import com.studywebsite.model.ModerationStatus;
 import com.studywebsite.model.User;
+import com.studywebsite.model.VoteTarget;
 import com.studywebsite.security.AuthenticatedUserPrincipal;
+import com.studywebsite.security.CurrentUser;
 import com.studywebsite.service.ForumPostService;
 import com.studywebsite.service.ForumReplyService;
 import com.studywebsite.service.media.ForumAttachmentService;
 import com.studywebsite.service.media.InvalidForumContributionException;
+import com.studywebsite.service.vote.VoteService;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -41,6 +45,7 @@ public class ForumReplyController {
     private final ForumReplyService forumReplyService;
     private final ForumAttachmentService forumAttachmentService;
     private final com.studywebsite.security.WriteRateLimiter writeRateLimiter;
+    private final com.studywebsite.service.vote.VoteService voteService;
 
     @PreAuthorize("hasAnyRole('CONTRIBUTOR','ADMIN')")
     @Transactional
@@ -70,9 +75,12 @@ public class ForumReplyController {
     @GetMapping
     public ResponseEntity<List<ForumReplyResponseDto>> getRepliesByPost(@PathVariable Long postId) {
         requirePublishedPost(postId);
-        List<ForumReply> replies = forumReplyService.findByPostId(postId);
+        List<ForumReply> replies = forumReplyService.findByPostId(postId).stream()
+                .filter(this::hasVisibleAuthors).toList();
+        Map<Long, VoteService.Tally> votes = voteService.tallies(VoteTarget.FORUM_REPLY,
+                replies.stream().map(ForumReply::getId).toList(), CurrentUser.find().orElse(null));
         List<ForumReplyResponseDto> dtos = replies.stream()
-                .filter(this::hasVisibleAuthors).map(this::toResponseDto).collect(Collectors.toList());
+                .map(reply -> toResponseDto(reply, votes.get(reply.getId()))).collect(Collectors.toList());
         return ResponseEntity.ok(dtos);
     }
 
@@ -149,6 +157,12 @@ public class ForumReplyController {
 
     private ForumReplyResponseDto toResponseDto(ForumReply r) {
         if (r == null) return null;
+        return toResponseDto(r, voteService.tally(VoteTarget.FORUM_REPLY, r.getId(), CurrentUser.find().orElse(null)));
+    }
+
+    private ForumReplyResponseDto toResponseDto(ForumReply r, VoteService.Tally tally) {
+        if (r == null) return null;
+        VoteService.Tally votes = tally == null ? VoteService.Tally.NONE : tally;
         Long postId = null;
         Long authorId = null;
         String authorUsername = null;
@@ -172,6 +186,8 @@ public class ForumReplyController {
                 .createdAt(r.getCreatedAt())
                 .updatedAt(r.getUpdatedAt())
                 .editedAt(r.getEditedAt())
+                .upvotes(votes.upvotes())
+                .upvoted(votes.upvoted())
                 .build();
     }
 

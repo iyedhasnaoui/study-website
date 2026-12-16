@@ -28,5 +28,8 @@ public class ForumPostCreateDto {
 
     @Valid
     private TagSelectionDto tagSelection;
+
+    /** Links to site content and web pages, at most 10. */
+    private List<RoadmapGraphSaveDto.@Valid LinkInput> links;
 }
 

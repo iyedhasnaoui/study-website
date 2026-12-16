@@ -23,6 +23,7 @@ public class RoadmapService {
 
     private final RoadmapRepository roadmapRepository;
     private final RoadmapGraphService roadmapGraphService;
+    private final com.studywebsite.service.vote.VoteService voteService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -88,6 +89,7 @@ public class RoadmapService {
         }
         roadmapGraphService.deleteGraph(id);
         roadmapGraphService.clearLinksTo(id);
+        voteService.forget(com.studywebsite.model.VoteTarget.ROADMAP, List.of(id));
         roadmapRepository.deleteById(id);
     }
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { BackLink } from '../../components/BackLink'
 import { ModerationStatusNotice } from '../../components/ModerationStatusNotice'
 import { YouTubeEmbeds } from '../../components/YouTubeEmbeds'
+import { UpvoteButton } from '../../components/UpvoteButton'
 import { useAuth } from '../../auth/AuthContext'
 import { getApiErrorMessage } from '../../lib/apiClient'
 import { getZitounaOrigin } from '../../lib/zitounaOrigin'
@@ -10,6 +11,7 @@ import { TAB_LABELS } from '../zitouna/ZitounaTabs'
 import { getForumPostById } from './api/forumApi'
 import { AttachmentGallery } from './components/AttachmentGallery'
 import { PostContent } from './components/PostContent'
+import { RoadmapNodeLinks } from '../roadmap/components/RoadmapNodeLinks'
 import { ReplyList } from './components/ReplyList'
 import { getForumHash } from './forumRoutes'
 import { canEditPost } from './postPermissions'
@@ -121,6 +123,8 @@ export function ForumPostPage({ postId, onBack, onEdit }: ForumPostPageProps) {
 
               <AttachmentGallery attachments={post.attachments} postId={post.id} />
 
+              <RoadmapNodeLinks links={post.links} heading="h2" />
+
               <div className="flex flex-wrap items-center gap-2">
                 {post.tags.length > 0 ? (
                   post.tags.map((tag) => (
@@ -130,6 +134,9 @@ export function ForumPostPage({ postId, onBack, onEdit }: ForumPostPageProps) {
                   <span className="text-sm text-slate-400 dark:text-zinc-500">No tags</span>
                 )}
               </div>
+
+              <UpvoteButton type="forum-post" id={post.id} upvotes={post.upvotes} upvoted={post.upvoted}
+                            authorId={post.authorId} />
             </div>
           </div>
 

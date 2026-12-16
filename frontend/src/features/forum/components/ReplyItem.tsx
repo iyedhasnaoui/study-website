@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '../../../auth/AuthContext'
+import { UpvoteButton } from '../../../components/UpvoteButton'
 import { YouTubeEmbeds } from '../../../components/YouTubeEmbeds'
 import { deleteReply, updateReply } from '../api/forumApi'
 import type { ForumReplyResponseDto, ForumReplyUpdateDto } from '../types'
@@ -199,6 +200,8 @@ export function ReplyItem({ reply, onUpdated, onDeleted }: ReplyItemProps) {
         {reply.editedAt ? (
           <span>Updated {formatDateTime(reply.editedAt)}</span>
         ) : null}
+        <UpvoteButton type="forum-reply" id={reply.id} upvotes={reply.upvotes} upvoted={reply.upvoted}
+                      authorId={reply.authorId} className="ml-auto" />
       </footer>
     </article>
   )

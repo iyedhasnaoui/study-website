@@ -8,7 +8,9 @@ import { ReplyList } from './ReplyList'
 import { AttachmentCount } from '../../../components/AttachmentCount'
 import { AttachmentGallery } from './AttachmentGallery'
 import { PostContent } from './PostContent'
+import { RoadmapNodeLinks } from '../../roadmap/components/RoadmapNodeLinks'
 import { RejectedEditNote } from '../../../components/RejectedEditNote'
+import { UpvoteButton } from '../../../components/UpvoteButton'
 
 interface PostCardProps {
   post: ForumPostResponseDto
@@ -110,6 +112,7 @@ export function PostCard({ post, onDelete, onOpenPost, onEditPost, deleting = fa
             <>
               <PostContent key={`${post.id}:${post.content}`} content={post.content} />
               <AttachmentGallery attachments={post.attachments} postId={post.id} />
+              <RoadmapNodeLinks links={post.links} heading="h3" className="mt-3" />
             </>
           )}
 
@@ -145,6 +148,8 @@ export function PostCard({ post, onDelete, onOpenPost, onEditPost, deleting = fa
                 ) : null}
               </>
             ) : null}
+            <UpvoteButton type="forum-post" id={post.id} upvotes={post.upvotes} upvoted={post.upvoted}
+                          authorId={post.authorId} className="ml-auto" />
           </footer>
           {!onOpenPost && post.moderationStatus === 'APPROVED' && (
             <div className="mt-6 border-t border-gray-200 pt-4 dark:border-zinc-800">

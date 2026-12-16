@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 
+import '../roadmap.css'
+
 import type { RoadmapNodeLink } from '../types'
 import { isInternalLink, linkHref, linkKey, linkKind, pillText } from '../nodeLinks'
 
@@ -75,15 +77,24 @@ export function RoadmapLinkGroup({
   )
 }
 
-/** A step's links for readers: site content opens in place, web links in a new tab. */
-export function RoadmapNodeLinks({ links }: { links?: RoadmapNodeLink[] }) {
+/** A step's (or a post's) links for readers: site content opens in place, web links in a new tab. */
+export function RoadmapNodeLinks({
+  links,
+  heading: Heading = 'h4',
+  className,
+}: {
+  links?: RoadmapNodeLink[]
+  /** The heading level that fits the page (a step panel uses h4). */
+  heading?: 'h2' | 'h3' | 'h4'
+  className?: string
+}) {
   if (!links || links.length === 0) return null
   const inside = links.filter(isInternalLink)
   const outside = links.filter((link) => !isInternalLink(link))
 
   return (
-    <section className="roadmap-links" aria-label="Links">
-      <h4 className="roadmap-links__heading">Links</h4>
+    <section className={className ? `roadmap-links ${className}` : 'roadmap-links'} aria-label="Links">
+      <Heading className="roadmap-links__heading">Links</Heading>
       {inside.length > 0 ? (
         <RoadmapLinkGroup kind="inside">
           {inside.map((link) => <li key={linkKey(link)}><RoadmapLinkPill link={link} /></li>)}
