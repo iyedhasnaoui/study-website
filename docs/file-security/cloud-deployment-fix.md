@@ -1,6 +1,6 @@
 # Cloud deployment: file links and sign-in (fix of 2026-12-07)
 
-On the test instance (`https://152-67-66-214.sslip.io`, behind Caddy) thumbnails and the document viewer did
+On the test instance (`https://app.example.com`, behind Caddy) thumbnails and the document viewer did
 not work, although they did locally.
 
 ## Problems and root causes
@@ -59,8 +59,8 @@ would keep them), no `export`, no comments after a value, no `$` or backslash in
 variables override the file. Do not write empty entries: an empty value replaces the default with an empty
 string. Keep the file out of git (it is ignored) and run `chmod 600 .env`.
 
-The examples assume the app and API are both on `https://152-67-66-214.sslip.io` and the files on
-`https://files.152-67-66-214.sslip.io` (sslip.io resolves it to the same server). Replace every `<...>`;
+The examples assume the app and API are both on `https://app.example.com` and the files on
+`https://files.app.example.com` (both names must point to the same server). Replace every `<...>`;
 `<keycloak-url>` is the public URL under which browsers already reach Keycloak.
 
 ### `.env`
@@ -74,7 +74,7 @@ KEYCLOAK_ADMIN_PASSWORD=<secret>
 IAC_ADMIN_USERNAME=<app admin name>
 IAC_ADMIN_EMAIL=<app admin email>
 IAC_ADMIN_PASSWORD=<secret>
-FRONTEND_URL=https://152-67-66-214.sslip.io
+FRONTEND_URL=https://app.example.com
 KC_PROXY_HEADERS=xforwarded
 KC_HOSTNAME=<keycloak-url>
 
@@ -88,9 +88,9 @@ SPRING_DATASOURCE_USERNAME=postgres
 SPRING_DATASOURCE_PASSWORD=<same as POSTGRES_PASSWORD>
 KEYCLOAK_ISSUER_URI=<keycloak-url>/realms/iac
 KEYCLOAK_BASE_URL=<keycloak-url>
-CORS_ALLOWED_ORIGINS=https://152-67-66-214.sslip.io
-APP_FILES_HOST=files.152-67-66-214.sslip.io
-APP_FILES_BASE_URL=https://files.152-67-66-214.sslip.io
+CORS_ALLOWED_ORIGINS=https://app.example.com
+APP_FILES_HOST=files.app.example.com
+APP_FILES_BASE_URL=https://files.app.example.com
 APP_FILES_SIGNING_KEY=<output of: openssl rand -base64 48>
 APP_CLAMAV_HOST=localhost
 APP_CLAMAV_PORT=3310
@@ -116,7 +116,7 @@ replace `localhost` with the service names.
 Add to the same `.env` (values are baked into the bundle, so rebuild after changing them):
 
 ```dotenv
-VITE_API_BASE_URL=https://152-67-66-214.sslip.io
+VITE_API_BASE_URL=https://app.example.com
 VITE_KEYCLOAK_URL=<keycloak-url>
 ```
 
@@ -125,7 +125,7 @@ Then `npm run build` in `frontend/` and deploy `frontend/dist`.
 ## Reverse proxy
 
 ```caddy
-files.152-67-66-214.sslip.io {
+files.app.example.com {
     # Same upstream as the main site's API. Caddy keeps Host unchanged and sets
     # X-Forwarded-Proto and X-Forwarded-Host by default.
     reverse_proxy 127.0.0.1:8080
@@ -135,14 +135,14 @@ files.152-67-66-214.sslip.io {
 Also check: ports 80 and 443 are open and the certificate was issued; the app site does not send
 `X-Frame-Options: DENY` (it would block `silent-check-sso.html`); if it sends a Content-Security-Policy,
 `img-src` and `connect-src` include the files origin; the Keycloak client `iac-frontend` allows the redirect URI
-`https://152-67-66-214.sslip.io/*` and that web origin.
+`https://app.example.com/*` and that web origin.
 
 ## Verifying after deployment
 
 1. The backend log shows neither `app.files.base-url is ...` nor `signing-key is not set`.
-2. `curl -i https://files.152-67-66-214.sslip.io/api/tags` returns 404.
-3. `curl -i "https://files.152-67-66-214.sslip.io/files/thumb/4?d=inline&exp=1&sig=x"` returns 403.
-4. `curl -si https://152-67-66-214.sslip.io/api/learning-materials/5/file-access` shows
+2. `curl -i https://files.app.example.com/api/tags` returns 404.
+3. `curl -i "https://files.app.example.com/files/thumb/4?d=inline&exp=1&sig=x"` returns 403.
+4. `curl -si https://app.example.com/api/learning-materials/5/file-access` shows
    `resource_metadata=https://...`.
 5. `<keycloak-url>/realms/iac/.well-known/openid-configuration` shows an `https` issuer equal to
    `KEYCLOAK_ISSUER_URI`.

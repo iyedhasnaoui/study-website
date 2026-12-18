@@ -7,7 +7,7 @@ attachments.
 ## Upload path
 
 1. **Validation and rendering.** The backend checks allowed types, file signatures and the 50 MB
-   limit. It checks audio and video structure directly. For PDFs, the [isolated worker](../../README.MD#pdf-upload-and-review)
+   limit. It checks audio and video structure directly. For PDFs, the [isolated worker](../pdf-upload-and-review.md)
    parses the source and renders up to 150 pages. The application stores a UUID directory ending in
    `.rendered.pdf` containing `document.pdf` and numbered JPEG previews. Signed links serve the rebuilt
    PDF. Administrators fetch individual JPEGs through the authenticated review routes. Older uploads
@@ -108,7 +108,7 @@ Backend: `FileUrlSignerTest` (tampering, expiry, other keys), `ClamAvScannerTest
 fake clamd, error replies, unreachable scanner), `FileOriginControllerTest` (headers, ranges, wrong
 host, tampered and expired links, non-clean files, API not exposed on the file host, thumbnails),
 `MaterialModerationIntegrationTest` (infected upload rejected, author/admin access),
-`ForumAttachmentDownloadSecurityTest`, `MediaFileInspectorTest` (500 and 501 pages),
+`ForumAttachmentDownloadSecurityTest`, `MediaFileInspectorTest` (150 and 151 pages),
 `FileBackfillRunnerTest`. A test-only `TestScannerConfig` replaces clamd and treats the EICAR string
 as infected.
 

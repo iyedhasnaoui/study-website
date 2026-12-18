@@ -4,7 +4,7 @@ Forum posts and replies can contain written text, uploaded media, or both. A con
 
 ## Supported media
 
-- PDF documents (at most 150 pages, subject to [rendering limits](../../README.MD#pdf-upload-and-review))
+- PDF documents (at most 150 pages, subject to [rendering limits](../pdf-upload-and-review.md))
 - Audio: MP3, WAV, M4A, AAC, OGG, and WebM
 - Video: MP4, WebM, MOV, and M4V
 - Voice experiences recorded directly in the browser through `MediaRecorder`

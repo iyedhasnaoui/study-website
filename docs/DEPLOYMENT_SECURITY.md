@@ -64,7 +64,7 @@ enable the `dev` profile, or those loggers, outside local development, and treat
 | --- | --- | --- |
 | File size | 50 MB per file, 200 MB per multipart request | `spring.servlet.multipart.*` |
 | Forum attachments | 5 per contribution | `ForumAttachmentService` |
-| PDF pages | 1 to 500 | `MediaFileInspector` |
+| PDF pages | 1 to 150 | `MediaFileInspector` |
 | Concurrent multipart requests | 4 per instance (`UPLOAD_MAX_CONCURRENT_REQUESTS`, 1–32) | `MultipartAdmissionFilter` |
 | Free-space headroom | 256 MiB must remain after each write, otherwise HTTP 507 | `FileRollback.requireHeadroom` |
 
