@@ -33,7 +33,7 @@ Submissions wait in a queue. An administrator opens the full submission, sees wh
 
 ![Review page showing the differences between the published version and a proposed edit](docs/images/admin-diff.png)
 
-![Animated walkthrough from the feed to a roadmap and the PDF viewer](docs/images/demo.gif)
+https://github.com/user-attachments/assets/32ab6c1a-1530-4249-bce3-821d311e2962
 
 ## Engineering highlights
 
